@@ -29,6 +29,10 @@ export interface CreateCopy {
 export type CoverChange = { action: 'keep' } | { action: 'remove' } | { action: 'replace'; dataUrl: string };
 export interface UpdateEdition { requestId: string; editionId: string; expectedRevision: number; edition: EditionDraft; cover: CoverChange; model: { action: 'keep' } | { action: 'remove' } | { action: 'replace'; text: string } | { action: 'prepared'; token: string } }
 export interface UpdateCopy { requestId: string; id: string; expectedRevision: number; copy: CopyDraft }
+export interface DeletedCollection {
+  deletionId: string; title: string; editionLabel: string; acquiredAt: string; storageLocation: string;
+  deletedAt: number; expiresAt: number;
+}
 export interface DeleteCopy { requestId: string; id: string; expectedRevision: number }
 export interface LibraryGateway {
   move(copyId: string, beforeId: string | null): Promise<void>;
@@ -40,6 +44,9 @@ export interface LibraryGateway {
   list(query: LibraryQuery): Promise<LibrarySnapshot>;
   create(request: CreateCopy): Promise<string>;
   update(request: UpdateCopy): Promise<string>;
+  recentlyDeleted(): Promise<DeletedCollection[]>;
+  restoreDeleted(deletionId: string): Promise<void>;
+  purgeDeleted(deletionIds: string[]): Promise<void>;
   delete(request: DeleteCopy): Promise<string>;
   updateEdition(request: UpdateEdition, content?: import('../metadata/gateway').EditionContent | null, musicLinks?: import('../integrations/gateway').MusicLinkSelection | null): Promise<string>;
   model(assetId: string, preview: boolean): Promise<string>;
@@ -47,7 +54,7 @@ export interface LibraryGateway {
   backup(): Promise<string>;
 }
 export interface BackupEntry { path: string; name: string; byteLength: number }
-export interface RestorePreview { token: string; copies: number; editions: number; assets: number; models: number }
+export interface RestorePreview { mediaFiles: number; legacyMedia: boolean; token: string; copies: number; editions: number; assets: number; models: number }
 export const statuses: Descriptor[] = [
   { id: 'owned', label: '已购入' }, { id: 'wanted', label: '想购入' }, { id: 'transit', label: '在途' },
 ];

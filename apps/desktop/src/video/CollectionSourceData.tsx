@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useState, type ReactNode } from 'react';
 import type { LibraryCopy } from '../library/types';
 import { errorMessage } from '../library/gateway';
@@ -23,7 +24,7 @@ export function CollectionSourceData({item, metadata, kind, enabled = true, onSa
   }
   return <section className={`video-source-data ${kind === 'chapters' ? 'video-chapters' : ''}`} aria-busy={data.busy || saving}>
     <div className="video-section-heading">
-      <span className="setting-hint">{data.drafts.length ? `${label}预览 · 尚未保存` : label}</span>
+      <span className="setting-hint loading-anchor">{data.drafts.length ? `${label}预览 · 尚未保存` : label}<LoadingIndicator active={data.busy || saving}/></span>
       <div className="video-heading-actions">
         {!!data.drafts.length && !saving && <>
           <button type="button" className="text-button" disabled={data.busy} onClick={() => void save()}>{`确认保存这些${label}`}</button>

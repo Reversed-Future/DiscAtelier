@@ -1,9 +1,17 @@
 use crate::{LibraryRepository, LibraryService};
-use discatelier_contracts::{AppError, PlaybackRecord};
+use discatelier_contracts::{AppError, DiscPlaybackBinding, PlaybackRecord};
 
 pub trait PlaybackHistoryRepository: Send {
     fn save_playback(&mut self, record: &PlaybackRecord) -> Result<(), AppError>;
     fn playback_history(&self) -> Result<Vec<PlaybackRecord>, AppError>;
+    fn assign_playback_disc(
+        &mut self,
+        token: &str,
+        copy: &str,
+        key: &str,
+        label: &str,
+    ) -> Result<(), AppError>;
+    fn disc_bookmarks(&self, copy_id: &str) -> Result<Vec<DiscPlaybackBinding>, AppError>;
     fn interrupt_playback(&mut self) -> Result<(), AppError>;
 }
 impl<R: LibraryRepository + PlaybackHistoryRepository> LibraryService<R> {
@@ -12,6 +20,19 @@ impl<R: LibraryRepository + PlaybackHistoryRepository> LibraryService<R> {
     }
     pub fn playback_history(&self) -> Result<Vec<PlaybackRecord>, AppError> {
         self.repository.playback_history()
+    }
+    pub fn assign_playback_disc(
+        &mut self,
+        token: &str,
+        copy: &str,
+        key: &str,
+        label: &str,
+    ) -> Result<(), AppError> {
+        self.repository
+            .assign_playback_disc(token, copy, key, label)
+    }
+    pub fn disc_bookmarks(&self, copy_id: &str) -> Result<Vec<DiscPlaybackBinding>, AppError> {
+        self.repository.disc_bookmarks(copy_id)
     }
     pub fn interrupt_playback(&mut self) -> Result<(), AppError> {
         self.repository.interrupt_playback()

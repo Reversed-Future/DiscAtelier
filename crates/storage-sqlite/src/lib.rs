@@ -1,8 +1,12 @@
 mod artwork;
+mod local_media;
+pub mod media_relocation;
+mod portable_backup;
 pub mod backup_management;
 mod content;
 mod create_music;
 mod deletes;
+mod trash;
 mod disc_albums;
 mod editions;
 mod extensions;
@@ -18,6 +22,7 @@ mod video;
 pub use models::file::prepare as prepare_model_file;
 pub use models::source::with_preview as prepare_source_model_preview;
 mod playback;
+mod disc_bookmarks;
 pub mod profiling;
 mod purchase_rates;
 mod reads;
@@ -53,7 +58,8 @@ impl SqliteLibrary {
         connection
             .pragma_update(None, "journal_mode", "WAL")
             .map_err(db_error)?;
-        migrations::apply(&mut connection, directory)?;
+        migrations::apply_live(&mut connection, directory)?;
+        trash::expire(&mut connection)?;
         Ok(Self {
             connection,
             directory: directory.into(),
@@ -118,6 +124,18 @@ impl LibraryRepository for SqliteLibrary {
     fn delete(&mut self, request: &DeleteCopy) -> Result<String, AppError> {
         deletes::delete(&mut self.connection, request)
     }
+    fn recently_deleted(&mut self) -> Result<Vec<DeletedCollection>, AppError> {
+        self.list_trash()
+    }
+    fn restore_deleted(&mut self, id: &str) -> Result<(), AppError> {
+        self.recover_copy(id)
+    }
+    fn purge_deleted(&mut self, ids: &[String]) -> Result<(), AppError> {
+        self.purge_selected(ids)
+    }
+    fn expire_deleted(&mut self) -> Result<(), AppError> {
+        trash::expire(&mut self.connection)
+    }
     fn update_edition(
         &mut self,
         request: &UpdateEdition,
@@ -154,24 +172,14 @@ impl LibraryRepository for SqliteLibrary {
         optical::remove(&self.connection, media_token)
     }
     fn backup(&self) -> Result<String, AppError> {
-        let directory = self.directory.join("backups");
-        std::fs::create_dir_all(&directory).map_err(io_error)?;
-        let path = directory.join(format!(
-            "library-{}-{}.sqlite3",
-            chrono::Utc::now().format("%Y%m%d-%H%M%S"),
-            uuid::Uuid::new_v4()
-        ));
-        self.connection
-            .backup(rusqlite::MAIN_DB, &path, None)
-            .map_err(db_error)?;
-        Ok(path.to_string_lossy().into_owned())
+        self.create_portable_backup()
     }
     fn backups(&self) -> Result<Vec<BackupEntry>, AppError> {
         recovery::backups(&self.directory)
     }
     fn prepare_restore(&mut self, path: &str) -> Result<RestorePreview, AppError> {
         self.prepared_restore = None;
-        let (prepared, preview) = recovery::prepare(&self.connection, &self.directory, path)?;
+        let (prepared, preview) = recovery::prepare(&self.connection, path)?;
         self.prepared_restore = Some(prepared);
         Ok(preview)
     }

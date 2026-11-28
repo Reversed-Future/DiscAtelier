@@ -1,9 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { enter, leave } from './motion';
 import { Icon } from './Icon';
+import { LoadingIndicator } from './LoadingIndicator';
 
-export function Modal({ title, children, onClose, busy = false, wide = false, inspection = false, className = '', beforeClose, shared = false, hidden = false }: {
-  title: string; children: ReactNode; onClose(): void; busy?: boolean; wide?: boolean; inspection?: boolean; className?: string; beforeClose?(): Promise<void>; shared?: boolean; hidden?: boolean;
+export function Modal({ title, children, onClose, busy = false, loading = busy, wide = false, inspection = false, className = '', beforeClose, shared = false, hidden = false }: {
+  title: string; children: ReactNode; onClose(): void; busy?: boolean; loading?: boolean; wide?: boolean; inspection?: boolean; className?: string; beforeClose?(): Promise<void>; shared?: boolean; hidden?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const closing = useRef(false);
@@ -41,7 +42,7 @@ export function Modal({ title, children, onClose, busy = false, wide = false, in
     if (!shared) ref.current?.close();
     onClose();
   }
-  return <dialog ref={ref} aria-label={title} className={inspection ? `inspection-dialog ${className}` : 'window-modal'}
+  return <dialog ref={ref} aria-label={title} data-loading={busy || loading || undefined} className={inspection ? `inspection-dialog ${className}` : 'window-modal'}
     onKeyDown={event => {
       if (event.key !== 'Tab') return;
       const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button, input, textarea, a[href], [tabindex]')]
@@ -58,10 +59,10 @@ export function Modal({ title, children, onClose, busy = false, wide = false, in
       if (event.target === event.currentTarget) void close();
     }}>
     {inspection ? <>
-      <button type="button" className="return-button" onClick={() => void close()} disabled={busy}><Icon name="back"/>放回</button>
+      <button type="button" className="return-button" onClick={() => void close()} disabled={busy}><Icon name="back"/><span className="loading-anchor">放回<LoadingIndicator active={loading}/></span></button>
       {children}
     </> : <section className={`panel-dialog${wide ? ' wide-panel' : ''} ${className}`}>
-      <div className="panel-heading" data-window-drag="true"><h2>{title}</h2><button type="button" className="icon-button" aria-label="关闭" disabled={busy} onClick={() => void close()}><Icon name="close"/></button></div>
+      <div className="panel-heading" data-window-drag="true"><h2><span className="loading-anchor">{title}<LoadingIndicator active={loading}/></span></h2><button type="button" className="icon-button" aria-label="关闭" disabled={busy} onClick={() => void close()}><Icon name="close"/></button></div>
       <div className="panel-body">{children}</div>
     </section>}
   </dialog>;

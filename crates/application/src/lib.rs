@@ -1,5 +1,7 @@
 use discatelier_contracts::*;
 pub mod ordering;
+mod local_media;
+pub use local_media::MediaRepository;
 pub mod purchase_rates;
 pub mod video;
 use discatelier_domain::{carriers, categories, validate_copy, validate_edition};
@@ -50,6 +52,10 @@ pub trait LibraryRepository: Send {
     fn create(&mut self, request: &CreateCopy) -> Result<String, AppError>;
     fn update(&mut self, request: &UpdateCopy) -> Result<String, AppError>;
     fn delete(&mut self, request: &DeleteCopy) -> Result<String, AppError>;
+    fn recently_deleted(&mut self) -> Result<Vec<DeletedCollection>, AppError>;
+    fn restore_deleted(&mut self, id: &str) -> Result<(), AppError>;
+    fn purge_deleted(&mut self, ids: &[String]) -> Result<(), AppError>;
+    fn expire_deleted(&mut self) -> Result<(), AppError>;
     fn replace_edition_source(&mut self, value: &ReplaceEditionSource) -> Result<String, AppError>;
     fn update_edition(
         &mut self,
@@ -243,6 +249,22 @@ impl<R: LibraryRepository> LibraryService<R> {
             return Err(validation("记录版本无效".into()));
         }
         self.repository.delete(&request)
+    }
+    pub fn recently_deleted(&mut self) -> Result<Vec<DeletedCollection>, AppError> {
+        self.repository.recently_deleted()
+    }
+    pub fn restore_deleted(&mut self, id: &str) -> Result<(), AppError> {
+        request_id(id)?;
+        self.repository.restore_deleted(id)
+    }
+    pub fn purge_deleted(&mut self, ids: &[String]) -> Result<(), AppError> {
+        for id in ids {
+            request_id(id)?;
+        }
+        self.repository.purge_deleted(ids)
+    }
+    pub fn expire_deleted(&mut self) -> Result<(), AppError> {
+        self.repository.expire_deleted()
     }
     pub fn backup(&self) -> Result<String, AppError> {
         self.repository.backup()

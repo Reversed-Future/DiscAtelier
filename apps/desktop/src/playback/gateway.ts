@@ -30,8 +30,8 @@ export const playback = {
   snapshot: () => invoke<Snapshot | null>('playback_snapshot'),
   volume: () => invoke<number>('playback_volume_get'),
   rememberVolume: (volume: number) => invoke<number>('playback_volume_save', { volume }),
-  start: (mountPoint: string, token: string, playlist: string, resumeSeconds = 0, resumeTitle: number | null = null) =>
-    invoke<Snapshot>('playback_start', { mountPoint, token, playlist, resumeSeconds, resumeTitle }),
+  start: (mountPoint: string, token: string, playlist: string, resumeSeconds = 0, resumeTitle: number | null = null, resumeDuration: number | null = null) =>
+    invoke<Snapshot>('playback_start', { mountPoint, token, playlist, resumeSeconds, resumeTitle, resumeDuration }),
   startLocal: (copyId: string, path: string) => invoke<Snapshot>('playback_start_local', { copyId, path }),
   control: (sessionId: string, control: Control) => invoke<void>('playback_control', { sessionId, control }),
   history: () => invoke<PlaybackRecord[]>('playback_history'),

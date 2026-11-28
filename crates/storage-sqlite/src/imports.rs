@@ -8,17 +8,28 @@ pub fn source_copy(
     provider_id: &str,
     external_id: &str,
 ) -> Result<Option<LibraryCopy>, AppError> {
-    let id: Option<String> = connection
-        .query_row(
-            "SELECT edition_id FROM edition_sources WHERE provider_id=?1 AND external_id=?2",
-            params![provider_id, external_id],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(db_error)?;
+    let id = active_source(connection, provider_id, external_id)?.map(|(id, _)| id);
     id.map(|id| reads::edition(connection, &id))
         .transpose()
         .map(Option::flatten)
+}
+
+pub(crate) fn active_source(
+    connection: &Connection,
+    provider_id: &str,
+    external_id: &str,
+) -> Result<Option<(String, i64)>, AppError> {
+    connection
+        .query_row(
+            "SELECT s.edition_id,e.revision FROM edition_sources s
+         JOIN editions e ON e.id=s.edition_id JOIN active_copies c ON c.edition_id=e.id
+         WHERE s.provider_id=?1 AND s.external_id=?2
+         ORDER BY c.added_at DESC,c.id LIMIT 1",
+            params![provider_id, external_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(db_error)
 }
 
 pub fn create(
@@ -39,10 +50,11 @@ pub fn create(
     if let Some(id) = writes::receipt(&transaction, &request.request_id, &payload)? {
         return Ok(id);
     }
-    let current: Option<(String, i64)> = transaction.query_row(
-        "SELECT s.edition_id,e.revision FROM edition_sources s JOIN editions e ON e.id=s.edition_id WHERE s.provider_id=?1 AND s.external_id=?2",
-        params![value.source.provider_id, value.source.external_id], |row| Ok((row.get(0)?, row.get(1)?)),
-    ).optional().map_err(db_error)?;
+    let current = active_source(
+        &transaction,
+        &value.source.provider_id,
+        &value.source.external_id,
+    )?;
     match (
         &current,
         &request.existing_edition_id,

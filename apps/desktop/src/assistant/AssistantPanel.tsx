@@ -43,7 +43,7 @@ export function AssistantPanel({ controller, open, composer, onClose }: {
     if (next === 'chat') requestAnimationFrame(() => composer.current?.focus({ preventScroll: true }));
   }
   return <>
-    <AssistantHeader view={view} navigate={navigate} disableNew={running || confirming || !session}
+    <AssistantHeader loading={running || (!session && !error)} view={view} navigate={navigate} disableNew={running || confirming || !session}
       onNew={async () => { if (await run(assistant.newSession)) navigate('chat'); }} onClose={onClose}/>
     {view === 'history' ? <SessionHistory activeId={session?.id} disabled={running || confirming} onSelect={async id => {
       if (id === session?.id || await run(() => assistant.resume(id))) navigate('chat');

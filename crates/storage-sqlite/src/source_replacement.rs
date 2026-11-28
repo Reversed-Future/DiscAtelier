@@ -1,18 +1,16 @@
 use crate::db_error;
 use discatelier_contracts::{AppError, ReplaceEditionSource};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 
 pub fn save(connection: &Connection, value: &ReplaceEditionSource) -> Result<(), AppError> {
     let edition_id = &value.request.edition_id;
-    let owner: Option<String> = connection
-        .query_row(
-            "SELECT edition_id FROM edition_sources WHERE provider_id=?1 AND external_id=?2",
-            params![value.source.provider_id, value.source.external_id],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(db_error)?;
-    if owner.is_some_and(|id| id != *edition_id) {
+    let owned_elsewhere: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM edition_sources s JOIN active_copies c ON c.edition_id=s.edition_id
+         WHERE s.provider_id=?1 AND s.external_id=?2 AND s.edition_id<>?3)
+         AND NOT EXISTS(SELECT 1 FROM edition_sources WHERE edition_id=?3 AND provider_id=?1 AND external_id=?2)",
+        params![value.source.provider_id,value.source.external_id,edition_id], |row| row.get(0),
+    ).map_err(db_error)?;
+    if owned_elsewhere {
         return Err(AppError::new(
             "conflict",
             "这个 Discogs 发行已关联另一版本，请选择其他发行。",

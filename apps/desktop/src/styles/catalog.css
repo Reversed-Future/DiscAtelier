@@ -150,7 +150,9 @@
 .object-info > :not(.inspection-tab-content) { flex-shrink: 0; }
 .object-info h1 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .object-title-line { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
-.object-title-line h1 { flex: 1; min-width: 0; }
+.object-title-width { flex: 1; min-width: 0; }
+.object-title-width[data-video] { container-type: inline-size; }
+.object-title-width[data-video] h1 { font-size: min(var(--inspection-title-size), max(24px, 10.8cqi)); }
 .object-info .object-creator { margin-bottom: 28px; }
 .object-info > .detail-tabs { margin-bottom: 16px; }
 .inspection-tab-content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
@@ -181,9 +183,6 @@
 .disc-tabs button:focus-visible::after { transform: scaleX(1); }
 .cover-retry-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .cover-retry-note .text-button { color: var(--ink); }
-.button-spinner { width: 11px; height: 11px; display: inline-block; border: 1px solid #ffffff40; border-top-color: var(--ink); border-radius: 50%; animation: button-spin 700ms linear infinite; }
-@keyframes button-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .button-spinner { animation: none; } }
 .release-footer { gap: 14px; align-items: center; position: relative; }
 .source-attribution.source-button { margin: 0; padding: 11px 16px; border: 1px solid var(--line); border-radius: 2px; color: var(--muted); text-decoration: none; background: #ffffff06; transition: color 160ms ease, background-color 160ms ease; }
 .release-footer > .form-error { position: absolute; bottom: 100%; right: 0; background: var(--surface); }
@@ -248,7 +247,7 @@
   .metadata-browser-panel .metadata-toolbar { margin-bottom: 6px; }
   .metadata-browser-panel .form-error { margin-block: 6px; }
   .metadata-search-body > .form-footer { margin-top: 8px; }
-  .object-info h1 { font-size: 24px; }
+  .object-info h1 { --inspection-title-size: 24px; }
   .object-info .object-creator { margin-block: 8px 14px; }
   .object-info .detail-tabs { margin-bottom: 16px; }
   .object-info .object-actions { margin-top: 12px; padding-top: 12px; }

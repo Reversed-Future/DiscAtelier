@@ -9,6 +9,7 @@ use std::path::Path;
 
 pub struct PreparedRestore {
     pub connection: Connection,
+    pub(crate) legacy_media: bool,
     token: String,
     stamp: (u64, i64),
 }
@@ -48,7 +49,7 @@ pub fn backups(directory: &Path) -> Result<Vec<BackupEntry>, AppError> {
             && entry
                 .path()
                 .extension()
-                .is_some_and(|value| value == "sqlite3")
+                .is_some_and(|value| value == "sqlite3" || value == "atelierbackup")
         {
             entries.push(BackupEntry {
                 name: entry.file_name().to_string_lossy().into_owned(),
@@ -74,7 +75,6 @@ fn schema(connection: &Connection) -> Result<Vec<SchemaRow>, AppError> {
 }
 pub fn prepare(
     live: &Connection,
-    directory: &Path,
     path: &str,
 ) -> Result<(PreparedRestore, RestorePreview), AppError> {
     let path = Path::new(path);
@@ -103,9 +103,9 @@ pub fn prepare(
     staged
         .pragma_update(None, "trusted_schema", false)
         .map_err(db_error)?;
-    migrations::apply(&mut staged, directory)?;
+    migrations::apply_staged(&mut staged)?;
     let mut reference = Connection::open_in_memory().map_err(db_error)?;
-    migrations::apply(&mut reference, directory)?;
+    migrations::apply_staged(&mut reference)?;
     if schema(&staged)? != schema(&reference)? {
         return Err(invalid("备份结构与本程序不一致。"));
     }
@@ -133,7 +133,16 @@ pub fn prepare(
             crate::artwork::decode(&crate::artwork::read(&staged, &id)?)?;
         }
     }
+    staged
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(db_error)?;
+    crate::trash::expire(&mut staged)?;
     crate::models::validate_stored(&staged)?;
+    if version < 20 {
+        // Older snapshots never owned the separate file links. Keep matching local copy IDs.
+        crate::local_media::inherit_links(live, &mut staged)?;
+    }
+    crate::local_media::validate_stored(&staged)?;
     let mut checked_copies = 0_i64;
     crate::imports::validate(&staged)?;
     crate::content::validate(&staged)?;
@@ -143,7 +152,7 @@ pub fn prepare(
     crate::song_links::validate(&staged)?;
     crate::video::validate(&staged)?;
     for category in discatelier_domain::categories() {
-        for item in crate::reads::list(
+        for item in crate::reads::for_backup_validation(
             &staged,
             &discatelier_contracts::LibraryQuery {
                 category_id: category.id,
@@ -156,27 +165,37 @@ pub fn prepare(
             checked_copies += 1;
         }
     }
+    let total: i64 = staged
+        .query_row("SELECT count(*) FROM copies", [], |row| row.get(0))
+        .map_err(db_error)?;
     let token = uuid::Uuid::new_v4().to_string();
     let preview = RestorePreview {
+        media_files: staged.query_row("SELECT count(DISTINCT path) FROM local_media", [], |row| row.get(0)).map_err(db_error)?,
+        legacy_media: version < 20,
         token: token.clone(),
         models: staged
             .query_row("SELECT count(*) FROM model_assets", [], |row| row.get(0))
             .map_err(db_error)?,
         copies: staged
-            .query_row("SELECT count(*) FROM copies", [], |row| row.get(0))
+            .query_row("SELECT count(*) FROM active_copies", [], |row| row.get(0))
             .map_err(db_error)?,
         editions: staged
-            .query_row("SELECT count(*) FROM editions", [], |row| row.get(0))
+            .query_row(
+                "SELECT count(DISTINCT edition_id) FROM active_copies",
+                [],
+                |row| row.get(0),
+            )
             .map_err(db_error)?,
         assets: staged
             .query_row("SELECT count(*) FROM assets", [], |row| row.get(0))
             .map_err(db_error)?,
     };
-    if checked_copies != preview.copies {
+    if checked_copies != total {
         return Err(invalid("备份中有不支持的品类或缺失的购买记录。"));
     }
     Ok((
         PreparedRestore {
+            legacy_media: version < 20,
             connection: staged,
             token,
             stamp: stamp(live)?,

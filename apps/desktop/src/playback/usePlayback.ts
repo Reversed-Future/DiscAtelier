@@ -154,9 +154,9 @@ export function usePlayback() {
     show: () => { musicQueue.setOpen(false); setOpen(true); systemMedia.refresh(); },
     hide: () => { setOpen(false); systemMedia.refresh(); }, active: isActive(snapshot?.phase), musicQueue,
     startNetease: musicQueue.start,
-    start: (mount: string, token: string, playlist: string, resumeSeconds = 0, resumeTitle: number | null = null, open = true) => execute(async () => {
+    start: (mount: string, token: string, playlist: string, resumeSeconds = 0, resumeTitle: number | null = null, open = true, resumeDuration: number | null = null) => execute(async () => {
       revision.current++;
-      const value = await playback.start(mount, token, playlist, resumeSeconds, resumeTitle);
+      const value = await playback.start(mount, token, playlist, resumeSeconds, resumeTitle, resumeDuration);
       if (alive.current) { setSnapshot(value); setOpen(open); }
     }),
     startLocal: (copyId: string, path: string, open = true) => execute(async () => {

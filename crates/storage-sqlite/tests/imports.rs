@@ -636,3 +636,37 @@ fn replacing_discogs_source_is_atomic_and_preserves_collection_and_supplements()
         "Replacement release"
     );
 }
+
+#[test]
+fn discogs_reimport_and_restore_keep_both_independent_editions() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut service = LibraryService::new(SqliteLibrary::open(dir.path()).unwrap());
+    let id = service.import_copy(import_with_music()).unwrap();
+    let first = service.source_copy("discogs", "249504").unwrap().unwrap();
+    let deletion_id = Uuid::new_v4().to_string();
+    service
+        .delete(DeleteCopy {
+            request_id: deletion_id.clone(),
+            id: id.clone(),
+            expected_revision: first.revision,
+        })
+        .unwrap();
+    assert!(service.source_copy("discogs", "249504").unwrap().is_none());
+    let second_id = service.import_copy(request()).unwrap();
+    let second = service.source_copy("discogs", "249504").unwrap().unwrap();
+    assert_eq!(second.id, second_id);
+    assert_ne!(first.edition_id, second.edition_id);
+    service.restore_deleted(&deletion_id).unwrap();
+    assert_eq!(service.list(query("")).unwrap().copies.len(), 2);
+    assert_eq!(
+        service
+            .supplement(&first.edition_id)
+            .unwrap()
+            .unwrap()
+            .album_id,
+        42
+    );
+    assert!(service.supplement(&second.edition_id).unwrap().is_none());
+    let backup = service.backup().unwrap();
+    assert_eq!(service.prepare_restore(backup).unwrap().editions, 2);
+}

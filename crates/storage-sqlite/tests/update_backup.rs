@@ -28,7 +28,14 @@ fn newer_schema_snapshot_includes_wal_and_never_changes_source() {
         std::fs::read(dir.join("library.sqlite3-wal")).unwrap(),
         wal_before
     );
-    let snapshot = Connection::open(saved).unwrap();
+    let snapshot =
+        Connection::open_with_flags(&saved, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let journal: String = snapshot
+        .pragma_query_value(None, "journal_mode", |row| row.get(0))
+        .unwrap();
+    assert_eq!(journal, "delete");
+    assert!(!std::path::Path::new(&format!("{saved}-wal")).exists());
+    assert!(!std::path::Path::new(&format!("{saved}-shm")).exists());
     assert_eq!(
         snapshot
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))

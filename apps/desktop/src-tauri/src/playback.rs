@@ -31,6 +31,7 @@ pub async fn playback_start(
     playlist: String,
     resume_seconds: f64,
     resume_title: Option<i32>,
+    resume_duration: Option<f64>,
 ) -> Result<PlaybackSnapshot, AppError> {
     if window
         .state::<crate::playback_exit::PlaybackExit>()
@@ -64,6 +65,15 @@ pub async fn playback_start(
         };
         #[cfg(not(feature = "performance-harness"))]
         let source = verify_disc(&mount_point, &token, &playlist)?;
+        let mut source = source;
+        if source.playlist == BD_MENU {
+            if let (Some(title), Some(duration)) = (resume_title, resume_duration) {
+                let root = std::path::PathBuf::from(format!("{}/", source.mount_point));
+                if let Some(route) = discatelier_optical_windows::title_playlist::for_bookmark(&root, title, duration) {
+                    source.playlist = route;
+                }
+            }
+        }
         let direct = discatelier_player_vlc::is_bluray_playlist(&source.playlist);
         #[cfg(feature = "performance-harness")]
         let direct = direct && fixture.is_none();
@@ -175,7 +185,7 @@ pub async fn playback_start_local(
         .state::<crate::data_location::DataLocation>()
         .0
         .clone();
-    let binding = crate::local_files::find(&directory, &copy_id, &path)?;
+    let binding = crate::local_files::find(library.clone(), copy_id.clone(), path.clone()).await?;
     let mut current = player
         .lock()
         .map_err(|_| AppError::new("player", "播放服务不可用。"))?;

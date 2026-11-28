@@ -2,6 +2,7 @@
 mod about;
 mod assistant;
 mod backups;
+mod recently_deleted;
 mod bluray;
 mod bundled_runtime;
 mod cd_metadata;
@@ -18,7 +19,9 @@ mod equalizer_window;
 mod exchange;
 mod integration_settings;
 mod local_files;
+mod portable_media;
 mod logging;
+mod library_startup;
 mod menu_surface;
 mod mobile_bridge;
 mod model_picker;
@@ -37,6 +40,7 @@ mod netease_playback;
 mod netease_queue;
 mod netease_startup;
 mod optical;
+mod disc_playback;
 mod optical_match;
 mod optical_title_match;
 mod optical_menu;
@@ -63,8 +67,6 @@ mod video_metadata;
 mod video_surface;
 mod window_layout;
 
-use discatelier_application::{LibraryService, PlaybackHistoryRepository};
-use discatelier_storage::SqliteLibrary;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
@@ -103,11 +105,12 @@ fn main() {
                 .unwrap_or(directory);
             logging::init(&directory).map_err(|error| error.message)?;
             logging::install_panic_hook();
-            let service = SqliteLibrary::open(&directory).and_then(|mut repository| {
-                repository.interrupt_playback()?;
-                Ok(LibraryService::new(repository))
-            });
+            let service = library_startup::open(&directory);
+            let service_ready = service.is_ok();
             let state: commands::LibraryState = Arc::new(Mutex::new(service));
+            if service_ready {
+                recently_deleted::start_cleanup(state.clone());
+            }
             app.manage(state);
             let metadata: discogs::DiscogsState =
                 Arc::new(Mutex::new(discogs::DiscogsService::new()));
@@ -165,6 +168,10 @@ fn main() {
             about::about_open_project,
             local_files::local_files_scan,
             local_files::local_files_get,
+            portable_media::library_export_portable,
+            portable_media::library_attach_legacy_media,
+            portable_media::media_relocate,
+            portable_media::media_relocate_one,
             local_files::local_file_reveal,
             local_files::local_files_save,
             mobile_bridge::mobile_addresses,
@@ -265,6 +272,9 @@ fn main() {
             subtitles::subtitle_translate,
             playback::playback_control,
             playback::playback_history,
+            disc_playback::disc_playback_bookmarks,
+            disc_playback::disc_playback_drives,
+            disc_playback::disc_playback_assign,
             optical::optical_list,
             optical::optical_eject,
             musicbrainz::musicbrainz_disc,
@@ -296,12 +306,16 @@ fn main() {
             models::model_release,
             models::model_source_preview,
             commands::library_list,
+            library_startup::library_retry_open,
             commands::library_move,
             commands::library_content,
             discogs::imports::discogs_complete_content,
             commands::library_create,
             commands::library_update,
             commands::library_delete,
+            recently_deleted::library_recently_deleted,
+            recently_deleted::library_restore_deleted,
+            recently_deleted::library_purge_deleted,
             commands::library_backup,
             commands::library_update_edition,
             commands::library_content_save,

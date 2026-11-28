@@ -6,6 +6,8 @@ pub use video::*;
 mod purchase_rate;
 pub use purchase_rate::YenPurchaseRate;
 mod backup_management;
+mod local_media;
+pub use local_media::*;
 pub use backup_management::*;
 mod song_links;
 pub use song_links::*;
@@ -76,6 +78,17 @@ pub struct UpdateEdition {
     pub cover: CoverChange,
     #[serde(default)]
     pub model: ModelChange,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedCollection {
+    pub deletion_id: String,
+    pub title: String,
+    pub edition_label: String,
+    pub acquired_at: String,
+    pub storage_location: String,
+    pub deleted_at: i64,
+    pub expires_at: i64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -158,6 +171,8 @@ pub struct BackupEntry {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RestorePreview {
+    pub media_files: i64,
+    pub legacy_media: bool,
     pub token: String,
     pub copies: i64,
     pub editions: i64,

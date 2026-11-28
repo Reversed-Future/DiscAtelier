@@ -136,7 +136,7 @@ pub(crate) fn insert_copy(
             .ok_or_else(|| AppError::new("validation", "缺少发行版本"))?;
         let exists: bool = transaction
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM editions WHERE id=?1)",
+                "SELECT EXISTS(SELECT 1 FROM active_copies WHERE edition_id=?1)",
                 [id],
                 |row| row.get(0),
             )
@@ -191,7 +191,7 @@ pub fn update(connection: &mut Connection, request: &UpdateCopy) -> Result<Strin
     }
     let value = &request.copy;
     let changed = transaction.execute(
-        "UPDATE copies SET status=?1,acquired_at=?2,storage_location=?3,notes=?4,revision=revision+1 WHERE id=?5 AND revision=?6",
+        "UPDATE copies SET status=?1,acquired_at=?2,storage_location=?3,notes=?4,revision=revision+1 WHERE id=?5 AND revision=?6 AND id IN (SELECT id FROM active_copies WHERE id=?5)",
         params![value.status,value.acquired_at,value.storage_location,value.notes,request.id,request.expected_revision]
     ).map_err(db_error)?;
     if changed != 1 {

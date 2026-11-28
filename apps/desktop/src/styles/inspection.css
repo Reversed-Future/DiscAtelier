@@ -41,7 +41,7 @@
 .rotate-button { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); color: var(--muted); display: flex; align-items: center; gap: 9px; padding: 10px; font-size: 11px; }
 .rotate-button:active { transform: translateX(-50%) scale(.98); }
 .object-info { padding: 10px 0 0; max-width: 390px; }
-.object-info h1 { font-size: clamp(28px, 3.5vw, 48px); font-weight: 400; margin: 0; letter-spacing: -1.3px; line-height: 1.2; }
+.object-info h1 { --inspection-title-size: clamp(28px, 3.5vw, 48px); font-size: var(--inspection-title-size); font-weight: 400; margin: 0; letter-spacing: -1.3px; line-height: 1.2; }
 #object-creator { margin: 13px 0 38px; color: var(--muted); font-size: 14px; }
 .detail-tabs { display: flex; gap: 27px; border-bottom: 1px solid var(--line); margin-bottom: 28px; }
 .detail-tabs button { position: relative; padding: 0 0 13px; font-size: 12px; color: var(--muted); }
@@ -88,7 +88,7 @@ form input, form select { width: 100%; border: 1px solid var(--line); border-rad
   .object-stage { height: min(70vh, 720px); }
   .inspection-layout .inspection-artwork-slot { width: min(100%, 62vh, 560px); }
   .inspection-layout .object-info { max-width: 640px; height: min(820px, calc(100svh - 150px)); }
-  .inspection-layout .object-info h1 { font-size: clamp(44px, 2.9vw, 62px); line-height: 1.15; letter-spacing: -1.6px; -webkit-line-clamp: 4; }
+  .inspection-layout .object-info h1 { --inspection-title-size: clamp(44px, 2.9vw, 62px); line-height: 1.15; letter-spacing: -1.6px; -webkit-line-clamp: 4; }
 }
 @media (max-width: 950px) {
   .inspection-layout { padding-left: 5vw; padding-right: 5vw; gap: 6vw; grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr); }

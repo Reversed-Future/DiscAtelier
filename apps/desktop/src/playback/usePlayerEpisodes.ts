@@ -16,6 +16,10 @@ let videoCopies: Promise<LibraryCopy[]> | null = null;
 const copyCache = new Map<string, LibraryCopy | null>();
 const metadataCache = new Map<string, Promise<VideoMetadata | null>>();
 
+window.addEventListener('local-files-changed', () => {
+  bindingCache = null; bindingRequest = null; videoCopies = null; copyCache.clear(); metadataCache.clear();
+});
+
 function loadBindings(force = false) {
   if (force) { bindingCache = null; bindingRequest = null; }
   if (bindingCache) return Promise.resolve(bindingCache);

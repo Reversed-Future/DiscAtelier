@@ -10,6 +10,7 @@ mod player;
 mod stream;
 #[cfg(test)]
 mod tests;
+mod title_resume;
 mod worker;
 use discatelier_contracts::*;
 use std::{
@@ -33,8 +34,7 @@ pub struct VlcSession {
     worker: Option<thread::JoinHandle<()>>,
 }
 /// Deliberate app-defined routes, never caller-supplied media URLs.
-pub const DVD_MENU: &str = "dvd-menu";
-pub const BD_MENU: &str = "bd-menu";
+pub use discatelier_contracts::{is_bluray_playlist, BD_MENU, DVD_MENU};
 
 /// VLC's own file log for the most recent Blu-ray menu attempt. It contains
 /// libbluray/BD-J/JVM diagnostics that are not available from the libVLC API.
@@ -74,13 +74,6 @@ pub fn dvd_location(source: &PlaybackSource) -> Result<String, AppError> {
         return Err(ffi::error("DVD 光驱路径无效。"));
     }
     Ok(format!("dvdnav:///{}/", source.mount_point))
-}
-
-/// A concrete `.mpls` is a direct Blu-ray title; the menu route is `BD_MENU`.
-pub fn is_bluray_playlist(playlist: &str) -> bool {
-    playlist.len() == 10
-        && playlist.ends_with(".mpls")
-        && playlist.as_bytes()[..5].iter().all(u8::is_ascii_digit)
 }
 
 /// VLC's libbluray access path. Menu support is requested through the
@@ -140,7 +133,7 @@ pub fn capture_menu(
 fn validate_resume(seconds: f64, title: Option<i32>) -> Result<(), AppError> {
     if !seconds.is_finite()
         || !(0.0..=604800.0).contains(&seconds)
-        || title.is_some_and(|value| !(1..=9999).contains(&value))
+        || title.is_some_and(|value| !is_content_bookmark(value))
         || (seconds > 0.0 && title.is_none())
     {
         return Err(ffi::error("光盘续播需要有效的标题编号和时间。"));

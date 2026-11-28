@@ -1,5 +1,24 @@
 use serde::{Deserialize, Serialize};
 
+pub const DVD_MENU: &str = "dvd-menu";
+pub const BD_MENU: &str = "bd-menu";
+
+/// App-defined track route. It cannot carry arbitrary VLC options or a file URL.
+pub fn cd_track(route: &str) -> Option<u8> {
+    let number = route.strip_prefix("cd-track:")?.parse::<u8>().ok()?;
+    (number > 0 && number <= 99 && route == format!("cd-track:{number}")).then_some(number)
+}
+pub fn is_content_bookmark(title: i32) -> bool {
+    (1..=9999).contains(&title)
+}
+
+/// A concrete `.mpls` is a direct Blu-ray title; the menu route is `BD_MENU`.
+pub fn is_bluray_playlist(playlist: &str) -> bool {
+    playlist.len() == 10
+        && playlist.ends_with(".mpls")
+        && playlist.as_bytes()[..5].iter().all(u8::is_ascii_digit)
+}
+
 /// App-defined physical client coordinates. Native handles never come from the webview.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -158,6 +177,14 @@ pub struct PlaybackRecord {
     #[serde(default)]
     pub playback_mode: PlaybackMode,
 }
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscPlaybackBinding {
+    pub media_token: String,
+    pub disc_key: Option<String>,
+    pub bookmark: Option<PlaybackRecord>,
+}
+
 impl From<&PlaybackSnapshot> for PlaybackRecord {
     fn from(s: &PlaybackSnapshot) -> Self {
         Self {

@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { EpisodeList } from './EpisodeList';
 import { mergeEpisodes } from './mergedEpisodes';
@@ -25,7 +26,7 @@ export function VideoChapters({ work, enabled = true, onChange, onSave }: { work
   }
   return <section className="video-chapters" aria-busy={busy || saving}>
     <div className="video-section-heading">
-      <span className="setting-hint">作品分集{rows ? ` · ${rows.length}` : ''}</span>
+      <span className="setting-hint loading-anchor">作品分集{rows ? ` · ${rows.length}` : ''}<LoadingIndicator active={busy || saving}/></span>
       <div className="video-heading-actions">
         {onSave && changed && rows && !saving && <button type="button" className="text-button" disabled={busy} onClick={() => void save()}>确认保存这些章节</button>}
         {saving && <span className="setting-hint">保存中…</span>}

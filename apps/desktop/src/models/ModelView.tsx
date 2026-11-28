@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type ModelHandle, type ModelState } from '../../../../packages/atelier-model-runtime';
 import { convertFileSrc } from '@tauri-apps/api/core';
@@ -67,6 +68,7 @@ function ModelSession({ url, fallback, interactive = false, enabled = true, visi
   return <div className={`model-view${interactive ? ' interactive' : ''}`} data-loaded={enabled && loaded} data-visible={displayed} data-model-state={state?.stateId} aria-busy={enabled && !loaded && !error}>
     <div className="model-fallback" aria-hidden={displayed}>{fallback}</div>
     <div className="model-host" ref={host} aria-hidden={!interactive || !displayed} inert={!interactive || !displayed}/>
+    <LoadingIndicator active={interactive && enabled && !loaded && !error} label="正在加载模型"/>
     {interactive && displayed && <div className="model-controls">
       {state?.source && <>
         <button type="button" className="text-button" onClick={() => void handle.current?.reset()}>重置视角</button>

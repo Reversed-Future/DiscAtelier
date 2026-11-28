@@ -1,0 +1,31 @@
+.collection-disc-action { flex: none; min-width: 0; margin: 0 0 22px; }
+.collection-disc-action:empty { display: none; }
+.object-info .object-creator:has(+ .collection-disc-action:not(:empty)) { margin-bottom: 14px; }
+.disc-play-line { display: flex; align-items: center; gap: 12px; }
+.disc-play-action {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  gap: 6px; min-height: 33px; padding: 6px 13px 6px 10px; border-radius: 3px;
+  color: var(--surface); background: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.4;
+}
+.disc-play-action .icon { width: 15px; height: 15px; }
+.disc-play-action:hover:not(:disabled) { opacity: .87; }
+.disc-play-context { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.disc-play-context, .disc-inserted { color: var(--muted); font-size: 12px; line-height: 1.55; font-variant-numeric: tabular-nums; }
+.disc-swap-line { min-height: 33px; }
+.disc-inserted { display: block; }
+.disc-drive-row, .disc-inserted { margin-top: 8px; }
+.disc-swap-line, .disc-drive-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.disc-swap-line strong { min-width: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.disc-wait-cancel, .disc-bind-action { flex: none; font-size: 12px; line-height: 1.5; }
+.disc-wait-cancel { padding: 4px 0 4px 8px; color: var(--muted); }
+.disc-wait-cancel:hover, .disc-wait-cancel:focus-visible { color: var(--ink); }
+.disc-drive-row { padding: 8px 10px; border-radius: 3px; background: #ffffff06; }
+.disc-drive-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; }
+.disc-drive-name > span { flex: none; color: var(--muted); font-size: 12px; }
+.disc-bind-action { padding: 5px 10px; border-radius: 3px; background: var(--ink); color: var(--surface); }
+.disc-bind-action:hover { opacity: .87; }
+.chapter-source-switch { display: flex; align-self: flex-start; flex: none; padding: 3px; border-radius: 4px; background: #ffffff09; }
+.chapter-source-switch button { min-height: 27px; padding: 3px 10px; border-radius: 2px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.chapter-source-switch button[aria-pressed="true"] { background: #ffffff12; color: var(--ink); }
+.chapter-source-switch button:hover { color: var(--ink); }
+.collection-video-chapters > .edition-contents[data-section="tracks"] { flex: 1; height: auto; }

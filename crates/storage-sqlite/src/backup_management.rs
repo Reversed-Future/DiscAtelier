@@ -30,7 +30,7 @@ fn root(directory: &Path) -> Result<Option<PathBuf>, AppError> {
 fn managed(name: &str) -> bool {
     matches!(
         Path::new(name).extension().and_then(|v| v.to_str()),
-        Some("sqlite3" | "partial")
+        Some("sqlite3" | "atelierbackup" | "partial")
     )
 }
 

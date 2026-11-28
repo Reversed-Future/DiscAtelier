@@ -1,3 +1,4 @@
+import { LoadingButton } from '../ui/LoadingIndicator';
 import { EditionIdentity } from './EditionIdentity';
 import { EditionDetails, EditionTabs } from './EditionPanels';
 import { editionIssue, useEditionNavigation } from './editionNavigation';
@@ -54,7 +55,7 @@ export function EditEdition({ item, categories, carriers, onClose, onSaved }: {
   const selectedCover = coverSources.find(album => String(album.albumId) === coverAlbum) ?? coverSources[0];
   const musicLinks = isVideo ? null : links.selection;
   const identity = <EditionFields value={edition} onChange={setEdition} categories={categories}/>;
-  return <><Modal title={isVideo ? '编辑影片版本' : '编辑音乐版本'} onClose={onClose} busy={busy || reading} wide className="editor-panel">
+  return <><Modal title={isVideo ? '编辑影片版本' : '编辑音乐版本'} onClose={onClose} busy={busy || reading} loading={reading || (!videoLoaded && !error) || (content.pending && !content.error)} wide className="editor-panel">
     <EditionTabs page={page} video={isVideo} disabled={locked} onChange={next => { setError(''); navigation.navigate(next); }}/>
     <form className="editor-form" ref={navigation.form} onChange={navigation.clear} noValidate onSubmit={async event => {
       const dialog = event.currentTarget.closest('dialog');
@@ -90,7 +91,7 @@ export function EditEdition({ item, categories, carriers, onClose, onSaved }: {
         : <ModelField value={model} title={item.modelTitle} assetId={item.modelAssetId} actionsHost={modelActionsHost} onChange={setModel} onBusy={setReading} disabled={locked}/>}
       </fieldset>
       <p id="edition-validation" className="form-error" role="alert">{navigation.issue?.message || error || content.error}</p>
-      <footer className="form-footer"><div className="model-footer-actions" ref={setModelActionsHost}/><button type="submit" className="solid-button" disabled={busy || reading || !videoLoaded || content.pending}>{busy ? '保存中' : '保存更改'}</button></footer>
+      <footer className="form-footer"><div className="model-footer-actions" ref={setModelActionsHost}/><LoadingButton type="submit" className="solid-button" loading={busy} disabled={reading || !videoLoaded || content.pending}>保存更改</LoadingButton></footer>
     </form>
     {sourceOpen && edition.categoryId !== 'video' && <DiscogsReplacement editionId={item.editionId} edition={edition}
       onClose={() => setSourceOpen(false)} onApply={value => {

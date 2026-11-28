@@ -80,7 +80,7 @@ export function MobileReceive({ mode, maxImages = 6, onReceive, onClose }: {
     finally { if (mounted.current) setBusy(false); }
   }
 
-  return <Modal title={mode === 'barcode' ? '手机扫条码' : '手机传图'} onClose={onClose} className="mobile-receive-panel">
+  return <Modal title={mode === 'barcode' ? '手机扫条码' : '手机传图'} onClose={onClose} loading={busy || (!addresses.length && !error)} className="mobile-receive-panel">
     <div className="mobile-receive-content">
       <p className="utility-copy">手机与电脑连接同一 Wi-Fi，扫描二维码后在浏览器打开。</p>
       {!connection && <><Select label="电脑网络地址" value={address} options={addresses.map(item => ({ id: item.ip, label: item.label }))}

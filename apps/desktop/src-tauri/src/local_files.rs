@@ -1,30 +1,13 @@
-use crate::data_location::DataLocation;
-use discatelier_contracts::AppError;
-use serde::{Deserialize, Serialize};
+use crate::commands::{run, LibraryState};
+use discatelier_application::MediaRepository;
+use discatelier_contracts::{AppError, MediaBinding as Binding};
+use discatelier_storage::media_relocation::MEDIA_EXTENSIONS;
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 const MAX_FILES: usize = 20_000;
-
 fn error(message: impl Into<String>) -> AppError {
     AppError::new("local-files", message)
-}
-const MEDIA_EXTENSIONS: &[&str] = &[
-    "mp4", "mkv", "avi", "mov", "m4v", "ts", "m2ts", "webm", "wmv", "flv", "mpg", "mpeg", "mp3",
-    "flac", "wav", "m4a", "aac", "ogg", "opus", "ape", "wv",
-];
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Binding {
-    pub copy_id: String,
-    pub path: String,
-    pub label: String,
-    #[serde(default)]
-    pub episode: Option<i32>,
-    #[serde(default)]
-    pub track: Option<i32>,
-    #[serde(default)]
-    pub disc: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -45,89 +28,6 @@ fn display_path(path: &Path) -> String {
         return format!(r"\\{rest}");
     }
     value.strip_prefix(r"\\?\").unwrap_or(&value).to_owned()
-}
-
-fn store(directory: &Path) -> PathBuf {
-    directory.join("local-files.json")
-}
-
-fn read(directory: &Path) -> Result<Vec<Binding>, AppError> {
-    let path = store(directory);
-    if !path.is_file() {
-        return Ok(Vec::new());
-    }
-    let bytes = std::fs::read(&path).map_err(|_| error("无法读取本地文件关联。"))?;
-    let bindings: Vec<Binding> = serde_json::from_slice(&bytes)
-        .map_err(|_| error("本地文件关联文件已损坏；请重新选择文件夹扫描。"))?;
-    if bindings.len() > MAX_FILES {
-        return Err(error("本地文件关联数量超过限制。"));
-    }
-    Ok(bindings)
-}
-
-fn validate_binding_shape(binding: &Binding) -> Result<(), AppError> {
-    if binding.copy_id.trim().is_empty()
-        || binding.copy_id.len() > 100
-        || binding.path.len() > 4096
-        || binding.label.chars().count() > 500
-        || binding.disc.as_ref().is_some_and(|value| value.chars().count() > 100)
-        || binding
-            .episode
-            .is_some_and(|value| !(1..=9999).contains(&value))
-        || binding
-            .track
-            .is_some_and(|value| !(1..=9999).contains(&value))
-    {
-        crate::logging::write(
-            "error",
-            "local-files",
-            "关联字段校验失败",
-            Some(&format!(
-                "copyId={} pathLength={} labelLength={} path={}",
-                binding.copy_id,
-                binding.path.len(),
-                binding.label.chars().count(),
-                binding.path
-            )),
-        );
-        return Err(error("本地文件关联字段无效。"));
-    }
-    Ok(())
-}
-
-fn validate_binding_path(binding: &Binding) -> Result<(), AppError> {
-    let path = Path::new(&binding.path);
-    let absolute = path.is_absolute();
-    let exists = path.is_file();
-    if !absolute || !exists {
-        crate::logging::write(
-            "error",
-            "local-files",
-            "本地文件路径校验失败",
-            Some(&format!(
-                "copyId={} absolute={absolute} exists={exists} path={}",
-                binding.copy_id, binding.path
-            )),
-        );
-        return Err(error("本地文件不存在或不是绝对路径。"));
-    }
-    if !MEDIA_EXTENSIONS.contains(
-        &path
-            .extension()
-            .and_then(|value| value.to_str())
-            .unwrap_or_default()
-            .to_ascii_lowercase()
-            .as_str(),
-    ) {
-        crate::logging::write(
-            "error",
-            "local-files",
-            "本地文件格式校验失败",
-            Some(&format!("copyId={} path={}", binding.copy_id, binding.path)),
-        );
-        return Err(error("本地文件不是支持的音视频格式。"));
-    }
-    Ok(())
 }
 
 #[tauri::command]
@@ -204,73 +104,47 @@ pub fn local_files_scan(folder: String) -> Result<Vec<ScannedFile>, AppError> {
 }
 
 #[tauri::command]
-pub fn local_files_get(
-    directory: tauri::State<'_, DataLocation>,
+pub async fn local_files_get(
+    state: tauri::State<'_, LibraryState>,
 ) -> Result<Vec<Binding>, AppError> {
-    read(&directory.0)
+    run(state.inner().clone(), |s| s.media_store().active_bindings()).await
 }
 
 #[tauri::command]
-pub fn local_file_reveal(
-    directory: tauri::State<'_, DataLocation>,
+pub async fn local_file_reveal(
+    state: tauri::State<'_, LibraryState>,
     copy_id: String,
     path: String,
 ) -> Result<(), AppError> {
-    let binding = find(&directory.0, &copy_id, &path)?;
-    validate_binding_path(&binding)?;
-    tauri_plugin_opener::reveal_item_in_dir(&binding.path)
+    let b = find(state.inner().clone(), copy_id, path).await?;
+    tauri_plugin_opener::reveal_item_in_dir(&b.path)
         .map_err(|_| error("无法在文件资源管理器中定位这个文件。"))
 }
 
 #[tauri::command]
-pub fn local_files_save(
-    directory: tauri::State<'_, DataLocation>,
+pub async fn local_files_save(
+    state: tauri::State<'_, LibraryState>,
     bindings: Vec<Binding>,
 ) -> Result<(), AppError> {
-    if bindings.len() > MAX_FILES {
-        return Err(error("本地文件关联数量超过限制。"));
-    }
-    // A previously saved binding may point at a file that has since moved.
-    // Keep it as historical data instead of blocking an unrelated save.
-    // Only new or edited bindings need the file to exist right now.
-    let existing = read(&directory.0).unwrap_or_default();
-    for binding in &bindings {
-        validate_binding_shape(binding)?;
-        let retained = existing
-            .iter()
-            .any(|old| old.copy_id == binding.copy_id && old.path == binding.path);
-        if !retained {
-            validate_binding_path(binding)?;
-        }
-    }
-    let mut seen = std::collections::HashSet::new();
-    for binding in &bindings {
-        if !seen.insert((binding.copy_id.as_str(), binding.path.as_str())) {
-            return Err(error("同一个收藏重复关联了同一个文件。"));
-        }
-    }
-    let bytes =
-        serde_json::to_vec_pretty(&bindings).map_err(|_| error("无法序列化本地文件关联。"))?;
-    std::fs::write(store(&directory.0), bytes).map_err(|_| error("无法保存本地文件关联。"))
+    run(state.inner().clone(), move |s| {
+        s.media_store().save_bindings(bindings)
+    })
+    .await
+}
+
+pub async fn find(state: LibraryState, copy_id: String, path: String) -> Result<Binding, AppError> {
+    run(state, move |s| {
+        s.media_store()
+            .active_bindings()?
+            .into_iter()
+            .find(|b| b.copy_id == copy_id && b.path == path)
+            .ok_or_else(|| error("该文件没有关联到这个收藏，或仍需重新定位。"))
+    })
+    .await
 }
 
 pub fn is_audio(path: &str) -> bool {
-    matches!(
-        Path::new(path)
-            .extension()
-            .and_then(|value| value.to_str())
-            .unwrap_or_default()
-            .to_ascii_lowercase()
-            .as_str(),
-        "mp3" | "flac" | "wav" | "m4a" | "aac" | "ogg" | "opus" | "ape" | "wv"
-    )
-}
-
-pub fn find(directory: &Path, copy_id: &str, path: &str) -> Result<Binding, AppError> {
-    read(directory)?
-        .into_iter()
-        .find(|binding| binding.copy_id == copy_id && binding.path == path)
-        .ok_or_else(|| error("该文件没有关联到这个收藏。"))
+    discatelier_storage::media_relocation::is_audio(Path::new(path))
 }
 
 #[cfg(test)]

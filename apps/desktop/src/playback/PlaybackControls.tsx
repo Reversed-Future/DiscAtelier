@@ -1,3 +1,4 @@
+import { LoadingButton } from '../ui/LoadingIndicator';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '../ui/Icon';
 import { Select } from '../ui/Select';
@@ -333,12 +334,12 @@ export function PlaybackControls({ player, onMenu, title, extended = false, show
           onClick={() => void player.control({ action: 'stop' })}><Icon name="stop"/></button>
         {onPrevious && <button type="button" className="player-icon-button" aria-label={previousLabel} title={previousLabel}
           disabled={!canPrevious} onClick={onPrevious}><Icon name="previous"/></button>}
-        <button type="button" className={`player-icon-button${loading || stopping ? ' is-spinning' : ''}`}
+        <LoadingButton type="button" className="player-icon-button" loading={loading || stopping}
           aria-label={loading ? '读取中' : stopping ? '停止中' : s.paused ? '继续' : '暂停'}
           title={loading ? '读取中' : stopping ? '停止中' : s.paused ? '继续' : '暂停'}
-          disabled={loading || stopping} onClick={() => void player.control({ action: 'pause', paused: !s.paused })}>
-          <Icon name={loading || stopping ? 'disc' : s.paused ? 'play' : 'pause'}/>
-        </button>
+          onClick={() => void player.control({ action: 'pause', paused: !s.paused })}>
+          <Icon name={s.paused ? 'play' : 'pause'}/>
+        </LoadingButton>
         {onNext && <button type="button" className="player-icon-button" aria-label={nextLabel} title={nextLabel}
           disabled={!canNext} onClick={onNext}><Icon name="next"/></button>}
       </div>
@@ -371,7 +372,7 @@ export function PlaybackControls({ player, onMenu, title, extended = false, show
           maxHeight={Math.max(popoverMax, 82)} disabled={stopping}
           onChange={id => void changeRate(Number(id))}/>}
         {extended && <Select label="音轨" value={s.selectedAudio === null ? '' : String(s.selectedAudio)}
-          options={audioOptions} columns={audioColumns} menuWidth={audioColumns ? 600 : undefined}
+          options={audioOptions} columns={audioColumns} fitContent
           maxHeight={Math.min(Math.max(popoverMax, 120), 180)} placement="above" className="audio-track-select"
           disabled={stopping || !s.audioTracks.length}
           onChange={id => void player.control({ action: 'audio', id: Number(id) })}/>}

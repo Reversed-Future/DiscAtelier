@@ -9,7 +9,7 @@ impl CollectionOrderRepository for SqliteLibrary {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
-        let category: Option<String> = tx.query_row("SELECT w.category_id FROM copies c JOIN editions e ON e.id=c.edition_id JOIN works w ON w.id=e.work_id WHERE c.id=?1",[copy_id],|r|r.get(0)).optional().map_err(db_error)?;
+        let category: Option<String> = tx.query_row("SELECT w.category_id FROM active_copies c JOIN editions e ON e.id=c.edition_id JOIN works w ON w.id=e.work_id WHERE c.id=?1",[copy_id],|r|r.get(0)).optional().map_err(db_error)?;
         let category =
             category.ok_or_else(|| AppError::new("not_found", "收藏已不存在，请刷新后重试。"))?;
         let mut ids: Vec<String> = crate::reads::list(

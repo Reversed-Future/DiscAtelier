@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../library/gateway';
 import { video, type VideoImage, type VideoWork } from './gateway';
@@ -32,7 +33,7 @@ export function VideoGallery({ work, enabled = true, onChange, onSave }: { work:
   }
   return <section className="video-gallery" aria-busy={busy || saving}>
     <div className="video-section-heading">
-      <span className="setting-hint">{changed && onSave ? '图库预览 · 尚未保存' : '作品图库'}</span>
+      <span className="setting-hint loading-anchor">{changed && onSave ? '图库预览 · 尚未保存' : '作品图库'}<LoadingIndicator active={busy || saving}/></span>
       <div className="video-heading-actions">
         {onSave && changed && rows && !saving && <button type="button" className="text-button" disabled={busy} onClick={() => void save()}>确认保存此图库</button>}
         {saving && <span className="setting-hint">保存中…</span>}

@@ -1,3 +1,4 @@
+import { LoadingButton } from '../ui/LoadingIndicator';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
@@ -42,6 +43,7 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
   const [discLookup, setDiscLookup] = useState<Record<string, DiscLookup>>(() => cachedDiscLookup);
   const discQueried = useRef(new Set(Object.entries(cachedDiscReleases).filter(([, value]) => value.length).map(([key]) => key)));
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [loaded, setLoaded] = useState(cachedLoaded);
   const [error, setError] = useState('');
   const [report, setReport] = useState<{ mount: string; token: string; playlist: string; value: PlaybackDiagnostic } | null>(null);
@@ -108,7 +110,7 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
   const refresh = useCallback(async () => {
     if (running.current) return;
     running.current = true;
-    if (mounted.current) setBusy(true);
+    if (mounted.current) { setBusy(true); setRefreshing(true); }
     try {
       const value = await optical.list();
       let links: OpticalPresence[] = [];
@@ -131,7 +133,7 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
       cachedLoaded = true;
       if (mounted.current) { setError(''); setLoaded(true); }
     } catch (cause) { if (mounted.current) setError(errorMessage(cause)); }
-    finally { running.current = false; if (mounted.current) setBusy(false); }
+    finally { running.current = false; if (mounted.current) { setBusy(false); setRefreshing(false); } }
   }, []);
   useEffect(() => {
     mounted.current = true; void refresh();
@@ -231,14 +233,14 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
       if (mounted.current) setBusy(false);
     }
   }
-  return <Modal title={history ? '播放历史' : '光驱'} onClose={onClose} className="optical-panel">
+  return <Modal title={history ? '播放历史' : '光驱'} onClose={onClose} loading={(busy && !refreshing) || recognizing || player.busy} className="optical-panel">
     <div className="optical-toolbar">
       <div className="optical-toolbar-group">
         {player.active && <button className="solid-button" onClick={player.show}>返回播放</button>}
       </div>
       <div className="optical-toolbar-group">
         <button className="text-button" onClick={() => setHistory(value => !value)}>{history ? '返回光驱' : '播放历史'}</button>
-        {!history && <button className="text-button" disabled={busy || recognizing} onClick={() => void refresh()}>{busy ? '读取中' : '刷新'}</button>}
+        {!history && <LoadingButton className="text-button" loading={refreshing} disabled={busy || recognizing} onClick={() => void refresh()}>刷新</LoadingButton>}
       </div>
     </div>
     {history ? <PlaybackHistory drives={drives} player={player} onResume={() => setHistory(false)}/> : <>

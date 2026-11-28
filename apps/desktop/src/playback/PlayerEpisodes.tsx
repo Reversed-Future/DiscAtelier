@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
 import { VideoPicture } from '../video/VideoPicture';
@@ -62,7 +63,7 @@ export function PlayerEpisodes({ items, currentIndex, loading, onSelect, onClose
 
   return <section className="player-episodes" aria-label="选集" aria-busy={loading}>
     <header className="player-episodes-header">
-      <strong>选集</strong>
+      <strong>选集 <LoadingIndicator active={loading} label="正在读取选集"/></strong>
       <span>{items.length} 集{currentIndex >= 0 ? ` · 当前第 ${items[currentIndex]?.number ?? currentIndex + 1} 集` : ''}</span>
       <button type="button" className="player-icon-button" aria-label="关闭选集" title="关闭选集" onClick={onClose}><Icon name="close"/></button>
     </header>

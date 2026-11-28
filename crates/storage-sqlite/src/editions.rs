@@ -90,7 +90,7 @@ fn update_draft(
     }
     let current: Option<(String, Option<String>, i64)> = transaction
         .query_row(
-            "SELECT work_id,cover_asset_id,revision FROM editions WHERE id=?1",
+            "SELECT work_id,cover_asset_id,revision FROM editions WHERE id=?1 AND EXISTS(SELECT 1 FROM active_copies WHERE edition_id=?1)",
             [&request.edition_id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )

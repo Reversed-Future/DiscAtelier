@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { errorMessage } from '../library/gateway';
@@ -53,6 +54,6 @@ export function LyricsPanel({ songId, player, resolving = false }: { songId: num
         })
         : parsed.plain.length ? parsed.plain.map((line, i) => <p className="lyric-line" key={i} onContextMenu={event => setContextActions(event, [copyAction('复制歌词', line)])}>{line}</p>) : <p className="setting-hint">暂无歌词</p>}
     </div>
-    <div className="lyrics-caption"><span>网易云歌词</span>{!following && <button className="text-button" onClick={() => { browsing.current = 0; setFollowing(true); }}>回到当前</button>}</div>
+    <div className="lyrics-caption"><span className="loading-anchor">网易云歌词<LoadingIndicator active={loading} label="正在读取歌词"/></span>{!following && <button className="text-button" onClick={() => { browsing.current = 0; setFollowing(true); }}>回到当前</button>}</div>
   </div>;
 }

@@ -11,7 +11,7 @@ pub(crate) fn binding(
         .query_row(
             "SELECT b.copy_id,w.title,w.creator,b.label,b.media_token,b.disc_key,b.disc_label
              FROM optical_bindings b
-             JOIN copies c ON c.id=b.copy_id
+             JOIN active_copies c ON c.id=b.copy_id
              JOIN editions e ON e.id=c.edition_id
              JOIN works w ON w.id=e.work_id
              WHERE b.media_token=?1",
@@ -48,7 +48,7 @@ pub(crate) fn save(
         return Err(AppError::new("validation", "光盘关联参数无效。"));
     }
     let exists: bool = connection
-        .query_row("SELECT 1 FROM copies WHERE id=?1", params![copy_id], |_| {
+        .query_row("SELECT 1 FROM active_copies WHERE id=?1", params![copy_id], |_| {
             Ok(true)
         })
         .optional()
@@ -60,7 +60,7 @@ pub(crate) fn save(
     let disc_label = if let Some(key) = disc_key {
         let edition: String = connection
             .query_row(
-                "SELECT edition_id FROM copies WHERE id=?1",
+                "SELECT edition_id FROM active_copies WHERE id=?1",
                 [copy_id],
                 |row| row.get(0),
             )

@@ -1,4 +1,4 @@
-use crate::{ffi, player::Player, Checkpoint, Request};
+use crate::{ffi, player::Player, title_resume::{Step, TitleResume}, Checkpoint, Request};
 use discatelier_application::PlaybackProgress;
 use discatelier_contracts::*;
 use std::{
@@ -27,21 +27,31 @@ struct Publication {
     shared: Arc<Mutex<PlaybackSnapshot>>,
     checkpoint: Checkpoint,
     bookmark: Option<PlaybackSnapshot>,
+    awaiting_resume: bool,
 }
 impl Publication {
     fn publish(&mut self, snapshot: &mut PlaybackSnapshot, save: bool) {
         snapshot.updated_at = chrono::Utc::now().to_rfc3339();
-        if !snapshot.dvd_menu
+        if !self.awaiting_resume
+            && !snapshot.dvd_menu
             && snapshot.dvd_title.is_some()
+            && snapshot.position_seconds > 0.0
             && snapshot.phase != PlaybackPhase::Loading
         {
             self.bookmark = Some(snapshot.clone());
         }
-        if save {
+        if save && (!self.awaiting_resume || !snapshot.phase.active()) {
             let mut record = snapshot.clone();
             // Returning to a menu must not overwrite the last title's resume point.
-            if snapshot.dvd_menu {
+            if self.awaiting_resume {
+                // An unsuccessful seek ends the attempt without replacing the previous bookmark.
+                record.dvd_title = None;
+                record.position_seconds = 0.0;
+                record.watched_seconds = 0.0;
+                record.completed = false;
+            } else if snapshot.dvd_menu || (snapshot.dvd_title.is_some() && snapshot.position_seconds == 0.0) {
                 if let Some(bookmark) = &self.bookmark {
+                    record.title = bookmark.title.clone();
                     record.dvd_title = bookmark.dvd_title;
                     record.position_seconds = bookmark.position_seconds;
                     record.duration_seconds = bookmark.duration_seconds;
@@ -69,6 +79,7 @@ pub fn run(
         shared,
         checkpoint,
         bookmark: None,
+        awaiting_resume: start.title.is_some() || start.seconds > 0.0,
     };
     let result = Player::open(
         &start.path,
@@ -163,7 +174,7 @@ fn playing(
     let mut titles = Vec::new();
     let mut metadata_title = None;
     let mut progress = PlaybackProgress::default();
-    let mut resume = start.title.map(|title| (title, false, Instant::now()));
+    let mut resume = start.title.map(|title| TitleResume::new(title, start.seconds));
     let mut loaded = false;
     let mut cd_resume = !start.dvd && start.seconds > 0.0;
     let music = crate::audio_fade::music(&snapshot.source) && !start.silent;
@@ -239,25 +250,33 @@ fn playing(
         }
         let current_title = unsafe { (api.libvlc_media_player_get_title)(handle) };
         if metadata.elapsed() >= Duration::from_secs(1) || metadata_title != Some(current_title) {
-            titles = player.titles();
+            titles = player.titles_with_names();
             let (tracks, selected) = player.tracks();
             (snapshot.subtitle_tracks, snapshot.selected_subtitle) = player.subtitles();
             snapshot.audio_tracks = tracks;
             snapshot.selected_audio = selected;
+            if start.dvd {
+                let title = titles.iter().find(|(id, menu, _)| *id == current_title && !menu)
+                    .map(|(_, _, name)| name.trim()).filter(|name| !name.is_empty());
+                snapshot.title = title.unwrap_or(&snapshot.source.label).to_owned();
+            }
             metadata = Instant::now();
             metadata_title = Some(current_title);
         }
         snapshot.dvd_menu = start.dvd
             && !titles
                 .iter()
-                .any(|(id, menu)| *id == current_title && !menu);
-        snapshot.dvd_title = (start.dvd && !snapshot.dvd_menu).then_some(current_title);
+                .any(|(id, menu, _)| *id == current_title && !menu);
+        snapshot.dvd_title = (start.dvd && !snapshot.dvd_menu && is_content_bookmark(current_title))
+            .then_some(current_title);
         if snapshot.dvd_title != previous_title {
             progress.reset_sample();
         }
         let duration = unsafe { (api.libvlc_media_player_get_length)(handle) };
-        snapshot.duration_seconds =
-            start.playlist_duration.or_else(|| (!snapshot.dvd_menu && duration > 0).then_some(duration as f64 / 1000.0));
+        snapshot.duration_seconds = start
+            .playlist_duration
+            .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+            .or_else(|| (!snapshot.dvd_menu && duration > 0).then_some(duration as f64 / 1000.0));
         snapshot.position_seconds = if snapshot.dvd_menu {
             0.0
         } else {
@@ -266,35 +285,23 @@ fn playing(
         snapshot.seekable =
             !snapshot.dvd_menu && unsafe { (api.libvlc_media_player_is_seekable)(handle) } != 0;
         snapshot.paused = state == 4;
-        if let Some((title, requested, since)) = resume.as_mut() {
-            if loaded && !*requested && !titles.is_empty() {
-                if !titles.iter().any(|(id, menu)| id == title && !menu) {
-                    return Err(ffi::error("记录中的 DVD 标题已不可用，请从原盘菜单播放。"));
+        if let Some(seek) = resume.as_mut() {
+            let listed = loaded && titles.iter().any(|(id, menu, _)| Some(*id) == start.title && !menu);
+            match seek.step(started.elapsed(), listed, snapshot.dvd_title, snapshot.duration_seconds,
+                            snapshot.position_seconds, snapshot.seekable) {
+                Step::Select(title) => unsafe { (api.libvlc_media_player_set_title)(handle, title); },
+                Step::Seek(seconds) => unsafe { (api.libvlc_media_player_set_time)(handle, (seconds * 1000.0) as i64); },
+                Step::Ready => {
+                    if snapshot.paused { unsafe { (api.libvlc_media_player_set_pause)(handle, 0); } }
+                    progress.reset_sample();
+                    resume = None;
+                    publication.awaiting_resume = false;
                 }
-                unsafe {
-                    (api.libvlc_media_player_set_title)(handle, *title);
-                }
-                *requested = true;
-                *since = Instant::now();
-            } else if *requested
-                && current_title == *title
-                && snapshot.seekable
-                && snapshot.duration_seconds.is_some()
-            {
-                let seconds = start.seconds.min(snapshot.duration_seconds.unwrap_or(0.0));
-                unsafe {
-                    (api.libvlc_media_player_set_time)(handle, (seconds * 1000.0) as i64);
-                }
-                snapshot.position_seconds = seconds;
-                progress.reset_sample();
-                resume = None;
-            } else if (*requested && since.elapsed() > Duration::from_secs(15))
-                || started.elapsed() > Duration::from_secs(60)
-            {
-                return Err(ffi::error("未能恢复 DVD 标题，请从原盘菜单重新播放。"));
+                Step::TimedOut => return Err(ffi::error("未能恢复光盘标题，请从原盘菜单重新播放。")),
+                Step::Wait => {}
             }
         }
-        if cd_resume && loaded && snapshot.seekable {
+        if cd_resume && loaded && snapshot.seekable && snapshot.duration_seconds.is_some() {
             player.control(
                 PlaybackControl::Seek {
                     seconds: start
@@ -305,9 +312,10 @@ fn playing(
             )?;
             progress.reset_sample();
             cd_resume = false;
+            publication.awaiting_resume = false;
         }
         if cd_resume && started.elapsed() > Duration::from_secs(60) {
-            return Err(ffi::error("CD 续播超时，请从头播放。"));
+            return Err(ffi::error("光盘续播超时，请从头播放。"));
         }
         snapshot.phase = if !loaded || resume.is_some() || cd_resume {
             PlaybackPhase::Loading
@@ -454,12 +462,28 @@ mod tests {
         let mut publication = Publication {
             shared: shared.clone(),
             bookmark: None,
+            awaiting_resume: false,
             checkpoint: Arc::new(move |s| {
                 sink.lock().unwrap().push(PlaybackRecord::from(s));
                 Ok(())
             }),
         };
+        s.title = "制作访谈".into();
+        publication.awaiting_resume = true;
         publication.publish(&mut s, true);
+        assert!(records.lock().unwrap().is_empty());
+        s.phase = PlaybackPhase::Failed;
+        publication.publish(&mut s, true);
+        {
+            let result = records.lock().unwrap();
+            assert_eq!(result[0].phase, PlaybackPhase::Failed);
+            assert_eq!(result[0].position_seconds, 0.0);
+            assert_eq!(result[0].dvd_title, None);
+        }
+        s.phase = PlaybackPhase::Playing;
+        publication.awaiting_resume = false;
+        publication.publish(&mut s, true);
+        s.title = "原盘菜单".into();
         s.dvd_menu = true;
         s.dvd_title = None;
         s.duration_seconds = None;
@@ -467,6 +491,7 @@ mod tests {
         s.phase = PlaybackPhase::Stopped;
         publication.publish(&mut s, true);
         let saved = records.lock().unwrap();
+        assert_eq!(saved.last().unwrap().title, "制作访谈");
         assert_eq!(saved.last().unwrap().dvd_title, Some(2));
         assert_eq!(saved.last().unwrap().position_seconds, 50.0);
         assert_eq!(saved.last().unwrap().phase, PlaybackPhase::Stopped);

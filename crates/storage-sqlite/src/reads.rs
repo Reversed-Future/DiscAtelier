@@ -5,22 +5,33 @@ use rusqlite::{params, Connection};
 use std::collections::HashMap;
 
 pub fn list(connection: &Connection, query: &LibraryQuery) -> Result<Vec<LibraryCopy>, AppError> {
-    read(connection, query, None)
+    read(connection, query, None, false)
 }
 pub(crate) fn edition(
     connection: &Connection,
     edition_id: &str,
 ) -> Result<Option<LibraryCopy>, AppError> {
-    Ok(
-        read(connection, &LibraryQuery::default(), Some(edition_id))?
-            .into_iter()
-            .next(),
-    )
+    Ok(read(
+        connection,
+        &LibraryQuery::default(),
+        Some(edition_id),
+        false,
+    )?
+    .into_iter()
+    .next())
 }
+pub(crate) fn for_backup_validation(
+    connection: &Connection,
+    query: &LibraryQuery,
+) -> Result<Vec<LibraryCopy>, AppError> {
+    read(connection, query, None, true)
+}
+
 fn read(
     connection: &Connection,
     query: &LibraryQuery,
     edition_id: Option<&str>,
+    include_deleted: bool,
 ) -> Result<Vec<LibraryCopy>, AppError> {
     let mut media_statement = connection
         .prepare("SELECT edition_id, carrier_id, label FROM media ORDER BY edition_id, position")
@@ -46,7 +57,7 @@ fn read(
             "SELECT c.id,c.edition_id,c.revision,c.added_at,w.category_id,w.title,w.creator,
           e.edition_label,e.barcode,e.catalog_number,c.status,c.acquired_at,p.amount_minor,
           p.currency,p.seller,p.purchase_url,c.storage_location,c.notes,e.revision,e.cover_asset_id,
-          (SELECT count(*) FROM copies related WHERE related.edition_id=e.id),
+          (SELECT count(*) FROM active_copies related WHERE related.edition_id=e.id),
           s.provider_id,s.external_id,s.fetched_at,e.model_asset_id,
           (SELECT title FROM model_assets WHERE id=e.model_asset_id)
          FROM copies c JOIN editions e ON e.id=c.edition_id JOIN works w ON w.id=e.work_id
@@ -54,12 +65,13 @@ fn read(
          LEFT JOIN edition_sources s ON s.edition_id=e.id
          LEFT JOIN collection_order o ON o.copy_id=c.id
          WHERE ((?3 IS NULL AND w.category_id=?1) OR (?3 IS NOT NULL AND e.id=?3)) AND (?2 IS NULL OR c.status=?2)
+           AND (?4 OR NOT EXISTS(SELECT 1 FROM recently_deleted d WHERE d.copy_id=c.id))
          ORDER BY COALESCE(o.position,-1), c.added_at DESC, c.id",
         )
         .map_err(db_error)?;
     let rows = statement
         .query_map(
-            params![query.category_id, query.status, edition_id],
+            params![query.category_id, query.status, edition_id, include_deleted],
             |row| {
                 let edition_id: String = row.get(1)?;
                 Ok(LibraryCopy {

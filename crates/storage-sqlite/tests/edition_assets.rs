@@ -257,6 +257,15 @@ fn v1_database_is_backed_up_before_migration() {
         )
         .unwrap();
     drop(connection);
+    // A failed pre-upgrade backup must leave the old collection readable for a retry.
+    let blocked = dir.join("backups");
+    std::fs::write(&blocked, b"fixture").unwrap();
+    let error = SqliteLibrary::open(&dir).err().unwrap();
+    assert_eq!(error.code, "migration_backup");
+    let original = Connection::open(dir.join("library.sqlite3")).unwrap();
+    assert_eq!(original.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), 1);
+    drop(original);
+    std::fs::rename(blocked, dir.join("saved-fixture")).unwrap();
     let service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
     assert_eq!(
         service.list(query()).unwrap().copies[0].edition.title,
@@ -411,7 +420,7 @@ fn schema_thirteen_migrates_asset_limit_and_accepts_large_covers() {
         connection
             .pragma_query_value::<i64, _>(None, "user_version", |row| row.get(0))
             .unwrap(),
-        18
+        20
     );
     assert_eq!(
         connection

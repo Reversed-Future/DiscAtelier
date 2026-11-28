@@ -4,7 +4,7 @@ use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
-const MIGRATIONS: [&str; 18] = [
+const MIGRATIONS: [&str; 20] = [
     include_str!("../migrations/001_library.sql"),
     include_str!("../migrations/002_edition_assets.sql"),
     include_str!("../migrations/003_sources.sql"),
@@ -23,8 +23,16 @@ const MIGRATIONS: [&str; 18] = [
     include_str!("../migrations/016_optical_disc.sql"),
     include_str!("../migrations/017_video_chapter_links.sql"),
     include_str!("../migrations/018_yen_purchase_rates.sql"),
+    include_str!("../migrations/019_recently_deleted.sql"),
+    include_str!("../migrations/020_local_media.sql"),
 ];
-pub fn apply(connection: &mut Connection, directory: &Path) -> Result<(), AppError> {
+pub fn apply_staged(connection: &mut Connection) -> Result<(), AppError> {
+    apply_mode(connection, None)
+}
+pub fn apply_live(connection: &mut Connection, directory: &Path) -> Result<(), AppError> {
+    apply_mode(connection, Some(directory))
+}
+fn apply_mode(connection: &mut Connection, live: Option<&Path>) -> Result<(), AppError> {
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(db_error)?;
@@ -58,16 +66,14 @@ pub fn apply(connection: &mut Connection, directory: &Path) -> Result<(), AppErr
     if version == MIGRATIONS.len() as i64 {
         return Ok(());
     }
-    if version > 0 {
+    if let Some(directory) = live.filter(|_| version > 0) {
         let backups = directory.join("backups");
-        std::fs::create_dir_all(&backups).map_err(crate::io_error)?;
-        let path = backups.join(format!(
-            "before-schema-{version}-{}.sqlite3",
-            uuid::Uuid::new_v4()
-        ));
-        connection
-            .backup(rusqlite::MAIN_DB, path, None)
-            .map_err(db_error)?;
+        let name = format!("before-schema-{version}-{}", uuid::Uuid::new_v4());
+        crate::update_backup::checked_snapshot(connection, &backups, &name).map_err(|cause| {
+            AppError::new("migration_backup", format!(
+                "升级前未能保存收藏备份，数据库升级尚未开始。请确认可以写入 {} 后重试。{}", backups.display(), cause.message
+            ))
+        })?;
     }
     // Rebuilding a referenced table (cover assets) needs foreign-key checks
     // paused; every pending migration runs in one transaction and the result
@@ -75,13 +81,13 @@ pub fn apply(connection: &mut Connection, directory: &Path) -> Result<(), AppErr
     connection
         .pragma_update(None, "foreign_keys", "OFF")
         .map_err(db_error)?;
-    let result = migrate(connection, version);
+    let result = migrate(connection, version, live);
     connection
         .pragma_update(None, "foreign_keys", "ON")
         .map_err(db_error)?;
     result
 }
-fn migrate(connection: &mut Connection, version: i64) -> Result<(), AppError> {
+fn migrate(connection: &mut Connection, version: i64, live: Option<&Path>) -> Result<(), AppError> {
     let transaction = connection.transaction().map_err(db_error)?;
     transaction.execute_batch("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL);").map_err(db_error)?;
     for (index, sql) in MIGRATIONS.iter().enumerate().skip(version as usize) {
@@ -97,6 +103,12 @@ fn migrate(connection: &mut Connection, version: i64) -> Result<(), AppError> {
         transaction
             .pragma_update(None, "user_version", number)
             .map_err(db_error)?;
+    }
+    if let Some(directory) = live {
+        let sidecar = directory.join("local-files.json");
+        if sidecar.try_exists().map_err(crate::io_error)? {
+            crate::local_media::import_sidecar(&transaction, &sidecar)?;
+        }
     }
     let violations: i64 = transaction
         .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| {

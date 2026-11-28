@@ -1,3 +1,4 @@
+import { LoadingButton } from '../ui/LoadingIndicator';
 import { leave } from '../ui/motion';
 import { useRef, useState } from 'react';
 import type { LibraryCopy } from '../library/types';
@@ -15,7 +16,7 @@ export function EditPurchase({ item, onClose, onSaved }: { item: LibraryCopy; on
   const [error, setError] = useState('');
   const [bundle, setBundle] = useState<LibraryCopy[]>([]);
   const attempt = useRef({ payload: '', requestId: crypto.randomUUID() });
-  return <Modal title="编辑购入" onClose={onClose} busy={busy || reading} wide>
+  return <Modal title="编辑购入" onClose={onClose} busy={busy || reading} loading={reading} wide>
     <form className="editor-form" noValidate onSubmit={async event => {
       const dialog = event.currentTarget.closest('dialog');
       event.preventDefault(); if (busy || reading) return;
@@ -34,7 +35,7 @@ export function EditPurchase({ item, onClose, onSaved }: { item: LibraryCopy; on
         afterDate={<BundlePicker excludeId={item.id} value={bundle} onChange={setBundle}/>}/>
       </fieldset>
       <p className="form-error" role="alert">{error}</p>
-      <footer className="form-footer"><button className="solid-button" type="submit" disabled={busy || reading}>{busy ? '保存中' : '保存购入'}</button></footer>
+      <footer className="form-footer"><LoadingButton className="solid-button" type="submit" loading={busy} disabled={reading}>保存购入</LoadingButton></footer>
     </form>
   </Modal>;
 }

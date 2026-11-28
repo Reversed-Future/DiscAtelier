@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { MediaRelocation } from './MediaRelocation';
 import { save } from '@tauri-apps/plugin-dialog';
 import { library, errorMessage } from '../library/gateway';
 import { settings, type DataLocation, type LogInfo } from './gateway';
@@ -31,6 +33,17 @@ export function DataSettings({ section, libraryAvailable, onRestore, onBusy }: {
     catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); onBusy(false); }
   }
+  async function exportPackage() {
+    if (busy || managing) return;
+    setBusy(true); onBusy(true); setError('');
+    try {
+      const path = await save({ title: '导出整库迁移包', defaultPath: `DiscAtelier-${new Date().toISOString().slice(0,10)}.atelierbackup`, filters: [{ name: 'DiscAtelier 迁移包', extensions: ['atelierbackup'] }] });
+      if (!path) return;
+      await invoke('library_export_portable', { path });
+      setSaved(path); setRevision(v => v + 1);
+    } catch (cause) { setError(errorMessage(cause)); }
+    finally { setBusy(false); onBusy(false); }
+  }
   async function copyLogs() {
     if (!logs?.recent || logBusy) return;
     setLogNotice(''); setError('');
@@ -59,11 +72,12 @@ export function DataSettings({ section, libraryAvailable, onRestore, onBusy }: {
     <p className="data-path">{location?.directory || '读取中'}</p>
     <p className="setting-hint">收藏、封面、模型与播放历史保存在本地。</p>
     <div className="settings-section">
-      <div className="setting-row"><span>备份收藏</span><button className="text-button" disabled={!libraryAvailable || busy || managing} onClick={() => void backup()}>{busy ? '保存中' : '创建备份'}</button></div>
+      <div className="setting-row"><span>备份收藏</span><span className="settings-inline-actions"><button className="text-button" disabled={!libraryAvailable || busy || managing} onClick={() => void backup()}>{busy ? '保存中' : '创建备份'}</button><button className="text-button" disabled={!libraryAvailable || busy || managing} onClick={() => void exportPackage()}>导出迁移包</button></span></div>
       <div className="setting-row"><span>恢复收藏</span><button className="text-button" disabled={!libraryAvailable || busy || managing} onClick={onRestore}>选择备份</button></div>
-      <p className="setting-hint">备份不会自动清理，可在下方选择删除。每份备份包含当时的收藏、封面和模型。</p>
+      <p className="setting-hint">迁移包含收藏、封面、模型和本地文件关联。换电脑时，请将音视频原文件一同复制到新电脑或移动硬盘。</p>
       <BackupManager revision={revision} busy={busy} onBusy={value => { setManaging(value); onBusy(value); }} />
     </div>
+    {libraryAvailable && <MediaRelocation disabled={busy || managing} onBusy={value => { setManaging(value); onBusy(value); }}/>}
     </>}
     {section === 'logs' && <div>
       <div className="setting-row"><span>诊断日志</span><button className="text-button" disabled={logBusy} onClick={() => {

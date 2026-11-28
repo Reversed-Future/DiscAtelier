@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useId, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { errorMessage } from '../library/gateway';
@@ -53,7 +54,7 @@ export function BackupManager({ revision, busy, onBusy }: {
 
   return <section className="backup-manager" aria-label="备份管理">
     <div className="setting-row">
-      <span>备份占用 <span className="backup-total">{loading ? '读取中' : inventory ? `${fileSize(inventory.totalBytes)} · ${inventory.entries.length} 份` : '暂不可用'}</span></span>
+      <span className="loading-anchor"><LoadingIndicator active={loading} label="正在读取备份列表"/>备份占用 <span className="backup-total">{loading ? '读取中' : inventory ? `${fileSize(inventory.totalBytes)} · ${inventory.entries.length} 份` : '暂不可用'}</span></span>
       <button className="text-button" disabled={disabled} aria-expanded={open} aria-controls={id}
         onClick={() => { setOpen(!open); setConfirm(false); setSelected(new Set()); if (!open) setRefresh(v => v + 1); }}>{open ? '收起' : '管理'}</button>
     </div>

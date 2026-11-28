@@ -225,6 +225,10 @@ fn deleting_the_last_copy_removes_edition_scoped_data_and_unused_assets() {
             .unwrap(),
         cover(false)
     );
+    let deleted = service.recently_deleted().unwrap();
+    assert_eq!(deleted.len(), 2);
+    let ids: Vec<_> = deleted.into_iter().map(|row| row.deletion_id).collect();
+    service.purge_deleted(&ids).unwrap();
     drop(service);
 
     let connection = Connection::open(dir.join("library.sqlite3")).unwrap();
@@ -311,4 +315,110 @@ fn deleting_the_last_copy_removes_edition_scoped_data_and_unused_assets() {
         1
     );
     assert_eq!(count("SELECT count(*) FROM playback_sessions"), 1);
+}
+
+#[test]
+fn trash_round_trip_backup_and_stale_purge_preserve_the_original_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut service = LibraryService::new(SqliteLibrary::open(dir.path()).unwrap());
+    let id = service.create(draft(Some(cover(false)))).unwrap();
+    let original = service.list(query()).unwrap().copies.pop().unwrap();
+    let trash = |revision| DeleteCopy {
+        request_id: Uuid::new_v4().to_string(),
+        id: id.clone(),
+        expected_revision: revision,
+    };
+    service.delete(trash(original.revision)).unwrap();
+    let first = service.recently_deleted().unwrap().pop().unwrap();
+    assert_eq!(first.expires_at - first.deleted_at, 30 * 24 * 3600);
+    let backup = service.backup().unwrap();
+    let preview = service.prepare_restore(backup).unwrap();
+    assert_eq!((preview.copies, preview.editions), (0, 0));
+    service.restore(preview.token).unwrap();
+    assert_eq!(
+        service.recently_deleted().unwrap()[0].deletion_id,
+        first.deletion_id
+    );
+    service.restore_deleted(&first.deletion_id).unwrap();
+    let recovered = service.list(query()).unwrap().copies.pop().unwrap();
+    assert_eq!(recovered.id, original.id);
+    assert_eq!(recovered.edition_id, original.edition_id);
+    assert_eq!(recovered.copy.amount_minor, original.copy.amount_minor);
+    assert_eq!(recovered.copy.seller, original.copy.seller);
+    assert_eq!(recovered.cover_asset_id, original.cover_asset_id);
+    assert!(service.recently_deleted().unwrap().is_empty());
+    service.delete(trash(recovered.revision)).unwrap();
+    service.purge_deleted(&[first.deletion_id]).unwrap();
+    assert_eq!(service.recently_deleted().unwrap().len(), 1);
+}
+
+#[test]
+fn opening_the_library_expires_only_due_copies_and_preserves_the_other_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut service = LibraryService::new(SqliteLibrary::open(dir.path()).unwrap());
+    service.create(draft(Some(cover(false)))).unwrap();
+    let first = service.list(query()).unwrap().copies.pop().unwrap();
+    let second = service.create(another_copy(&first.edition_id)).unwrap();
+    for id in [&first.id, &second] {
+        service
+            .delete(DeleteCopy {
+                request_id: Uuid::new_v4().to_string(),
+                id: id.clone(),
+                expected_revision: 1,
+            })
+            .unwrap();
+    }
+    drop(service);
+    let db = Connection::open(dir.path().join("library.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE recently_deleted SET deleted_at=unixepoch()-30*86400 WHERE copy_id=?1",
+        [&first.id],
+    )
+    .unwrap();
+    drop(db);
+    let mut reopened = LibraryService::new(SqliteLibrary::open(dir.path()).unwrap());
+    let remaining = reopened.recently_deleted().unwrap();
+    assert_eq!(remaining.len(), 1);
+    reopened.restore_deleted(&remaining[0].deletion_id).unwrap();
+    let restored = reopened.list(query()).unwrap().copies.pop().unwrap();
+    assert_eq!(restored.id, second);
+    assert_eq!(restored.edition_copy_count, 1);
+    assert_eq!(
+        reopened.cover(restored.cover_asset_id.unwrap()).unwrap(),
+        cover(false)
+    );
+}
+
+#[test]
+fn old_backup_keeps_its_bytes_and_cannot_restart_the_trash_clock() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut service = LibraryService::new(SqliteLibrary::open(dir.path()).unwrap());
+    let id = service.create(draft(None)).unwrap();
+    let before_delete = service.backup().unwrap();
+    let deletion = Uuid::new_v4().to_string();
+    service
+        .delete(DeleteCopy {
+            request_id: deletion.clone(),
+            id: id.clone(),
+            expected_revision: 1,
+        })
+        .unwrap();
+    let db = Connection::open(dir.path().join("library.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE recently_deleted SET deleted_at=unixepoch()-31*86400",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    let old_trash = service.backup().unwrap();
+    let bytes = std::fs::read(&old_trash).unwrap();
+    assert!(service.restore_deleted(&deletion).is_err());
+    let preview = service.prepare_restore(old_trash.clone()).unwrap();
+    service.restore(preview.token).unwrap();
+    assert!(service.recently_deleted().unwrap().is_empty());
+    assert!(service.list(query()).unwrap().copies.is_empty());
+    assert_eq!(std::fs::read(old_trash).unwrap(), bytes);
+    let preview = service.prepare_restore(before_delete).unwrap();
+    service.restore(preview.token).unwrap();
+    assert_eq!(service.list(query()).unwrap().copies[0].id, id);
 }

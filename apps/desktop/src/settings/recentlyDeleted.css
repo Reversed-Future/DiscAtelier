@@ -1,0 +1,7 @@
+.trash-settings .setting-row { gap: 1rem; }
+.trash-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem 1.2rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.trash-row > :first-child { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.trash-row small { display: block; margin-top: .35rem; color: var(--muted); }
+.trash-actions, .trash-confirm > div { display: flex; align-items: center; gap: .75rem; }
+.trash-confirm { border: 1px solid var(--line); padding: 1rem; }
+.trash-confirm p { margin: 0 0 .75rem; }

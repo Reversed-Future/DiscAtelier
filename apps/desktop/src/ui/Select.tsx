@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Descriptor } from '../library/types';
 
-export function Select({ label, value, options, onChange, disabled = false, columns, maxHeight, placement = 'auto', menuWidth, className }: {
+export function Select({ label, value, options, onChange, disabled = false, columns, maxHeight, placement = 'auto', fitContent = false, className }: {
   label: string; value: string; options: Descriptor[]; onChange(value: string): void; disabled?: boolean;
-  columns?: number; maxHeight?: number; placement?: 'auto' | 'above'; menuWidth?: number; className?: string;
+  columns?: number; maxHeight?: number; placement?: 'auto' | 'above'; fitContent?: boolean; className?: string;
 }) {
   const id = useId();
   const wrapper = useRef<HTMLSpanElement>(null);
@@ -15,14 +15,22 @@ export function Select({ label, value, options, onChange, disabled = false, colu
   function show() {
     if (disabled || !list.current || !trigger.current) return;
     const rect = trigger.current.getBoundingClientRect();
-    const width = Math.max(menuWidth ?? (columns ? 210 : 110), rect.width);
-    list.current.style.width = `${width}px`;
-    list.current.style.left = `${Math.min(rect.left, innerWidth - width - 8)}px`;
-    list.current.style.maxHeight = maxHeight ? `${maxHeight}px` : '';
-    list.current.style.gridTemplateColumns = columns ? `repeat(${columns}, minmax(0, 1fr))` : '';
-    list.current.classList.toggle('select-grid', !!columns);
-    list.current.showPopover();
-    const height = list.current.getBoundingClientRect().height;
+    const menu = list.current;
+    const available = Math.max(1, innerWidth - 16);
+    menu.style.maxHeight = maxHeight ? `${maxHeight}px` : '';
+    menu.classList.toggle('select-grid', !!columns);
+    menu.style.gridTemplateColumns = columns ? `repeat(${columns}, ${fitContent ? 'max-content' : 'minmax(0, 1fr)'})` : '';
+    menu.style.width = fitContent ? 'max-content' : `${Math.max(columns ? 210 : 110, rect.width)}px`;
+    menu.style.maxWidth = fitContent ? 'none' : '';
+    menu.showPopover();
+    if (fitContent && menu.offsetWidth > available) {
+      menu.style.gridTemplateColumns = 'minmax(0, 1fr)';
+      menu.style.maxWidth = `${available}px`;
+    }
+    const width = menu.offsetWidth;
+    const left = fitContent ? rect.right - width : rect.left;
+    menu.style.left = `${Math.max(8, Math.min(left, innerWidth - width - 8))}px`;
+    const height = menu.offsetHeight;
     const above = placement === 'above' || rect.bottom + height + 8 > innerHeight;
     list.current.style.top = `${Math.max(8, above ? rect.top - height - 5 : rect.bottom + 5)}px`;
     setOpen(true);

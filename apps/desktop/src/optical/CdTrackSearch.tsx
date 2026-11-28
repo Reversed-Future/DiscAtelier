@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { time } from '../playback/gateway';
 import type { PlaybackController } from '../playback/usePlayback';
@@ -83,7 +84,7 @@ export function CdTrackSearch({ query, player }: { query: string; player: Playba
   if (!query.trim() || (!loading && !results.length && !error)) return null;
 
   return <div className="cd-track-results" role="region" aria-label="CD 歌曲搜索结果">
-    <div className="cd-track-results-heading"><span>CD 歌曲</span>{loading && <small>正在读取…</small>}</div>
+    <div className="cd-track-results-heading"><span>CD 歌曲</span><LoadingIndicator active={loading} label="正在搜索 CD 歌曲"/></div>
     {!!results.length && <div className="cd-track-results-list">
       {results.map(result => <button type="button" key={`${result.mount}:${result.token}:${result.playlist}`}
         className="cd-track-result" onClick={() => void player.start(result.mount, result.token, result.playlist)}>

@@ -1,3 +1,5 @@
+import { leave } from '../ui/motion';
+import { LoadingButton } from '../ui/LoadingIndicator';
 import { EditionIdentity } from './EditionIdentity';
 import { EditionDetails, EditionTabs } from './EditionPanels';
 import { editionIssue, useEditionNavigation, type EditorPage } from './editionNavigation';
@@ -100,9 +102,10 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
     }
   }
   const identity = <EditionFields value={edition} onChange={setEdition} categories={categories}/>;
-  return <><Modal title={existing ? '再收一套' : isVideo ? '添加影片版本' : '添加音乐版本'} onClose={onClose} busy={locked} wide className="editor-panel">
+  return <><Modal title={existing ? '再收一套' : isVideo ? '添加影片版本' : '添加音乐版本'} onClose={onClose} busy={locked} loading={reading || retryingCover} wide className="editor-panel">
     {!existing && <EditionTabs page={tab} video={isVideo} purchase disabled={locked} onChange={navigate}/>}
     <form className="editor-form" ref={navigation.form} onChange={navigation.clear} noValidate onSubmit={async event => {
+      const dialog = event.currentTarget.closest('dialog');
       event.preventDefault();
       if (locked) return;
       if (tab !== 'purchase') { navigate('purchase'); return; }
@@ -136,6 +139,10 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
           : await netease.createCopy(manualRequest, neteaseAlbumId, discContent);
         await applyBundlePurchase(purchase, bundle);
         await onSaved(id, displayEdition.categoryId);
+        if (dialog?.isConnected) {
+          dialog.setAttribute('data-closing', 'true');
+          await leave(dialog);
+        }
         onClose();
       } catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); }
     }}>
@@ -143,7 +150,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
         {duplicate && <span>已收藏 {existing.editionCopyCount} 套</span>}
         {duplicate && <button type="button" className="text-button" disabled={locked} onClick={() => { setDuplicate(null); navigate('edition'); }}>返回版本信息</button>}</p>}
       {imported && cover.action !== 'replace' && (coverWarning || retryingCover) && <p className="form-note cover-retry-note" role="status">
-        {retryingCover ? <><span className="button-spinner" aria-hidden="true"/>正在重试封面…</> : <>
+        {retryingCover ? '正在重试封面…' : <>
           <span>{coverWarning}</span><button type="button" className="text-button" onClick={() => void retryCover()}>重试封面</button>
         </>}
       </p>}
@@ -164,7 +171,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
         afterDate={<BundlePicker value={bundle} onChange={setBundle}/>}/>}
       </fieldset>
       <p id="edition-validation" className="form-error" role="alert">{navigation.issue?.message || error}</p>
-      <footer className="form-footer"><div className="model-footer-actions" ref={setModelActionsHost}/><button type="submit" className="solid-button" disabled={busy || reading || retryingCover}>{busy ? '保存中' : tab === 'purchase' ? '加入收藏' : '填写购入信息'}</button></footer>
+      <footer className="form-footer"><div className="model-footer-actions" ref={setModelActionsHost}/><LoadingButton type="submit" className="solid-button" loading={busy} disabled={reading || retryingCover}>{tab === 'purchase' ? '加入收藏' : '填写购入信息'}</LoadingButton></footer>
     </form>
   </Modal>
   {sourceOpen && <DiscogsReplacement edition={edition} onClose={() => setSourceOpen(false)} onApply={({preview, content}) => {

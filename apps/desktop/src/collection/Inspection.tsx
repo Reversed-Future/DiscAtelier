@@ -1,3 +1,5 @@
+import { CollectionDiscAction } from '../playback/CollectionDiscAction';
+import { useCollectionDiscPlayback } from '../playback/useCollectionDiscPlayback';
 import { CollectionVideoChapters } from '../video/CollectionVideoChapters';
 import { workTitles } from '../video/titles';
 import { VideoDetails } from '../video/VideoDetails';
@@ -8,7 +10,7 @@ import { CollectionVideoGallery } from '../video/CollectionVideoGallery';
 import type { VideoMetadata } from '../video/gateway';
 import { partView } from '../video/parts';
 import { portraitCover } from '../library/coverShape';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Descriptor, LibraryCopy } from '../library/types';
 import { mediumLabel } from '../library/mediumLabel';
 import { statuses } from '../library/types';
@@ -31,11 +33,11 @@ import { OpticalTitleBadge } from '../optical/OpticalTitleBadge';
 import { useCoverTilt } from './useCoverTilt';
 import { LocalItemPanel } from '../local/LocalItemPanel';
 
-export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, artworkSlot, prepareClose, modelBusy, markOwned, markingOwned, player, metadata, metadataError, partId, onPart, onOptical, hidden = false }: {
+export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, artworkSlot, prepareClose, modelBusy, markOwned, markingOwned, player, metadata, metadataError, partId, onPart, onOptical, waitingForDisc, suspendDisc = false, hidden = false }: {
   item: LibraryCopy; carriers: Descriptor[]; onClose(): void; onSaved(): Promise<void>; onDeleted(): Promise<void>; edit(): void;
   artworkSlot(node: HTMLDivElement | null): void; prepareClose(): Promise<void>; modelBusy: boolean;
   markOwned(): void; markingOwned: boolean;
-  player: PlaybackController; metadata:VideoMetadata|null; metadataError:string; partId:string; onPart(id:string,instant:boolean):void; onOptical(): void; hidden?: boolean;
+  player: PlaybackController; metadata:VideoMetadata|null; metadataError:string; partId:string; onPart(id:string,instant:boolean):void; onOptical(): void; waitingForDisc: React.RefObject<boolean>; suspendDisc?: boolean; hidden?: boolean;
 }) {
   const [neteaseOpen, setNeteaseOpen] = useState(false);
   const [chapterBusy, setChapterBusy] = useState(false);
@@ -58,7 +60,20 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
   const supplement = useMusicSupplement(item);
   const works = videoWorks(view);
   const titles = isVideo ? workTitles(view?.work, item.edition.title, item.edition.creator) : { title: item.edition.title, subtitle: item.edition.creator };
-  const trackContent = <EditionContents section="tracks" state={editionContent} albums={supplement.value} links={supplement.links} bindings={supplement.bindings} item={item} player={player}/>;
+  const discState = useCollectionDiscPlayback(item, editionContent.content?.tracks, player,
+    isVideo && !editionContent.busy && !hidden && !suspendDisc && !player.open && !localOpen && !confirmDelete && !editingPurchase);
+  useLayoutEffect(() => {
+    waitingForDisc.current = !!discState.waiting;
+    return () => { waitingForDisc.current = false; };
+  }, [waitingForDisc, discState.waiting]);
+  const [chapterDisc, setChapterDisc] = useState<string | null>(null);
+  const actionDisc = tab === 'tracks' && chapterDisc
+    ? discState.discs.find(disc => disc.key === chapterDisc)
+    : discState.preferred;
+  useLayoutEffect(() => { discState.cancel(); }, [actionDisc?.key, discState.cancel]);
+  const trackContent = <EditionContents section="tracks" physical={isVideo ? {
+    preferredKey: discState.preferred?.key, show: setChapterDisc,
+  } : undefined} state={editionContent} albums={supplement.value} links={supplement.links} bindings={supplement.bindings} item={item} player={player}/>;
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => { content.current?.scrollTo(0, 0); enter(content.current, 0); }, [tab, part?.id]);
   const fields = [
@@ -72,7 +87,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
     ['购入日期', item.copy.acquiredAt], ['购入价格', formatPrice(item.copy.amountMinor, item.copy.currency)],
     ['购入位置', item.copy.seller], ['购买链接', item.copy.purchaseUrl], ['存放位置', item.copy.storageLocation], ['备注', item.copy.notes],
   ].filter(([, value]) => value);
-  return <><Modal title="收藏详情" onClose={onClose} busy={modelBusy || chapterBusy} beforeClose={prepareClose} inspection shared hidden={hidden}>
+  return <><Modal title="收藏详情" onClose={onClose} busy={modelBusy || chapterBusy} beforeClose={async () => { discState.cancel(); await prepareClose(); }} inspection shared hidden={hidden}>
     <div className="inspection-layout">
       <div className="object-stage" ref={setTiltSurface}>
         <div className={`inspection-artwork-slot${item.modelAssetId && !part ? ' has-model' : ''}`} data-portrait={(!!part || !item.modelAssetId) && portraitCover(item.edition)}
@@ -82,8 +97,9 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
       </div>
       <section className="object-info">
         {part && <p className="video-part-caption" role="status">{part.label} · {parts.indexOf(part) + 1} / {parts.length}</p>}
-        <div className="object-title-line"><h1 title={titles.title}>{titles.title}</h1>{optical && <OpticalTitleBadge playing={optical.playing} drive={optical.drive} onOpen={onOptical}/>}</div>
+        <div className="object-title-line"><div className="object-title-width" data-video={isVideo || undefined}><h1 title={titles.title}>{titles.title}</h1></div>{optical && <OpticalTitleBadge playing={optical.playing} drive={optical.drive} onOpen={onOptical}/>}</div>
         <p className="object-creator">{titles.subtitle}</p>
+        {isVideo && <CollectionDiscAction state={discState} disc={actionDisc}/>}
         <nav className="detail-tabs" aria-label="详情内容">
           <button className={tab === 'metadata' ? 'active' : ''} onClick={() => setTab('metadata')}>资料</button>
           <button className={tab === 'tracks' ? 'active' : ''} onClick={() => setTab('tracks')}>{isVideo ? '章节' : '曲目'}</button>
@@ -97,7 +113,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
               copyAction(`复制${key}`, value),
               ...(!modelBusy && !chapterBusy ? [{label: '编辑版本', run: edit}] : []),
             ])}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>{item.edition.categoryId === 'video' && <VideoDetails value={view}/>}<EditionContents section="metadata" state={editionContent} albums={supplement.value} links={supplement.links} bindings={supplement.bindings} item={item} player={player}/></div>
-          <div className="inspection-tracks-page" hidden={tab !== 'tracks'}>{isVideo ? <CollectionVideoChapters key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} enabled={tab === 'tracks'} physical={trackContent} hasPhysical={item.edition.media.length > 1 || !!editionContent.content?.tracks.length} onSaved={onSaved} onBusy={setChapterBusy} player={player}/> : trackContent}</div>
+          <div className="inspection-tracks-page" hidden={tab !== 'tracks'}>{isVideo ? <CollectionVideoChapters key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} enabled={tab === 'tracks'} physical={trackContent} hasPhysical={discState.discs.length > 0 || item.edition.media.length > 1 || !!editionContent.content?.tracks.length} onSaved={onSaved} onBusy={setChapterBusy} player={player}/> : trackContent}</div>
           {isVideo && <div hidden={tab !== 'characters'}><CollectionVideoCharacters key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} onSaved={onSaved} onBusy={setChapterBusy}/></div>}
           {isVideo && <div hidden={tab !== 'gallery'}><CollectionVideoGallery key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} enabled={tab === 'gallery'} onSaved={onSaved} onBusy={setChapterBusy}/></div>}
           <div hidden={tab !== 'purchase'}><dl className="metadata">{purchaseFields.map(([key, value]) =>

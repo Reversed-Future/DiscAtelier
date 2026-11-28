@@ -1,3 +1,4 @@
+import { LoadingButton } from '../ui/LoadingIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from '../ui/Modal';
 import { Select } from '../ui/Select';
@@ -29,7 +30,8 @@ export function DiscogsBrowser({ categoryId, replacing, onClose, onSettings, onS
   const [submitted, setSubmitted] = useState<MetadataSearch | null>(null);
   const [results, setResults] = useState<MetadataResults | null>(null);
   const [release, setRelease] = useState<MetadataRelease | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<'query' | 'detail' | 'page' | 'import' | null>(null);
+  const busy = operation !== null;
   const [error, setError] = useState('');
   const content = useRef<HTMLDivElement>(null);
   const resultList = useRef<HTMLDivElement>(null);
@@ -53,17 +55,17 @@ export function DiscogsBrowser({ categoryId, replacing, onClose, onSettings, onS
       setError('资料已过期，请重新查询。');
     }, 6 * 60 * 60 * 1000);
   }
-  async function load(id: number) {
-    setBusy(true); setError('');
+  async function load(id: number, origin: 'query' | 'detail') {
+    setOperation(origin); setError('');
     try { const value = await discogs.release(id); if (mounted.current) { setRelease(value); fresh('release'); } }
-    catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); }
+    catch (cause) { setError(errorMessage(cause)); } finally { setOperation(null); }
   }
-  async function search(request: MetadataSearch) {
-    setBusy(true); setError(''); setRelease(null); clearTimeout(releaseExpiry.current);
+  async function search(request: MetadataSearch, origin: 'query' | 'page' = 'page') {
+    setOperation(origin); setError(''); setRelease(null); clearTimeout(releaseExpiry.current);
     try { setResults(await discogs.search(request)); setSubmitted(request); fresh('results'); }
-    catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); }
+    catch (cause) { setError(errorMessage(cause)); } finally { setOperation(null); }
   }
-  return <><Modal title="Discogs" onClose={onClose} wide busy={busy} className="metadata-browser-panel">
+  return <><Modal title="Discogs" onClose={onClose} wide busy={busy} loading={operation === 'detail' || operation === 'page'} className="metadata-browser-panel">
     <div className="metadata-toolbar">
       <button type="button" disabled={busy} className="text-button" onClick={onClose}>返回录入</button>
       {release ? <button type="button" className="text-button" disabled={busy} onClick={() => setRelease(null)}>返回搜索</button> :
@@ -78,27 +80,27 @@ export function DiscogsBrowser({ categoryId, replacing, onClose, onSettings, onS
         const detected = mode === 'auto' ? detectMode(query) : mode;
         if (detected === 'release') {
           if (!/^[1-9]\d*$/.test(query) || !Number.isSafeInteger(Number(query))) { setError('请输入有效的发行 ID。'); return; }
-          void load(Number(query));
-        } else { setResults(null); void search({ mode: detected, query, page: 1 }); }
+          void load(Number(query), 'query');
+        } else { setResults(null); void search({ mode: detected, query, page: 1 }, 'query'); }
       }}>
         <Select label="Discogs 搜索方式" value={mode} options={[{ id: 'auto', label: '自动' }, { id: 'barcode', label: '条码' }, { id: 'catalog', label: '品番' }, { id: 'keyword', label: '关键词' }, { id: 'release', label: '发行 ID' }]}
           onChange={value => setMode(value as 'auto' | SearchMode)} disabled={busy}/>
         <input aria-label="Discogs 搜索内容" value={query} onChange={event => setQuery(event.target.value)} disabled={busy} spellCheck={false}
           placeholder="输入条码、品番、关键词或发行 ID"/>
-        <button className="solid-button" disabled={busy || !query.trim()}>{busy ? '查询中' : '查询'}</button>
+        <LoadingButton className="solid-button" loading={operation === 'query'} disabled={busy || !query.trim()}>查询</LoadingButton>
       </form>}
       {(!release || error) && <p className="form-error" role="alert">{error}</p>}
       <div ref={content} className="metadata-search-body">{release ? <><ReleasePreview key={release.id} release={release}/>
         <footer className="form-footer release-footer"><SourceLink id={release.id} button/>
-          <button type="button" className="solid-button" disabled={busy} onClick={async () => {
-          setBusy(true); setError('');
+          <LoadingButton type="button" className="solid-button" loading={operation === 'import'} disabled={busy} onClick={async () => {
+          setOperation('import'); setError('');
           try { const preview = await discogs.prepareImport(release.id, categoryId, replacing); onSelect(preview, release); }
-          catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); }
-        }}>{busy ? '读取中' : '选择此版本'}</button></footer>
+          catch (cause) { setError(errorMessage(cause)); } finally { setOperation(null); }
+        }}>选择此版本</LoadingButton></footer>
       </> : results && <>
         <div className="metadata-results" ref={resultList} role="region" aria-label="搜索结果" tabIndex={0}>{results.results.map(item =>
           <article key={item.id}>
-            <button type="button" disabled={busy} onClick={() => void load(item.id)}>
+            <button type="button" disabled={busy} onClick={() => void load(item.id, 'detail')}>
               <SearchCover key={`${item.id}:${item.thumb}:${item.cover_image}`} thumb={item.thumb} cover={item.cover_image}/>
               <span className="metadata-result-text"><strong>{item.title}</strong><span>{[item.country, item.year, item.catno, item.format.join(' / ')].filter(Boolean).join(' · ')}</span></span>
             </button>

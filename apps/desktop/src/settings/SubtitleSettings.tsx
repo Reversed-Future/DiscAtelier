@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import { Select } from '../ui/Select';
@@ -79,7 +80,7 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
   const busy = saving || progress !== null;
   function change(update: Partial<Preferences>) { setDraft(p => p && ({ ...p, ...update })); setMessage(''); setError(''); }
   return <section>
-    {!status && !error && <p className="setting-hint" role="status">正在读取字幕设置…</p>}
+    <LoadingIndicator active={!status && !error} label="正在读取字幕设置"/>
     {status && draft && <>
       {section === 'models' && <>
       <p className="setting-intro">Whisper 在本机识别对白。模型越大，需要的内存和处理时间通常越多。</p>

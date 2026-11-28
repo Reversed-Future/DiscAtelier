@@ -164,7 +164,7 @@ fn schema_fifteen_binding_is_preserved_and_backed_up_before_upgrade() {
         .unwrap();
     drop(service);
     let connection = rusqlite::Connection::open(dir.path().join("library.sqlite3")).unwrap();
-    connection.execute_batch("DROP TABLE yen_purchase_rates; DROP TABLE video_edition_chapter_links; ALTER TABLE optical_bindings DROP COLUMN disc_key; ALTER TABLE optical_bindings DROP COLUMN disc_label; DELETE FROM schema_migrations WHERE version>=16; PRAGMA user_version=15;").unwrap();
+    connection.execute_batch("DROP TABLE local_media; DROP VIEW active_copies; DROP TABLE recently_deleted; DROP TABLE yen_purchase_rates; DROP TABLE video_edition_chapter_links; ALTER TABLE optical_bindings DROP COLUMN disc_key; ALTER TABLE optical_bindings DROP COLUMN disc_label; DELETE FROM schema_migrations WHERE version>=16; PRAGMA user_version=15;").unwrap();
     drop(connection);
     let service = LibraryService::new(SqliteLibrary::open(dir.path()).unwrap());
     let saved = service.optical_binding("old-disc").unwrap().unwrap();
@@ -191,4 +191,116 @@ fn schema_fifteen_binding_is_preserved_and_backed_up_before_upgrade() {
         )
         .unwrap();
     assert_eq!(saved_id, copy_id);
+}
+
+#[test]
+fn per_disc_bookmarks_survive_restarts_menu_visits_and_unrelated_history() {
+    use discatelier_contracts::PlaybackRecord;
+    let dir = tempfile::tempdir().unwrap().keep();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let mut create = draft();
+    let media = &mut create.edition.as_mut().unwrap().media;
+    media.push(MediumDraft {
+        carrier_id: "bd".into(),
+        label: "特典 1".into(),
+    });
+    media.push(MediumDraft {
+        carrier_id: "bd".into(),
+        label: "特典 2".into(),
+    });
+    let copy = service.create(create).unwrap();
+    let other = service.create(draft()).unwrap();
+    service
+        .assign_playback_disc("feature", &copy, "manual:1", "本编")
+        .unwrap();
+    service
+        .save_optical_binding("bonus", &copy, "特典")
+        .unwrap();
+    let make = |session: &str,
+                token: &str,
+                route: &str,
+                title: Option<i32>,
+                pos: f64,
+                day: u32|
+     -> PlaybackRecord {
+        let stamp = format!("2026-11-{day:02}T10:00:00Z");
+        serde_json::from_value(serde_json::json!({
+          "sessionId":session,"source":{"mediaToken":token,"mountPoint":"F:","label":token,"playlist":route},
+          "title":"制作访谈","startedAt":stamp,"updatedAt":stamp,"phase":"stopped","positionSeconds":pos,
+          "durationSeconds":800.0,"watchedSeconds":pos,"completed":false,"selectedAudio":null,"dvdTitle":title
+        })).unwrap()
+    };
+    service
+        .save_playback(&make("movie", "feature", "00002.mpls", None, 60.0, 1))
+        .unwrap();
+    service
+        .save_playback(&make("bonus-title", "bonus", "bd-menu", Some(14), 194.0, 2))
+        .unwrap();
+    service
+        .save_playback(&make("menu-only", "bonus", "bd-menu", None, 0.0, 3))
+        .unwrap();
+    service
+        .save_playback(&make("title-loading", "bonus", "bd-menu", Some(2), 0.0, 3))
+        .unwrap();
+    for i in 0..105 {
+        service
+            .save_playback(&make(
+                &format!("music-{i}"),
+                "album",
+                "netease-song:42",
+                None,
+                5.0,
+                4,
+            ))
+            .unwrap();
+    }
+    assert_eq!(service.playback_history().unwrap().len(), 100);
+    assert!(service
+        .disc_bookmarks(&copy)
+        .unwrap()
+        .iter()
+        .any(|b| b.media_token == "bonus" && b.disc_key.is_none()));
+    service
+        .assign_playback_disc("bonus", &copy, "manual:3", "特典")
+        .unwrap();
+    assert!(service
+        .assign_playback_disc("bonus", &copy, "manual:1", "本编")
+        .is_err());
+    assert!(service
+        .assign_playback_disc("bonus", &other, "manual:1", "本编")
+        .is_err());
+    let backup = service.backup().unwrap();
+    drop(service);
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let p = service.prepare_restore(backup).unwrap();
+    service.restore(p.token).unwrap();
+    let discs = service.disc_bookmarks(&copy).unwrap();
+    assert_eq!(discs.len(), 2);
+    let bonus = discs
+        .iter()
+        .find(|b| b.disc_key.as_deref() == Some("manual:3"))
+        .unwrap()
+        .bookmark
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        (
+            bonus.dvd_title,
+            bonus.position_seconds,
+            bonus.title.as_str()
+        ),
+        (Some(14), 194.0, "制作访谈")
+    );
+    let main = discs
+        .iter()
+        .find(|b| b.disc_key.as_deref() == Some("manual:1"))
+        .unwrap()
+        .bookmark
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        (main.source.playlist.as_str(), main.position_seconds),
+        ("00002.mpls", 60.0)
+    );
+    assert!(service.disc_bookmarks(&other).unwrap().is_empty());
 }

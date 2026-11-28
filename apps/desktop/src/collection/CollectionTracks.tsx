@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { videoDiscPages } from '../video/physicalContents';
 import { discPages } from '../metadata/discTracks';
@@ -14,8 +14,13 @@ import { localBindingByTrack } from '../local/albumTrackRefs';
 
 interface LocalBinding { copyId: string; path: string; label: string; episode?: number | null; track?: number | null; disc?: string | null }
 
-export function CollectionTracks({ rows, albums, links, bindings, item, player }: { rows: ReleaseTrack[]; albums: LinkedMusicAlbum[]; links: SongLink[]; bindings: DiscAlbumLink[]; item: LibraryCopy; player: PlaybackController }) {
-  const [page, setPage] = useState(0);
+export interface PhysicalDiscSelection {
+  preferredKey?: string;
+  show(key: string | null): void;
+}
+
+export function CollectionTracks({ rows, albums, links, bindings, item, player, physical }: { physical?: PhysicalDiscSelection; rows: ReleaseTrack[]; albums: LinkedMusicAlbum[]; links: SongLink[]; bindings: DiscAlbumLink[]; item: LibraryCopy; player: PlaybackController }) {
+  const [page, setPage] = useState<number | null>(null);
   const [local, setLocal] = useState<LocalBinding[]>([]);
   useEffect(() => {
     let active = true;
@@ -48,7 +53,15 @@ export function CollectionTracks({ rows, albums, links, bindings, item, player }
     };
   }
   const matches = useMemo(() => albumMatches(rows, albums, links, bindings, item.edition.media), [rows, albums, links, bindings, item.edition.media]);
-  const index = Math.min(page, Math.max(0, pages.length - 1));
+  const preferredIndex = physical?.preferredKey ? pages.findIndex(disc => disc.key === physical.preferredKey) : 0;
+  const index = Math.min(page ?? Math.max(0, preferredIndex), Math.max(0, pages.length - 1));
+  const selectedKey = pages[index]?.key ?? null;
+  const reportDisc = physical?.show;
+  useLayoutEffect(() => {
+    if (!reportDisc) return;
+    reportDisc(selectedKey);
+    return () => reportDisc(null);
+  }, [reportDisc, selectedKey]);
   function playback(track: ReleaseTrack) {
     const song = matches.get(trackKey(track));
     const selected = song && player.snapshot?.source.mountPoint === item.editionId && player.snapshot.source.playlist === `netease-song:${song.id}` && player.active;
@@ -58,5 +71,5 @@ export function CollectionTracks({ rows, albums, links, bindings, item, player }
       else void player.startNetease(item.editionId, song.id);
     } };
   }
-  return pages.length ? <div className="collection-tracks"><DiscTabs pages={pages} page={index} onChange={setPage}/><DiscTrackPanel emptyLabel={item.edition.categoryId === 'video' ? '这张碟片还没有录入内容。' : undefined} disc={pages[index]} index={index} playback={playback} localPlayback={localPlayback} positionLabel={trackLeaves(rows).length ? undefined : row => albumRowLabel(row, albums)}/></div> : <p className="utility-copy">{item.edition.categoryId === 'video' ? '暂无本版章节资料' : '暂无曲目'}</p>;
+  return pages.length ? <div className="collection-tracks">{(!physical || pages.length > 1) && <DiscTabs pages={pages} page={index} onChange={setPage}/>}<DiscTrackPanel emptyLabel={item.edition.categoryId === 'video' ? '这张碟片还没有录入内容。' : undefined} disc={pages[index]} index={index} playback={playback} localPlayback={localPlayback} positionLabel={trackLeaves(rows).length ? undefined : row => albumRowLabel(row, albums)}/></div> : <p className="utility-copy">{item.edition.categoryId === 'video' ? '暂无本版章节资料' : '暂无曲目'}</p>;
 }

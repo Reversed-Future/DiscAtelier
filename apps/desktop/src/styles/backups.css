@@ -15,3 +15,9 @@
 .backup-confirm-actions { display: flex; justify-content: flex-end; align-items: center; gap: 16px; padding: 8px 0; }
 .backup-feedback { color: var(--muted); font-size: 11px; line-height: 1.8; overflow-wrap: anywhere; animation: settings-feedback-in 160ms var(--ease); }
 @media (prefers-reduced-motion: reduce) { .backup-confirm, .backup-feedback { animation: none; } }
+
+.media-relocation { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
+.media-unresolved { padding: 0; margin: 12px 0; list-style: none; max-height: 240px; overflow: auto; }
+.media-unresolved li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.media-unresolved li > div { display: grid; gap: 4px; flex: 1; min-width: 0; font-size: 12px; }
+.media-unresolved li span, .media-unresolved small { color: var(--muted); overflow-wrap: anywhere; }

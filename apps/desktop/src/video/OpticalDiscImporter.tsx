@@ -1,3 +1,4 @@
+import { LoadingIndicator, LoadingButton } from '../ui/LoadingIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from '../library/gateway';
@@ -30,7 +31,7 @@ export function OpticalDiscImporter({ target, occupied, onApply, onClose }: {
     return () => { live = false; };
   }, [refresh]);
   const drive = drives?.find(d => d.mountPoint === mount);
-  return createPortal(<Modal title="从光驱导入" onClose={onClose} className="optical-import-panel">
+  return createPortal(<Modal title="从光驱导入" onClose={onClose} loading={drives === null} className="optical-import-panel">
     <div className="optical-import-source">
       <span className="optical-import-disc"><Icon name="disc"/></span>
       <div className="optical-import-source-text">
@@ -100,7 +101,7 @@ function DiscContents({ drive, occupied, onApply, target }: {drive: LoadedDrive;
     {dvdCount > 1 && <label>DVD 标题<Select label="DVD 标题" value={String(dvdTitle)} disabled={checking}
       options={Array.from({length: dvdCount}, (_, i) => ({id: String(i + 1), label: `标题 ${i + 1}`}))}
       onChange={id => { if (Number(id) !== dvdTitle) { setDvdTitle(Number(id)); setPrograms([]); setSelected([]); setLoading(true); setError(''); } }}/></label>}
-    {loading && <p role="status">正在读取盘片目录…</p>}
+    <LoadingIndicator active={loading} label="正在读取盘片目录"/>
     {error && <p className="form-error" role="alert">{error}</p>}
     {!!programs.length && <>
       <div className="optical-import-choice">
@@ -131,8 +132,7 @@ function DiscContents({ drive, occupied, onApply, target }: {drive: LoadedDrive;
           {(['append', 'replace'] as const).map(value => <button type="button" key={value} disabled={checking}
             aria-pressed={mode === value} onClick={() => setMode(value)}>{value === 'append' ? '追加内容' : '替换内容'}</button>)}
         </div>}
-        <button type="button" className="solid-button" onClick={() => void apply()} disabled={!count || !mode || checking}>
-          {checking ? '正在核对光盘…' : '带入编辑器'}</button>
+        <LoadingButton type="button" className="solid-button" onClick={() => void apply()} loading={checking} disabled={!count || !mode}>带入编辑器</LoadingButton>
       </footer>
     </>}
   </>;

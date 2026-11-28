@@ -23,14 +23,18 @@ pub fn backup_for_update(directory: &Path) -> Result<Option<String>, AppError> {
         .pragma_update(None, "trusted_schema", false)
         .map_err(db_error)?;
     let backups = directory.join("backups");
-    std::fs::create_dir_all(&backups).map_err(io_error)?;
     let name = format!(
         "before-update-{}-{}",
         chrono::Utc::now().format("%Y%m%d-%H%M%S"),
         uuid::Uuid::new_v4()
     );
+    checked_snapshot(&source, &backups, &name).map(Some)
+}
+
+pub(crate) fn checked_snapshot(source: &Connection, backups: &Path, name: &str) -> Result<String, AppError> {
+    std::fs::create_dir_all(backups).map_err(io_error)?;
     let staging = backups.join(format!("{name}.partial"));
-    let completed = backups.join(format!("{name}.sqlite3"));
+    let completed = backups.join(format!("{name}.atelierbackup"));
     // Never overwrite a previous backup. Failed snapshots remain .partial and
     // are excluded from the list of restorable backups.
     OpenOptions::new()
@@ -41,14 +45,18 @@ pub fn backup_for_update(directory: &Path) -> Result<Option<String>, AppError> {
     let mut destination = Connection::open_with_flags(&staging, OpenFlags::SQLITE_OPEN_READ_WRITE)
         .map_err(db_error)?;
     {
-        let backup = Backup::new(&source, &mut destination).map_err(db_error)?;
+        let backup = Backup::new(source, &mut destination).map_err(db_error)?;
         if !matches!(backup.step(-1).map_err(db_error)?, StepResult::Done) {
             return Err(AppError::new(
                 "backup",
-                "收藏库正在写入，备份未完成，请稍后重试更新。",
+                "收藏库正在写入，备份未完成，请稍后重试。",
             ));
         }
     }
+    // Keep this a standalone file when the source database uses WAL.
+    destination
+        .pragma_update(None, "journal_mode", "DELETE")
+        .map_err(db_error)?;
     destination
         .pragma_update(None, "trusted_schema", false)
         .map_err(db_error)?;
@@ -58,7 +66,7 @@ pub fn backup_for_update(directory: &Path) -> Result<Option<String>, AppError> {
     if integrity != "ok" {
         return Err(AppError::new(
             "backup",
-            "升级前备份完整性检查失败，已停止安装。",
+            "备份完整性检查失败，已停止操作。",
         ));
     }
     destination.close().map_err(|(_, e)| db_error(e))?;
@@ -69,5 +77,5 @@ pub fn backup_for_update(directory: &Path) -> Result<Option<String>, AppError> {
         .sync_all()
         .map_err(io_error)?;
     std::fs::rename(&staging, &completed).map_err(io_error)?;
-    Ok(Some(completed.to_string_lossy().into_owned()))
+    Ok(completed.to_string_lossy().into_owned())
 }

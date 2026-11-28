@@ -7,6 +7,7 @@ import { PlaybackSettings } from '../optical/PlaybackSettings';
 import { IntegrationSettings } from '../integrations/IntegrationSettings';
 import { ExchangeSettings } from '../exchange/ExchangeSettings';
 import { EqualizerSettings } from '../playback/EqualizerSettings';
+import { RecentlyDeleted } from './RecentlyDeleted';
 import { DataSettings } from './DataSettings';
 import { MusicSettings } from './MusicSettings';
 import { AboutSettings } from './AboutSettings';
@@ -16,8 +17,8 @@ import { settingsPages, type SectionId } from './settingsDirectory';
 
 const entryPoints = { home: 'backups', discogs: 'discogs', about: 'app', audio: 'equalizer' } as const;
 
-export function Settings({ initialPage, libraryAvailable, onRestore, onClose }: {
-  initialPage: keyof typeof entryPoints; libraryAvailable: boolean; onRestore(): void; onClose(): void;
+export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered, onClose }: {
+  initialPage: keyof typeof entryPoints; libraryAvailable: boolean; onRestore(): void; onRecovered(): void; onClose(): void;
 }) {
   const [section, setSection] = useState<SectionId>(entryPoints[initialPage]);
   const [subtitleSection, setSubtitleSection] = useState<SubtitleSection>();
@@ -35,6 +36,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onClose }: 
 
   function controls() {
     switch (section) {
+      case 'trash': return <RecentlyDeleted onBusy={setBusy} onRecovered={onRecovered}/>;
       case 'window': return <WindowSettings/>;
       case 'backups': case 'logs': return <DataSettings section={section} libraryAvailable={libraryAvailable} onRestore={onRestore} onBusy={setBusy}/>;
       case 'discogs': case 'musicbrainz': case 'netease': return <MusicSettings section={section} onBusy={setBusy}/>;

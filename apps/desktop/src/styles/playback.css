@@ -64,9 +64,6 @@ body[data-window="equalizer"] .equalizer-settings > .video-section-heading { dis
 .equalizer-actions .solid-button { margin-left: auto; }
 @media (max-width: 760px) { .equalizer-bands { grid-template-columns: repeat(5, minmax(0, 1fr)); } .equalizer-actions .solid-button { margin-left: 0; } .equalizer-field { min-width: 160px; } .equalizer-preamp-box { width: 190px; } }
 .player-icon-button:disabled { opacity: .35; cursor: default; }
-.player-icon-button.is-spinning:disabled { opacity: 1; }
-.player-icon-button.is-spinning .icon { animation: player-icon-spin 900ms linear infinite; }
-@keyframes player-icon-spin { to { transform: rotate(360deg); } }
 .playback-options .select-control { width: auto; max-width: 180px; }
 .playback-options .select-trigger { width: auto; padding: 5px 7px; border: 0; color: var(--muted); font-size: 11px; gap: 6px; }
 .playback-options .select-trigger:hover, .playback-options .select-trigger[aria-expanded="true"] { color: var(--ink); }
@@ -75,11 +72,11 @@ body[data-window="equalizer"] .equalizer-settings > .video-section-heading { dis
 .playback-options .select-list.select-grid .select-option { min-width: 0; padding: 4px 6px; overflow: hidden; font-size: 10px; white-space: nowrap; text-overflow: ellipsis; }
 .playback-options .audio-track-select { max-width: 280px; }
 .playback-options .audio-track-select .select-trigger { max-width: 280px; }
-.playback-options .audio-track-select .select-list { width: max-content !important; min-width: 190px; max-width: min(420px, calc(100vw - 16px)); padding: 5px; }
-.playback-options .audio-track-select .select-list.select-grid { width: 600px !important; max-width: min(640px, calc(100vw - 16px)); height: max-content !important; max-height: 180px !important; gap: 2px; padding: 4px; align-content: start; grid-auto-rows: min-content; }
-.playback-options .audio-track-select .select-option { justify-content: flex-start; padding: 9px; line-height: 1.4; white-space: normal; text-align: left; }
-.playback-options .audio-track-select .select-list.select-grid .select-option { min-height: 0; padding: 6px 8px; overflow: visible; font-size: 10.5px; line-height: 1.25; white-space: normal; text-overflow: clip; align-items: flex-start; }
-.playback-options .audio-track-select .select-option::after { flex: none; margin-left: auto; }
+.playback-options .audio-track-select .select-list { padding: 4px; }
+.playback-options .audio-track-select .select-list.select-grid { gap: 2px 5px; align-content: start; grid-auto-rows: min-content; }
+.playback-options .audio-track-select .select-list .select-option { justify-content: flex-start; align-items: center; gap: 6px; min-height: 25px; padding: 5px 8px; overflow: visible; color: var(--ink); font-size: 11px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.playback-options .audio-track-select .select-option::after { content: ''; width: 4px; height: 4px; flex: none; border-radius: 50%; }
+.playback-options .audio-track-select .select-option[aria-selected="true"]::after { background: currentColor; }
 .playback-volume { position: relative; display: flex; align-items: center; }
 .playback-volume-flyout { position: absolute; z-index: 4; left: 0; right: auto; bottom: 100%; width: 176px; min-height: 34px; max-height: var(--playback-popover-max, 60px); padding: 7px 10px; display: flex; align-items: center; gap: 8px; overflow: hidden; border: 1px solid #ffffff1f; border-radius: 4px; background: #1b1b1b; opacity: 0; pointer-events: none; transform: translateY(4px); transition: opacity 120ms ease, transform 160ms cubic-bezier(.23,1,.32,1); }
 .playback-volume-flyout::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px; }

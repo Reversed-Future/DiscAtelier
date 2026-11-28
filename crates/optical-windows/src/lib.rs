@@ -3,6 +3,7 @@ pub mod bluray;
 mod disc_title;
 pub mod dvd;
 mod structure;
+pub mod title_playlist;
 #[cfg(target_os = "windows")]
 mod windows;
 use discatelier_application::OpticalDeviceProvider;

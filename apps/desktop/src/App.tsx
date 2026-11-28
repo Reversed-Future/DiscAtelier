@@ -1,3 +1,4 @@
+import { LoadingIndicator } from './ui/LoadingIndicator';
 import { ContextMenu } from './ui/ContextMenu';
 import { DeleteCollection } from './collection/DeleteCollection';
 import { DesktopShell } from './shell/DesktopShell';
@@ -61,6 +62,7 @@ export function App() {
   const [editing, setEditing] = useState<LibraryCopy | null>(null);
   const [notice, setNotice] = useState('');
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const waitingForDisc = useRef(false);
   const [opticalOpen, setOpticalOpen] = useState(false);
   const [opticalPrompt, setOpticalPrompt] = useState<OpticalPresence | null>(null);
   const knownOptical = useRef(new Set<string>());
@@ -110,11 +112,12 @@ export function App() {
     const timer = setInterval(() => void checkExpiry(), 30 * 60 * 1000);
     return () => { live = false; clearInterval(timer); };
   }, []);
-  const refresh = useCallback(async (filter: LibraryQuery) => {
+  const refresh = useCallback(async (filter: LibraryQuery, reopen = false) => {
     const version = ++generation.current;
     if (!desktopAvailable()) { setError('请在 DiscAtelier 桌面窗口中打开收藏库。'); setLoading(false); return; }
     setLoading(true);
     try {
+      if (reopen) await invoke('library_retry_open');
       const result = await library.list(filter);
       if (version !== generation.current) return;
       snapshots.current.set(`${filter.categoryId}|${filter.status || ''}|${filter.query}`, result);
@@ -169,7 +172,7 @@ export function App() {
     for (const value of opticalPresence) {
       if (knownOptical.current.has(value.mediaToken)) continue;
       knownOptical.current.add(value.mediaToken);
-      if (!opticalOpen && !player.open && inspected?.id !== value.copyId && selectedId !== value.copyId) setOpticalPrompt(value);
+      if (!opticalOpen && !player.open && !waitingForDisc.current && inspected?.id !== value.copyId && selectedId !== value.copyId) setOpticalPrompt(value);
     }
     for (const token of [...knownOptical.current]) if (!present.has(token)) knownOptical.current.delete(token);
   }, [opticalPresence, opticalOpen, player.open, inspected?.id, selectedId]);
@@ -225,11 +228,11 @@ export function App() {
       return [];
     }}/>
     {deletingCopy && <DeleteCollection item={deletingCopy} onClose={() => setDeletingCopy(null)} onDeleted={async () => {
-      snapshots.current.clear(); setInspected(null); setSelectedId(''); await refresh(query); notify('已删除');
+      snapshots.current.clear(); setInspected(null); setSelectedId(''); await refresh(query); notify('已移至最近删除');
     }}/>}
     <StartupUpdateNotice hidden={player.open || !!settingsPage} onReview={() => setSettingsPage('about')}/>
     <header className="topbar" inert={player.open} data-window-drag="true">
-      <div className="wordmark"><span className="disc-mark"/>DiscAtelier<span className="wordmark-dot">.</span></div>
+      <div className="wordmark loading-anchor"><span className="disc-mark"/>DiscAtelier<span className="wordmark-dot">.</span><LoadingIndicator active={loading} label="正在读取收藏"/></div>
       <nav className="categories" aria-label="收藏分区">{snapshot?.categories.map(category =>
         <button key={category.id} className={query.categoryId === category.id ? 'active' : ''} onClick={() => switchCategory(category.id)}>{category.label}</button>
       )}</nav>
@@ -250,7 +253,7 @@ export function App() {
       onOrganize={() => setOrganize(value => !value)}
       onOptical={() => setOpticalOpen(true)} onSettings={() => setSettingsPage('home')}/>
     <main id="scene" ref={scene} aria-label="收藏展示" aria-busy={loading} inert={player.open}>
-      {error ? <div className="empty-state"><span className="disc-mark"/><p role="alert">{error}</p>{desktopAvailable() && <button onClick={() => void refresh(query)}>重试</button>}</div> :
+      {error ? <div className="empty-state"><span className="disc-mark"/><p role="alert">{error}</p>{desktopAvailable() && <button disabled={loading} onClick={() => void refresh(query, true)}>重试</button>}</div> :
         !snapshot ? <div className="empty-state"><span className="disc-mark"/><p>正在打开收藏库</p></div> :
         items.length ? <Browse move={async (id,beforeId) => {await library.move(id,beforeId);await refresh(query);}} items={items} selectedId={selectedId} select={setSelectedId} inspect={setInspected} organize={organize} modelActive={modelActive} takenId={inspected?.id} artworkSlot={artwork.shelfRef} onOptical={() => setOpticalOpen(true)}/> :
         <div className="empty-state"><span className="disc-mark"/><p>{query.query || query.status ? '没有匹配的收藏' : query.categoryId === 'music' ? '还没有音乐收藏' : '还没有影像收藏'}</p>
@@ -273,8 +276,8 @@ export function App() {
       <Icon name={player.snapshot?.paused && opticalVideoActive ? 'play' : 'disc'}/>
       <span className="video-disc-return-dot" data-playing={player.active && opticalVideoActive && !player.snapshot?.paused}/>
     </button>}
-    {inspected && <Inspection markOwned={() => void markOwned(inspected)} markingOwned={markingId === inspected.id} metadata={currentVideo.value} metadataError={currentVideo.error} partId={partId} onPart={(id,instant) => {setPartId(id);setInstantFlip(instant);}} onOptical={() => setOpticalOpen(true)} key={inspected.id} player={player} item={inspected} carriers={snapshot?.carriers || []} artworkSlot={artwork.inspectionRef} prepareClose={artwork.prepareClose} modelBusy={artwork.busy} onClose={() => setInspected(null)} onSaved={async () => { const filter = { ...query, status: null, query: '' }; setQuery(filter); await refresh(filter); notify('已保存'); }}
-      onDeleted={async () => { setInspected(null); setSelectedId(''); const filter = { ...query, status: null, query: '' }; setQuery(filter); await refresh(filter); notify('已删除'); }}
+    {inspected && <Inspection waitingForDisc={waitingForDisc} suspendDisc={!!editing || opticalOpen || !!settingsPage || !!opticalPrompt} markOwned={() => void markOwned(inspected)} markingOwned={markingId === inspected.id} metadata={currentVideo.value} metadataError={currentVideo.error} partId={partId} onPart={(id,instant) => {setPartId(id);setInstantFlip(instant);}} onOptical={() => setOpticalOpen(true)} key={inspected.id} player={player} item={inspected} carriers={snapshot?.carriers || []} artworkSlot={artwork.inspectionRef} prepareClose={artwork.prepareClose} modelBusy={artwork.busy} onClose={() => setInspected(null)} onSaved={async () => { const filter = { ...query, status: null, query: '' }; setQuery(filter); await refresh(filter); notify('已保存'); }}
+      onDeleted={async () => { snapshots.current.clear(); setInspected(null); setSelectedId(''); const filter = { ...query, status: null, query: '' }; setQuery(filter); await refresh(filter); notify('已移至最近删除'); }}
       edit={() => setEditing(inspected)}/>}
     {editing && snapshot && <EditEdition item={editing} categories={snapshot.categories} carriers={snapshot.carriers}
       onClose={() => setEditing(null)}
@@ -282,10 +285,11 @@ export function App() {
     {add && snapshot && <AddCopy categoryId={query.categoryId} categories={snapshot.categories} carriers={snapshot.carriers} existing={add.existing} onClose={() => setAdd(null)}
       onSaved={async (id, categoryId) => { setSelectedId(id); setQuery({ categoryId, query: '', status: null }); notify('已加入收藏'); }}/>}
     {restoring && <RestoreLibrary onClose={() => setRestoring(false)} onRestored={() => {
-      resetPurchaseRates(); snapshots.current.clear();
+      resetPurchaseRates(); snapshots.current.clear(); window.dispatchEvent(new Event('local-files-changed'));
       setInspected(null); setSelectedId(''); setQuery({ categoryId: 'music', status: null, query: '' }); notify('收藏已恢复');
     }}/>}
     {settingsPage && <Settings initialPage={settingsPage} libraryAvailable={!!snapshot}
+      onRecovered={() => { snapshots.current.clear(); void refresh(query); }}
       onClose={() => setSettingsPage(null)}
       onRestore={() => { setSettingsPage(null); setRestoring(true); }}/>}
     <OpticalJumpPrompt value={opticalPrompt} onDismiss={() => setOpticalPrompt(null)} onConfirm={value => void jumpToOptical(value)}/>

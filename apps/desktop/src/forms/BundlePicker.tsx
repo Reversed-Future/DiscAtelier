@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import type { CopyDraft, LibraryCopy } from '../library/types';
 import { library, errorMessage } from '../library/gateway';
@@ -53,7 +54,7 @@ export function BundlePicker({ excludeId, value, onChange }: {
     else onChange([...value, item]);
   }
   return <section className="bundle-picker">
-    <div className="bundle-picker-heading"><strong>同捆购买</strong><span>{value.length ? `已选 ${value.length} 项` : '输入关键词查找'}</span></div>
+    <div className="bundle-picker-heading"><strong className="loading-anchor">同捆购买<LoadingIndicator active={loading} label="正在搜索同捆条目"/></strong><span>{value.length ? `已选 ${value.length} 项` : '输入关键词查找'}</span></div>
     <p className="setting-hint">保存时把购入日期、购入位置、购买链接、币种和状态写入所选条目；价格不复制、不拆分，同捆条目记为 0 元。</p>
     <input aria-label="搜索同捆条目" value={query} placeholder="搜索同捆的 CD 或影像" onChange={event => setQuery(event.target.value)}/>
     {!!value.length && <div className="bundle-selected" aria-label="已选同捆">

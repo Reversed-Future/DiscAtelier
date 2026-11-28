@@ -1,10 +1,6 @@
 use discatelier_contracts::{AppError, PlaybackSource};
 
-/// App-defined track route. It cannot carry arbitrary VLC options or a file URL.
-pub fn cd_track(route: &str) -> Option<u8> {
-    let number = route.strip_prefix("cd-track:")?.parse::<u8>().ok()?;
-    (number > 0 && number <= 99 && route == format!("cd-track:{number}")).then_some(number)
-}
+pub use discatelier_contracts::cd_track;
 pub fn location(source: &PlaybackSource) -> Result<(String, u8), AppError> {
     let mount = source.mount_point.as_bytes();
     let track = cd_track(&source.playlist).ok_or_else(|| crate::ffi::error("CD 曲目无效。"))?;

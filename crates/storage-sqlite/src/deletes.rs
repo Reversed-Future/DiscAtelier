@@ -1,9 +1,9 @@
 use crate::{db_error, writes};
 use discatelier_contracts::{AppError, DeleteCopy};
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 use sha2::{Digest, Sha256};
 
-type CopyRow = (String, String, i64, Option<String>, Option<String>);
+type CopyRow = (String, String, Option<String>, Option<String>);
 
 pub fn delete(connection: &mut Connection, request: &DeleteCopy) -> Result<String, AppError> {
     let payload = format!(
@@ -18,43 +18,42 @@ pub fn delete(connection: &mut Connection, request: &DeleteCopy) -> Result<Strin
     if let Some(id) = writes::receipt(&transaction, &request.request_id, &payload)? {
         return Ok(id);
     }
-    let current: Option<CopyRow> = transaction
-        .query_row(
-            "SELECT c.edition_id,e.work_id,c.revision,e.cover_asset_id,e.model_asset_id
-             FROM copies c JOIN editions e ON e.id=c.edition_id WHERE c.id=?1",
-            [&request.id],
-            |row| {
-                Ok((
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                    row.get(4)?,
-                ))
-            },
+    let changed = transaction
+        .execute(
+            "UPDATE copies SET revision=revision+1 WHERE id=?1 AND revision=?2
+         AND id IN (SELECT id FROM active_copies WHERE id=?1)",
+            rusqlite::params![request.id, request.expected_revision],
         )
-        .optional()
         .map_err(db_error)?;
-    let Some((edition_id, work_id, revision, cover, model)) = current else {
-        return Err(AppError::new("not_found", "收藏不存在。"));
-    };
-    if revision != request.expected_revision {
+    if changed == 0 {
         return Err(AppError::new(
             "conflict",
-            "这条收藏已发生变化，请重新打开后再删除。",
+            "这条收藏已发生变化，请刷新后再删除。",
         ));
     }
+    transaction.execute(
+        "INSERT INTO recently_deleted(deletion_id,copy_id,deleted_at) VALUES (?1,?2,unixepoch())",
+        rusqlite::params![request.request_id,request.id],
+    ).map_err(db_error)?;
+    writes::save_receipt(&transaction, &request.request_id, &payload, &request.id)?;
+    transaction.commit().map_err(db_error)?;
+    Ok(request.id.clone())
+}
+
+pub(crate) fn remove_copy(transaction: &Transaction<'_>, id: &str) -> Result<(), AppError> {
+    let (edition_id, work_id, cover, model): CopyRow = transaction.query_row(
+        "SELECT c.edition_id,e.work_id,e.cover_asset_id,e.model_asset_id
+         FROM recently_deleted d JOIN copies c ON c.id=d.copy_id JOIN editions e ON e.id=c.edition_id WHERE c.id=?1",
+        [id], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))
+    ).map_err(db_error)?;
     transaction
-        .execute("DELETE FROM purchases WHERE copy_id=?1", [&request.id])
+        .execute("DELETE FROM purchases WHERE copy_id=?1", [id])
         .map_err(db_error)?;
     transaction
-        .execute(
-            "DELETE FROM collection_order WHERE copy_id=?1",
-            [&request.id],
-        )
+        .execute("DELETE FROM collection_order WHERE copy_id=?1", [id])
         .map_err(db_error)?;
     transaction
-        .execute("DELETE FROM copies WHERE id=?1", [&request.id])
+        .execute("DELETE FROM copies WHERE id=?1", [id])
         .map_err(db_error)?;
     let remaining: i64 = transaction
         .query_row(
@@ -65,16 +64,14 @@ pub fn delete(connection: &mut Connection, request: &DeleteCopy) -> Result<Strin
         .map_err(db_error)?;
     if remaining == 0 {
         delete_edition(
-            &transaction,
+            transaction,
             &edition_id,
             &work_id,
             cover.as_deref(),
             model.as_deref(),
         )?;
     }
-    writes::save_receipt(&transaction, &request.request_id, &payload, &request.id)?;
-    transaction.commit().map_err(db_error)?;
-    Ok(request.id.clone())
+    Ok(())
 }
 
 fn delete_edition(
