@@ -68,15 +68,22 @@ fn normalize(s: Subject) -> Result<VideoWork, AppError> {
         images: None,
     })
 }
-pub(super) fn search(query: &str, page: u32) -> Result<SearchPage, AppError> {
+pub(super) fn search(
+    query: &str,
+    page: u32,
+    lookup: &crate::catalog_lookup::Lookup,
+) -> Result<SearchPage, AppError> {
     let body = serde_json::json!({"keyword":query,"sort":"match","filter":{"type":[2,6]}});
-    let value: Page = json(auth(
-        client()?
-            .post("https://api.bgm.tv/v0/search/subjects")
-            .query(&[("limit", 20), ("offset", (page - 1) * 20)])
-            .header("Content-Type", "application/json")
-            .body(body.to_string()),
-    )?)?;
+    let value: Page = lookup_json(
+        lookup,
+        auth(
+            client()?
+                .post("https://api.bgm.tv/v0/search/subjects")
+                .query(&[("limit", 20), ("offset", (page - 1) * 20)])
+                .header("Content-Type", "application/json")
+                .body(body.to_string()),
+        )?,
+    )?;
     Ok(SearchPage {
         items: value
             .data
@@ -87,11 +94,15 @@ pub(super) fn search(query: &str, page: u32) -> Result<SearchPage, AppError> {
         has_more: page * 20 < value.total,
     })
 }
-pub(super) fn detail(id: u64) -> Result<VideoWork, AppError> {
-    let mut work = normalize(json(auth(
-        client()?.get(format!("https://api.bgm.tv/v0/subjects/{id}")),
-    )?)?)?;
-    work.characters = super::bangumi_characters::fetch(id)?;
+pub(super) fn detail(
+    id: u64,
+    lookup: &crate::catalog_lookup::Lookup,
+) -> Result<VideoWork, AppError> {
+    let mut work = normalize(lookup_json(
+        lookup,
+        auth(client()?.get(format!("https://api.bgm.tv/v0/subjects/{id}")))?,
+    )?)?;
+    work.characters = super::bangumi_characters::fetch(id, lookup)?;
     Ok(work)
 }
 #[cfg(test)]

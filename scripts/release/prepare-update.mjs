@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
@@ -29,15 +29,33 @@ const latest = {
   notes: release.body || '',
   platforms: { 'windows-x86_64': { url: remote.url, signature } },
 };
+const bundle = dirname(installerPath);
+const { components, requires } = JSON.parse(readFileSync(join(bundle, 'components.json')));
+const compactFiles = [];
+if (Object.keys(requires).length) {
+  const name = `DiscAtelier_${version}_x64-update.exe`;
+  const path = join(bundle, name);
+  const bytes = readFileSync(path);
+  const assets = release.assets.filter(asset => asset.name === name);
+  const asset = assets[0];
+  if (assets.length !== 1 || asset.state !== 'uploaded' || asset.size !== bytes.length ||
+      asset.digest !== 'sha256:' + createHash('sha256').update(bytes).digest('hex') ||
+      !/^https:\/\/api\.github\.com\/repos\/Reversed-Future\/DiscAtelier\/releases\/assets\/[0-9]+$/.test(asset.url)) throw Error('Upload the matching compact installer first');
+  const signature = readFileSync(path + '.sig', 'utf8').trim();
+  if (!signature) throw Error('Compact installer signature missing');
+  latest.compact = { url: asset.url, signature, requires };
+  compactFiles.push(path, path + '.sig');
+}
 writeFileSync(`${directory}/latest.json`, JSON.stringify(latest, null, 2) + '\n');
 const receipt = {
   version, platform: 'windows-x86_64',
   sourceCommit: execFileSync('git', ['rev-parse', `v${version}^{commit}`], { encoding: 'utf8' }).trim(),
   installer: { name: installerName, size: installer.length, sha256 },
+  components,
   updater: { enabled: true, requireSignedVersion: true },
 };
 writeFileSync(`${directory}/release-manifest.json`, JSON.stringify(receipt, null, 2) + '\n');
-const files = [installerPath, signaturePath, `${directory}/latest.json`, `${directory}/release-manifest.json`];
+const files = [installerPath, signaturePath, ...compactFiles, `${directory}/latest.json`, `${directory}/release-manifest.json`];
 writeFileSync(`${directory}/SHA256SUMS.txt`, files.map(file =>
   `${createHash('sha256').update(readFileSync(file)).digest('hex')}  ${basename(file)}`
 ).join('\n') + '\n');

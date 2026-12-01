@@ -1,3 +1,5 @@
+mod cache;
+mod components;
 mod credentials;
 mod github;
 #[cfg(test)]
@@ -9,7 +11,7 @@ use github::error;
 use serde::Serialize;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc, Mutex,
+    Mutex,
 };
 use tauri::{ipc::Channel, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
@@ -17,12 +19,104 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 #[derive(Default)]
 pub struct UpdateState {
     busy: AtomicBool,
+    initialized: tokio::sync::OnceCell<()>,
     pending: Mutex<Option<Pending>>,
 }
+#[derive(Clone)]
 struct Pending {
-    update: Update,
-    size: u64,
-    bytes: Option<Arc<Vec<u8>>>,
+    full: Update,
+    full_size: u64,
+    release: github::Release,
+    compact: Option<(components::Compact, Update, u64)>,
+    ready: Option<bool>,
+}
+impl Pending {
+    fn parse(
+        app: &tauri::AppHandle,
+        release: github::Release,
+        manifest: serde_json::Value,
+    ) -> Result<Self, AppError> {
+        let full_size = github::validate_manifest(&release, &manifest)?;
+        let updater = app
+            .updater_builder()
+            .build()
+            .map_err(|_| error("更新配置无效。"))?;
+        let full = updater
+            .restore_update(manifest.clone())
+            .map_err(|_| error("无法读取签名更新信息。"))?
+            .ok_or_else(|| error("没有可安装的新版本。"))?;
+        let compact = serde_json::from_value::<components::Compact>(manifest["compact"].clone())
+            .ok()
+            .and_then(|info| {
+                let size = info.valid(&release, &full.version)?;
+                if size >= full_size {
+                    return None;
+                }
+                let mut small = manifest;
+                small["platforms"]["windows-x86_64"] =
+                    serde_json::json!({"url": info.url, "signature": info.signature});
+                Some((info, updater.restore_update(small).ok()??, size))
+            });
+        Ok(Self {
+            full,
+            full_size,
+            release,
+            compact,
+            ready: None,
+        })
+    }
+    fn package(&self, compact: bool) -> Result<(&Update, u64), AppError> {
+        if !compact {
+            return Ok((&self.full, self.full_size));
+        }
+        self.compact
+            .as_ref()
+            .map(|(_, u, size)| (u, *size))
+            .ok_or_else(|| error("精简更新信息无效。"))
+    }
+    fn compatible(&self) -> bool {
+        self.compact
+            .as_ref()
+            .is_some_and(|(info, _, _)| info.installed())
+    }
+}
+fn cache_path(app: &tauri::AppHandle) -> std::path::PathBuf {
+    app.state::<crate::data_location::DataLocation>()
+        .0
+        .join("updates")
+        .join("pending.bin")
+}
+async fn initialize(app: &tauri::AppHandle, state: &UpdateState) {
+    state
+        .initialized
+        .get_or_init(|| async {
+            let app = app.clone();
+            let restored = tauri::async_runtime::spawn_blocking(move || {
+                let path = cache_path(&app);
+                let (receipt, file, size) = cache::header(&path)?;
+                if github::version(&receipt.release).ok()? <= app.package_info().version {
+                    drop(file);
+                    let _ = std::fs::remove_file(path);
+                    return None;
+                }
+                let mut pending = Pending::parse(&app, receipt.release, receipt.manifest).ok()?;
+                let (update, expected) = pending.package(receipt.compact).ok()?;
+                if size == expected
+                    && (!receipt.compact || pending.compatible())
+                    && update.verify(&cache::bytes(file, size).ok()?).is_ok()
+                {
+                    pending.ready = Some(receipt.compact);
+                }
+                Some(pending)
+            })
+            .await;
+            if let Ok(Some(pending)) = restored {
+                if let Ok(mut slot) = state.pending.lock() {
+                    *slot = Some(pending);
+                }
+            }
+        })
+        .await;
 }
 struct Operation<'a>(&'a AtomicBool);
 impl UpdateState {
@@ -58,10 +152,11 @@ pub struct Progress {
 }
 
 #[tauri::command]
-pub fn update_status(
+pub async fn update_status(
     app: tauri::AppHandle,
     state: tauri::State<'_, UpdateState>,
 ) -> Result<UpdateStatus, AppError> {
+    initialize(&app, &state).await;
     let pending = state
         .pending
         .lock()
@@ -70,9 +165,9 @@ pub fn update_status(
         current_version: app.package_info().version.to_string(),
         configured: true,
         available: pending.as_ref().map(|p| Available {
-            version: p.update.version.clone(),
-            notes: p.update.body.clone().unwrap_or_default(),
-            ready: p.bytes.is_some(),
+            version: p.full.version.clone(),
+            notes: p.full.body.clone().unwrap_or_default(),
+            ready: p.ready.is_some(),
         }),
     })
 }
@@ -104,11 +199,17 @@ pub async fn update_check(
     app: tauri::AppHandle,
     state: tauri::State<'_, UpdateState>,
 ) -> Result<UpdateStatus, AppError> {
+    initialize(&app, &state).await;
     let _operation = state.begin()?;
-    *state
+    if state
         .pending
         .lock()
-        .map_err(|_| error("更新服务不可用。"))? = None;
+        .map_err(|_| error("更新服务不可用。"))?
+        .as_ref()
+        .is_some_and(|p| p.ready.is_some())
+    {
+        return update_status(app, state.clone()).await;
+    }
     let token = credentials::read()?;
     let client = github::client()?;
     let release: github::Release = serde_json::from_slice(
@@ -128,25 +229,18 @@ pub async fn update_check(
             &github::read(&client, &asset.url, token.as_deref(), asset.size, |_, _| {}).await?,
         )
         .map_err(|_| error("更新清单无效。"))?;
-        let size = github::validate_manifest(&release, &manifest)?;
-        let updater = app
-            .updater_builder()
-            .build()
-            .map_err(|_| error("更新配置无效。"))?;
-        let update = updater
-            .restore_update(manifest)
-            .map_err(|_| error("无法读取签名更新信息。"))?
-            .ok_or_else(|| error("没有可安装的新版本。"))?;
+        let pending = Pending::parse(&app, release, manifest)?;
         *state
             .pending
             .lock()
-            .map_err(|_| error("更新服务不可用。"))? = Some(Pending {
-            update,
-            size,
-            bytes: None,
-        });
+            .map_err(|_| error("更新服务不可用。"))? = Some(pending);
+    } else {
+        *state
+            .pending
+            .lock()
+            .map_err(|_| error("更新服务不可用。"))? = None;
     }
-    update_status(app, state.clone())
+    update_status(app, state.clone()).await
 }
 #[tauri::command]
 pub async fn update_download(
@@ -155,14 +249,19 @@ pub async fn update_download(
     on_progress: Channel<Progress>,
 ) -> Result<UpdateStatus, AppError> {
     let _operation = state.begin()?;
-    let (update, size) = {
-        let pending = state
-            .pending
-            .lock()
-            .map_err(|_| error("更新服务不可用。"))?;
-        let p = pending.as_ref().ok_or_else(|| error("请先检查更新。"))?;
-        (p.update.clone(), p.size)
-    };
+    let pending = state
+        .pending
+        .lock()
+        .map_err(|_| error("更新服务不可用。"))?
+        .clone()
+        .ok_or_else(|| error("请先检查更新。"))?;
+    let (pending, compact) = tauri::async_runtime::spawn_blocking(move || {
+        let compact = pending.compatible();
+        (pending, compact)
+    })
+    .await
+    .map_err(|_| error("无法检查本地组件。"))?;
+    let (update, size) = pending.package(compact)?;
     let token = credentials::read()?;
     let mut last = std::time::Instant::now();
     let bytes = github::read(
@@ -187,16 +286,23 @@ pub async fn update_download(
     update
         .verify(&bytes)
         .map_err(|_| error("更新签名校验失败，已拒绝安装。"))?;
-    let mut pending = state
+    let path = cache_path(&app);
+    let receipt = cache::Receipt {
+        manifest: pending.full.raw_json,
+        release: pending.release,
+        compact,
+    };
+    tauri::async_runtime::spawn_blocking(move || cache::save(&path, &receipt, &bytes))
+        .await
+        .map_err(|_| error("无法保存下载的更新。"))??;
+    state
         .pending
         .lock()
-        .map_err(|_| error("更新服务不可用。"))?;
-    pending
+        .map_err(|_| error("更新服务不可用。"))?
         .as_mut()
         .ok_or_else(|| error("请重新检查更新。"))?
-        .bytes = Some(Arc::new(bytes));
-    drop(pending);
-    update_status(app, state.clone())
+        .ready = Some(compact);
+    update_status(app, state.clone()).await
 }
 #[tauri::command]
 pub async fn update_install(
@@ -214,26 +320,45 @@ pub async fn update_install(
     {
         return Err(error("应用正在关闭。"));
     }
-    let (update, bytes) = {
-        let mut pending = state
-            .pending
-            .lock()
-            .map_err(|_| error("更新服务不可用。"))?;
-        let p = pending.as_mut().ok_or_else(|| error("请先下载更新。"))?;
-        (
-            p.update.clone(),
-            p.bytes.clone().ok_or_else(|| error("请先下载更新。"))?,
-        )
-    };
+    let pending = state
+        .pending
+        .lock()
+        .map_err(|_| error("更新服务不可用。"))?
+        .clone()
+        .ok_or_else(|| error("请先下载更新。"))?;
+    let compact = pending.ready.ok_or_else(|| error("请先下载更新。"))?;
+    let path = cache_path(&app);
+    let verified = tauri::async_runtime::spawn_blocking(move || {
+        if compact && !pending.compatible() {
+            return Err(error("本地组件已更改，请重新下载更新。"));
+        }
+        let (update, expected) = pending.package(compact)?;
+        let (_, file, size) =
+            cache::header(&path).ok_or_else(|| error("未找到更新文件，请重新下载。"))?;
+        if size != expected {
+            return Err(error("更新文件不完整，请重新下载。"));
+        }
+        let bytes = cache::bytes(file, size)?;
+        update
+            .verify(&bytes)
+            .map_err(|_| error("更新签名校验失败，请重新下载。"))?;
+        Ok((update.clone(), bytes))
+    })
+    .await
+    .map_err(|_| error("无法读取下载的更新。"))?;
+    let (update, bytes) = verified.inspect_err(|_| {
+        if let Ok(mut slot) = state.pending.lock() {
+            if let Some(p) = slot.as_mut() {
+                p.ready = None;
+            }
+        }
+    })?;
     let library = library.inner().clone();
     let playback = playback.inner().clone();
     let directory = directory.0.clone();
     // The shared optical gate prevents playback starting between the check and
     // installation. Hold the library lock through backup and installer launch.
     let result = crate::optical::run(optical.inner().clone(), move |_| {
-        update
-            .verify(&bytes)
-            .map_err(|_| error("更新签名校验失败，已拒绝安装。"))?;
         // Stop playback first so its final history checkpoint is written before
         // the library lock and update backup.
         crate::playback::shutdown(&playback);

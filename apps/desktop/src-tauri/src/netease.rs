@@ -96,10 +96,14 @@ pub async fn netease_search(
     runtime: tauri::State<'_, Arc<discatelier_netease_runtime::Runtime>>,
     query: String,
     offset: Option<u32>,
+    lookups: tauri::State<'_, crate::catalog_lookup::Lookups>,
+    lookup_id: Option<String>,
 ) -> Result<AlbumSearchPage, AppError> {
+    let lookup = lookups.token(lookup_id)?;
     let settings = integration_settings::read(&directory.0)?;
     let runtime = runtime.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        lookup.check()?;
         search_page(&runtime, &settings, &query, offset.unwrap_or(0))
     })
     .await
@@ -111,12 +115,17 @@ pub async fn netease_album(
     runtime: tauri::State<'_, Arc<discatelier_netease_runtime::Runtime>>,
     state: tauri::State<'_, Arc<NeteaseState>>,
     id: u64,
+    lookups: tauri::State<'_, crate::catalog_lookup::Lookups>,
+    lookup_id: Option<String>,
 ) -> Result<MusicSupplement, AppError> {
+    let lookup = lookups.token(lookup_id)?;
     let settings = integration_settings::read(&directory.0)?;
     let runtime = runtime.inner().clone();
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        lookup.check()?;
         let album = album(&runtime, &settings, id)?;
+        lookup.check()?;
         cache_album(&state, &album)?;
         Ok(album)
     })
@@ -129,7 +138,10 @@ pub async fn netease_song_album(
     runtime: tauri::State<'_, Arc<discatelier_netease_runtime::Runtime>>,
     state: tauri::State<'_, Arc<NeteaseState>>,
     id: u64,
+    lookups: tauri::State<'_, crate::catalog_lookup::Lookups>,
+    lookup_id: Option<String>,
 ) -> Result<MusicSupplement, AppError> {
+    let lookup = lookups.token(lookup_id)?;
     if id == 0 || id > 9_007_199_254_740_991 {
         return Err(error("歌曲 ID 无效。"));
     }
@@ -137,6 +149,7 @@ pub async fn netease_song_album(
     let runtime = runtime.inner().clone();
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        lookup.check()?;
         let album_id = if settings.netease_mode == integration_settings::NeteaseMode::Builtin {
             provider::parse_song_album(
                 runtime.request("songDetail", serde_json::json!({"id":id}))?,
@@ -145,10 +158,12 @@ pub async fn netease_song_album(
         } else {
             provider::song_album(&settings.netease_base_url, id)?
         };
+        lookup.check()?;
         let value = album(&runtime, &settings, album_id)?;
         if !value.tracks.iter().any(|track| track.id == id) {
             return Err(error("返回的专辑不包含链接中的歌曲。"));
         }
+        lookup.check()?;
         cache_album(&state, &value)?;
         Ok(value)
     })

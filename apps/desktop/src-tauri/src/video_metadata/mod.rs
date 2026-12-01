@@ -45,14 +45,23 @@ pub async fn video_search(
     source: VideoSource,
     query: String,
     page: u32,
+    lookups: tauri::State<'_, crate::catalog_lookup::Lookups>,
+    lookup_id: Option<String>,
 ) -> Result<SearchPage, AppError> {
-    tauri::async_runtime::spawn_blocking(move || providers::search(source, &query, page))
+    let lookup = lookups.token(lookup_id)?;
+    tauri::async_runtime::spawn_blocking(move || providers::search(source, &query, page, &lookup))
         .await
         .map_err(|_| error("作品查询未完成。"))?
 }
 #[tauri::command]
-pub async fn video_work(source: VideoSource, id: u64) -> Result<VideoWork, AppError> {
-    tauri::async_runtime::spawn_blocking(move || providers::detail(source, id))
+pub async fn video_work(
+    source: VideoSource,
+    id: u64,
+    lookups: tauri::State<'_, crate::catalog_lookup::Lookups>,
+    lookup_id: Option<String>,
+) -> Result<VideoWork, AppError> {
+    let lookup = lookups.token(lookup_id)?;
+    tauri::async_runtime::spawn_blocking(move || providers::detail(source, id, &lookup))
         .await
         .map_err(|_| error("作品读取未完成。"))?
 }

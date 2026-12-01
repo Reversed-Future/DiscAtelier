@@ -28,6 +28,15 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.lookup-results { position: relative; }
+.lookup-results > .loading-indicator {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 28px;
+  height: 28px;
+  color: var(--ink);
+}
 .loading-anchor { position: relative; }
 .loading-anchor > .loading-indicator {
   position: absolute;

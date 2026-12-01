@@ -1,21 +1,21 @@
 use discatelier_contracts::AppError;
 use reqwest::{header, Client};
 use semver::Version;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;
 
 pub const LATEST: &str = "https://api.github.com/repos/Reversed-Future/DiscAtelier/releases/latest";
 const ASSETS: &str = "https://api.github.com/repos/Reversed-Future/DiscAtelier/releases/assets/";
 pub const MAX_PACKAGE: u64 = 512 * 1024 * 1024;
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Release {
     pub tag_name: String,
     pub draft: bool,
     pub prerelease: bool,
     pub assets: Vec<Asset>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Asset {
     pub name: String,
     pub url: String,

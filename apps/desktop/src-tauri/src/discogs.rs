@@ -94,8 +94,12 @@ pub async fn discogs_forget_token(state: tauri::State<'_, DiscogsState>) -> Resu
 pub async fn discogs_search(
     state: tauri::State<'_, DiscogsState>,
     request: MetadataSearch,
+    lookups: tauri::State<'_, crate::catalog_lookup::Lookups>,
+    lookup_id: Option<String>,
 ) -> Result<MetadataResults, AppError> {
+    let lookup = lookups.token(lookup_id)?;
     run(state.inner().clone(), move |service| {
+        lookup.check()?;
         let token = service
             .credentials
             .read()?
@@ -108,10 +112,15 @@ pub async fn discogs_search(
 pub async fn discogs_release(
     state: tauri::State<'_, DiscogsState>,
     id: u64,
+    lookups: tauri::State<'_, crate::catalog_lookup::Lookups>,
+    lookup_id: Option<String>,
 ) -> Result<MetadataRelease, AppError> {
+    let lookup = lookups.token(lookup_id)?;
     run(state.inner().clone(), move |service| {
+        lookup.check()?;
         let token = service.credentials.read()?;
         let release = service.provider.release(id, token.as_deref())?;
+        lookup.check()?;
         service.release = Some(ReleaseSnapshot {
             release: release.clone(),
             fetched_at: chrono::Utc::now().to_rfc3339(),

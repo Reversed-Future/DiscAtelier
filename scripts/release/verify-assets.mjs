@@ -10,7 +10,9 @@ const release = JSON.parse(readFileSync(responsePath, 'utf8').replace(/^\uFEFF/,
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 if (release.tag_name !== `v${version}` || release.prerelease) throw new Error('Unexpected release');
 const directory = `artifacts/release/${version}`;
-const files = [installerPath, `${installerPath}.sig`, ...['latest.json', 'release-manifest.json', 'SHA256SUMS.txt'].map(name => join(directory, name))];
+const latest = JSON.parse(readFileSync(join(directory, 'latest.json')));
+const compact = join(dirname(installerPath), `DiscAtelier_${version}_x64-update.exe`);
+const files = [installerPath, `${installerPath}.sig`, ...(latest.compact ? [compact, compact + '.sig'] : []), ...['latest.json', 'release-manifest.json', 'SHA256SUMS.txt'].map(name => join(directory, name))];
 if (release.assets.length !== files.length) throw new Error('Unexpected asset count');
 const results = [];
 for (const path of files) {

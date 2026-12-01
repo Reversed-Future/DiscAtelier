@@ -11,34 +11,45 @@ use discatelier_contracts::*;
 pub(super) use links::parse_link;
 mod http;
 mod system_proxy;
-use http::{client, json};
+use http::{client, json, lookup_json};
 use reqwest::blocking::RequestBuilder;
 pub(super) use tmdb_images::fetch as images;
 
-pub fn search(source: VideoSource, query: &str, page: u32) -> Result<SearchPage, AppError> {
+pub fn search(
+    source: VideoSource,
+    query: &str,
+    page: u32,
+    lookup: &crate::catalog_lookup::Lookup,
+) -> Result<SearchPage, AppError> {
+    lookup.check()?;
     let query = query.trim();
     if query.is_empty() || query.len() > 2000 || page == 0 || page > 500 {
         return Err(error("请输入作品名或有效链接。"));
     }
     if let Some((source, id)) = parse_link(query)? {
         return Ok(SearchPage {
-            items: vec![detail(source, id)?],
+            items: vec![detail(source, id, lookup)?],
             page: 1,
             has_more: false,
         });
     }
     match source {
-        VideoSource::Bangumi => bangumi::search(query, page),
-        _ => tmdb::search(source, query, page),
+        VideoSource::Bangumi => bangumi::search(query, page, lookup),
+        _ => tmdb::search(source, query, page, lookup),
     }
 }
-pub fn detail(source: VideoSource, id: u64) -> Result<VideoWork, AppError> {
+pub fn detail(
+    source: VideoSource,
+    id: u64,
+    lookup: &crate::catalog_lookup::Lookup,
+) -> Result<VideoWork, AppError> {
+    lookup.check()?;
     if id == 0 || id > 9_007_199_254_740_991 {
         return Err(error("作品编号无效。"));
     }
     let value = match source {
-        VideoSource::Bangumi => bangumi::detail(id)?,
-        _ => tmdb::detail(source, id)?,
+        VideoSource::Bangumi => bangumi::detail(id, lookup)?,
+        _ => tmdb::detail(source, id, lookup)?,
     };
     validate_video(&VideoMetadata {
         work: Some(value.clone()),

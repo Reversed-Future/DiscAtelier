@@ -10,6 +10,9 @@ test('ignored version survives storage reads but a later version still prompts',
   ignoreUpdate(storage, '0.1.28');
   assert.equal(shouldNotifyUpdate(status('0.1.28'), ignoredUpdate(storage)), false);
   assert.equal(shouldNotifyUpdate(status('0.1.29'), ignoredUpdate(storage)), true);
+  const downloaded = status('0.1.28');
+  downloaded.available.ready = true;
+  assert.equal(shouldNotifyUpdate(downloaded, ignoredUpdate(storage)), true);
   assert.equal(shouldNotifyUpdate(status(null), null), false);
   assert.equal(shouldNotifyUpdate(status('0.1.27'), null), false);
   assert.equal(ignoredUpdate({ getItem() { throw Error('disabled'); } }), null);

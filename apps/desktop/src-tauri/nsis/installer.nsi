@@ -572,6 +572,17 @@ Function .onInit
     Call RestorePreviousInstallLocation
   ${EndIf}
 
+  !ifdef DA_COMPACT_UPDATE
+    ; Partial payloads are only valid for the registered in-place updater.
+    ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
+    ${If} $UpdateMode != 1
+    ${OrIf} $4 == ""
+    ${OrIf} $4 != $INSTDIR
+    ${OrIfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+      Abort
+    ${EndIf}
+  !endif
+
 
   !if "${INSTALLMODE}" == "both"
     !insertmacro MULTIUSER_INIT
@@ -716,6 +727,11 @@ Section Install
     File /a "/oname={{this.[1]}}" "{{no-escape @key}}"
   {{/each}}
 
+  ; Each source can occur only once in Tauri's resource map. Populate both
+  ; VLC destinations even when the generated File table uses the aacs path.
+  CopyFiles /SILENT "$INSTDIR\aacs\libaacs.dll" "$INSTDIR\vlc\libaacs.dll"
+  CopyFiles /SILENT "$INSTDIR\aacs\libbdplus.dll" "$INSTDIR\vlc\libbdplus.dll"
+
   ; Copy external binaries
   {{#each binaries}}
     File /a "/oname={{this}}" "{{no-escape @key}}"
@@ -850,6 +866,9 @@ Section Uninstall
   {{#each resources}}
     Delete "$INSTDIR\\{{this.[1]}}"
   {{/each}}
+
+  Delete "$INSTDIR\vlc\libaacs.dll"
+  Delete "$INSTDIR\vlc\libbdplus.dll"
 
   ; Delete external binaries
   {{#each binaries}}

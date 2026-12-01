@@ -13,6 +13,7 @@ mod data_location;
 #[cfg(any(not(feature = "isolated-preview"), test))]
 mod installed_data;
 mod desktop_shell;
+mod catalog_lookup;
 mod discogs;
 mod edition_music_links;
 mod equalizer;
@@ -85,6 +86,7 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .manage(catalog_lookup::Lookups::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -329,6 +331,8 @@ fn main() {
             discogs::discogs_configured,
             discogs::discogs_save_token,
             discogs::discogs_forget_token,
+            catalog_lookup::catalog_lookup_begin,
+            catalog_lookup::catalog_lookup_end,
             discogs::discogs_search,
             discogs::discogs_release,
             discogs::discogs_open_release,

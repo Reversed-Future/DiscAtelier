@@ -35,6 +35,6 @@ export const discogs = {
   configured: () => invoke<boolean>('discogs_configured'),
   saveToken: (token: string) => invoke<void>('discogs_save_token', { token }),
   forgetToken: () => invoke<void>('discogs_forget_token'),
-  search: (request: MetadataSearch) => invoke<MetadataResults>('discogs_search', { request }),
-  release: (id: number) => invoke<MetadataRelease>('discogs_release', { id }),
+  search: (request: MetadataSearch, lookupId?: string) => invoke<MetadataResults>('discogs_search', { request, lookupId }),
+  release: (id: number, lookupId?: string) => invoke<MetadataRelease>('discogs_release', { id, lookupId }),
 };

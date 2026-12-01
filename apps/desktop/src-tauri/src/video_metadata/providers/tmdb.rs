@@ -86,8 +86,14 @@ fn normalize(work: Work, source: VideoSource) -> VideoWork {
         images: None,
     }
 }
-pub(super) fn search(source: VideoSource, query: &str, page: u32) -> Result<SearchPage, AppError> {
-    let value: Page = json(
+pub(super) fn search(
+    source: VideoSource,
+    query: &str,
+    page: u32,
+    lookup: &crate::catalog_lookup::Lookup,
+) -> Result<SearchPage, AppError> {
+    let value: Page = lookup_json(
+        lookup,
         get(&format!("search/{}", kind(source)))?
             .query(&[("query", query), ("page", &page.to_string())]),
     )?;
@@ -101,9 +107,13 @@ pub(super) fn search(source: VideoSource, query: &str, page: u32) -> Result<Sear
         has_more: page < value.total_pages.min(500),
     })
 }
-pub(super) fn detail(source: VideoSource, id: u64) -> Result<VideoWork, AppError> {
+pub(super) fn detail(
+    source: VideoSource,
+    id: u64,
+    lookup: &crate::catalog_lookup::Lookup,
+) -> Result<VideoWork, AppError> {
     let path = format!("{}/{id}", kind(source));
-    Ok(normalize(json(get(&path)?)?, source))
+    Ok(normalize(lookup_json(lookup, get(&path)?)?, source))
 }
 #[cfg(test)]
 mod tests {

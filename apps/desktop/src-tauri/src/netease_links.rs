@@ -43,7 +43,10 @@ pub async fn netease_song_detail(
     runtime: tauri::State<'_, Arc<discatelier_netease_runtime::Runtime>>,
     state: tauri::State<'_, Arc<SongState>>,
     id: u64,
+    lookups: tauri::State<'_, crate::catalog_lookup::Lookups>,
+    lookup_id: Option<String>,
 ) -> Result<SupplementTrack, AppError> {
+    let lookup = lookups.token(lookup_id)?;
     if id == 0 || id > 9_007_199_254_740_991 {
         return Err(AppError::new("netease", "歌曲 ID 无效。"));
     }
@@ -51,6 +54,7 @@ pub async fn netease_song_detail(
     let runtime = runtime.inner().clone();
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        lookup.check()?;
         let song = if settings.netease_mode == integration_settings::NeteaseMode::Builtin {
             provider::parse_song(
                 runtime.request("songDetail", serde_json::json!({"id":id}))?,
@@ -59,6 +63,7 @@ pub async fn netease_song_detail(
         } else {
             provider::song_detail(&settings.netease_base_url, id)?
         };
+        lookup.check()?;
         state.store(song.clone())?;
         Ok(song)
     })

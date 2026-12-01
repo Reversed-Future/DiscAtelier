@@ -45,6 +45,40 @@ fn equal_or_older_versions_do_not_produce_an_installable_update() {
     assert!(updater.restore_update(manifest("0.0.9")).unwrap().is_none());
 }
 #[test]
+fn cached_download_roundtrips_and_damaged_payload_fails_verification() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("updates").join("pending.bin");
+    let payload = include_bytes!("fixtures/payload.txt");
+    let metadata = manifest("0.1.4");
+    let release = serde_json::from_value(serde_json::json!({
+        "tag_name":"v0.1.4", "draft":false, "prerelease":false,
+        "assets":[{"name":"DiscAtelier_0.1.4_x64-setup.exe", "state":"uploaded",
+        "url":metadata["platforms"]["windows-x86_64"]["url"],"size":payload.len()}]
+    }))
+    .unwrap();
+    let receipt = super::cache::Receipt {
+        release,
+        manifest: metadata,
+        compact: false,
+    };
+    for (bytes, valid) in [(payload.as_slice(), true), (b"bad".as_slice(), false)] {
+        super::cache::save(&path, &receipt, bytes).unwrap();
+        let (restored, file, size) = super::cache::header(&path).unwrap();
+        let expected =
+            super::github::validate_manifest(&restored.release, &restored.manifest).unwrap();
+        let update = updater()
+            .restore_update(restored.manifest)
+            .unwrap()
+            .unwrap();
+        let bytes = super::cache::bytes(file, size).unwrap();
+        assert_eq!(update.verify(&bytes).is_ok(), valid);
+        assert_eq!(expected == size, valid);
+    }
+    std::fs::write(&path, u32::MAX.to_le_bytes()).unwrap();
+    assert!(super::cache::header(&path).is_none());
+}
+
+#[test]
 fn unsigned_payload_cannot_be_verified() {
     let mut unsigned = manifest("0.1.4");
     unsigned["platforms"]["windows-x86_64"]["signature"] = "".into();

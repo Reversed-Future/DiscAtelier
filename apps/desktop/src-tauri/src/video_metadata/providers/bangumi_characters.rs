@@ -1,5 +1,6 @@
 use super::{
-    bangumi::auth, bangumi_facts, client, error, json, AppError, VideoActorPortrait, VideoCharacter,
+    bangumi::auth, bangumi_facts, client, error, lookup_json, AppError, VideoActorPortrait,
+    VideoCharacter,
 };
 use serde::Deserialize;
 
@@ -61,11 +62,18 @@ fn normalize(row: &Character, detail: Detail) -> Result<VideoCharacter, AppError
     })
 }
 
-pub(super) fn fetch(subject_id: u64) -> Result<Vec<VideoCharacter>, AppError> {
+pub(super) fn fetch(
+    subject_id: u64,
+    lookup: &crate::catalog_lookup::Lookup,
+) -> Result<Vec<VideoCharacter>, AppError> {
+    lookup.check()?;
     let http = client()?;
-    let rows: Vec<Character> = json(auth(http.get(format!(
-        "https://api.bgm.tv/v0/subjects/{subject_id}/characters"
-    )))?)?;
+    let rows: Vec<Character> = lookup_json(
+        lookup,
+        auth(http.get(format!(
+            "https://api.bgm.tv/v0/subjects/{subject_id}/characters"
+        )))?,
+    )?;
     if rows.len() > 500
         || rows
             .iter()
@@ -76,15 +84,17 @@ pub(super) fn fetch(subject_id: u64) -> Result<Vec<VideoCharacter>, AppError> {
     let mut output = Vec::with_capacity(rows.len());
     // Reuse the connection pool; at most four detail requests in flight, in source order.
     for batch in rows.chunks(4) {
+        lookup.check()?;
         let results = std::thread::scope(|scope| {
             let tasks: Vec<_> = batch
                 .iter()
                 .map(|row| {
                     let http = &http;
                     scope.spawn(move || {
-                        let detail = json(auth(
-                            http.get(format!("https://api.bgm.tv/v0/characters/{}", row.id)),
-                        )?)?;
+                        let detail = lookup_json(
+                            lookup,
+                            auth(http.get(format!("https://api.bgm.tv/v0/characters/{}", row.id)))?,
+                        )?;
                         normalize(row, detail)
                     })
                 })

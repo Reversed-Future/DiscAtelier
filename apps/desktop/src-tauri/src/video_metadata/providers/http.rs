@@ -22,7 +22,11 @@ fn connection_error(cause: reqwest::Error) -> AppError {
         error("无法连接资料源或完成 TLS 握手；请检查系统代理是否可访问该站点。已有资料已保留。")
     }
 }
-fn send(request: RequestBuilder) -> Result<Response, AppError> {
+fn send(
+    request: RequestBuilder,
+    lookup: &crate::catalog_lookup::Lookup,
+) -> Result<Response, AppError> {
+    lookup.check()?;
     let retry = request.try_clone();
     match request.send() {
         Ok(response) => Ok(response),
@@ -30,6 +34,7 @@ fn send(request: RequestBuilder) -> Result<Response, AppError> {
             if cause.is_connect() || cause.is_timeout() {
                 if let Some(retry) = retry {
                     std::thread::sleep(Duration::from_millis(400));
+                    lookup.check()?;
                     return retry.send().map_err(connection_error);
                 }
             }
@@ -38,7 +43,14 @@ fn send(request: RequestBuilder) -> Result<Response, AppError> {
     }
 }
 pub(super) fn json<T: DeserializeOwned>(request: RequestBuilder) -> Result<T, AppError> {
-    let response = send(request)?;
+    lookup_json(&Default::default(), request)
+}
+pub(super) fn lookup_json<T: DeserializeOwned>(
+    lookup: &crate::catalog_lookup::Lookup,
+    request: RequestBuilder,
+) -> Result<T, AppError> {
+    let response = send(request, lookup)?;
+    lookup.check()?;
     match response.status().as_u16() {
         200 => (),
         401 | 403 => return Err(error("资料源拒绝访问，请在设置中检查令牌或账号权限。")),
@@ -114,6 +126,7 @@ mod tests {
             client()
                 .unwrap()
                 .get("https://api.themoviedb.org/3/tv/1399"),
+            &Default::default(),
         )
         .unwrap();
         assert_eq!(response.status(), reqwest::StatusCode::UNAUTHORIZED);

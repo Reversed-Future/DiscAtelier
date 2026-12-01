@@ -9,7 +9,7 @@ export function ignoreUpdate(storage: Pick<Storage, 'setItem'>, version: string)
   storage.setItem(ignoredUpdateKey, version);
 }
 export function shouldNotifyUpdate(status: UpdateStatus | null, ignored: string | null): boolean {
-  return !!status?.available && status.available.version !== ignored && status.available.version !== status.currentVersion;
+  return !!status?.available && (status.available.ready || status.available.version !== ignored) && status.available.version !== status.currentVersion;
 }
 
 /** Manual and automatic checks share only their in-flight request. */
@@ -21,7 +21,7 @@ export function shareUpdateCheck(check: () => Promise<UpdateStatus>) {
   };
 }
 /** Exactly one automatic attempt per webview launch, including remounts. */
-export function startupUpdateCheck(check: () => Promise<UpdateStatus>) {
-  let started: Promise<UpdateStatus | null> | null = null;
+export function startupUpdateCheck<T>(check: () => Promise<T>) {
+  let started: Promise<T | null> | null = null;
   return () => started ??= Promise.resolve().then(check).catch(() => null);
 }
