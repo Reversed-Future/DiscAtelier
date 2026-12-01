@@ -223,6 +223,10 @@ export function App() {
         ...(item.copy.status === 'transit' ? [{ label: '标记为已购入', run: () => markOwned(item) }] : []),
         { label: '编辑版本', run: () => setEditing(item) },
         { label: '复制名称', run: () => navigator.clipboard.writeText(`${item.edition.title} ${item.edition.creator}`.trim()) },
+        ...(item.coverAssetId ? [{ label: '下载封面', run: async () => {
+          const saved = await invoke<boolean>('library_export_cover', { assetId: item.coverAssetId, title: item.edition.title });
+          if (saved) notify('封面已保存');
+        } }] : []),
         { label: '删除收藏', separator: true, run: () => setDeletingCopy(item) },
       ];
       return [];

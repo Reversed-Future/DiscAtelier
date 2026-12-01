@@ -7,6 +7,7 @@ mod bluray;
 mod bundled_runtime;
 mod cd_metadata;
 mod commands;
+mod cover_export;
 mod credentials;
 mod data_location;
 #[cfg(any(not(feature = "isolated-preview"), test))]
@@ -320,6 +321,7 @@ fn main() {
             commands::library_update_edition,
             commands::library_content_save,
             commands::library_cover,
+            cover_export::library_export_cover,
             commands::library_model,
             commands::library_backups,
             commands::library_prepare_restore,
