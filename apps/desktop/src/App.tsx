@@ -11,8 +11,9 @@ import { Icon } from './ui/Icon';
 import { WindowChrome } from './ui/WindowChrome';
 import { StartupUpdateNotice } from './settings/StartupUpdateNotice';
 import { OpticalJumpPrompt } from './optical/OpticalJumpPrompt';
-import { CollectionMenu } from './ui/CollectionMenu';
+import { CollectionMenu, type ToolsPage } from './ui/CollectionMenu';
 import { enter } from './ui/motion';
+import { shelfDefaults, shelfKey } from './collection/shelfPreferences';
 import { Browse } from './collection/Browse';
 import { Inspection } from './collection/Inspection';
 import { AddCopy } from './forms/AddCopy';
@@ -46,7 +47,7 @@ export function App() {
   useScrollbars();
   const snapshots = useRef(new Map<string, LibrarySnapshot>());
   const prefetched = useRef(new Set<string>());
-  const [query, setQuery] = useState<LibraryQuery>({ categoryId: 'music', status: null, query: '' });
+  const [query, setQuery] = useState<LibraryQuery>(() => ({ ...shelfDefaults(), query: '' }));
   const [snapshot, setSnapshot] = useState<LibrarySnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -54,12 +55,13 @@ export function App() {
   const [markingId, setMarkingId] = useState('');
   const latestQuery = useRef(query);
   latestQuery.current = query;
+  const [toolsPage, setToolsPage] = useState<ToolsPage>('menu');
   const [organize, setOrganize] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [inspected, setInspected] = useState<LibraryCopy | null>(null);
   const [add, setAdd] = useState<{ existing?: LibraryCopy } | null>(null);
   const [deletingCopy, setDeletingCopy] = useState<LibraryCopy | null>(null);
-  const [editing, setEditing] = useState<LibraryCopy | null>(null);
+  const [editing, setEditing] = useState<{ item: LibraryCopy; page: 'edition' | 'purchase' } | null>(null);
   const [notice, setNotice] = useState('');
   const [assistantOpen, setAssistantOpen] = useState(false);
   const waitingForDisc = useRef(false);
@@ -120,7 +122,7 @@ export function App() {
       if (reopen) await invoke('library_retry_open');
       const result = await library.list(filter);
       if (version !== generation.current) return;
-      snapshots.current.set(`${filter.categoryId}|${filter.status || ''}|${filter.query}`, result);
+      snapshots.current.set(shelfKey(filter), result);
       setSnapshot(result); setError('');
       setInspected(previous => previous ? result.copies.find(item => item.id === previous.id) || null : null);
     } catch (cause) { if (version === generation.current) setError(errorMessage(cause)); }
@@ -130,22 +132,22 @@ export function App() {
   useEffect(() => {
     if (!snapshot) return;
     const categoryId = query.categoryId === 'music' ? 'video' : 'music';
-    const filter: LibraryQuery = { categoryId, status: query.status, query: '' };
-    const key = `${filter.categoryId}|${filter.status || ''}|`;
+    const filter: LibraryQuery = { categoryId, status: query.status, query: '', tags: query.tags };
+    const key = shelfKey(filter);
     if (snapshots.current.has(key) || prefetched.current.has(key)) return;
     prefetched.current.add(key);
     void library.list(filter).then(value => {
       snapshots.current.set(key, value);
       if (filter.categoryId === 'video') value.copies.slice(0, 8).forEach(copy => prefetchVideoMetadata(copy.editionId, copy.editionRevision));
     }).catch(() => prefetched.current.delete(key));
-  }, [snapshot?.ownedCount, query.categoryId, query.status]);
+  }, [snapshot?.ownedCount, query.categoryId, query.status, query.tags]);
   useEffect(() => { if (player.error) notify(player.error); }, [player.error]);
   useEffect(() => { if (player.open) setOpticalOpen(false); }, [player.open]);
   useEffect(() => { if (player.open || player.musicQueue.open) setAssistantOpen(false); }, [player.open, player.musicQueue.open]);
   useEffect(() => { enter(scene.current, 0); }, [organize]);
   function switchCategory(categoryId: string) {
-    const next = { ...query, categoryId, query: '' };
-    const cached = snapshots.current.get(`${next.categoryId}|${next.status || ''}|`);
+    const next = { ...query, categoryId, query: '', artist: categoryId === 'music' ? query.artist : undefined };
+    const cached = snapshots.current.get(shelfKey(next));
     if (cached) { setSnapshot(cached); setSelectedId(''); }
     setQuery(next);
   }
@@ -160,10 +162,11 @@ export function App() {
   }, []);
   const openAdd = () => setAdd({});
   const items = snapshot?.copies || [];
+  const filtered = !!(query.query || query.status || query.tags?.length || query.artist);
   const modelActive = !assistantOpen && !add && !restoring && !settingsPage && !opticalOpen && !player.open;
   const current = inspected || items.find(item => item.id === selectedId) || items[0];
   const assistantCopyId = settingsPage || restoring || opticalOpen || add ? null
-    : editing?.id ?? inspected?.id ?? null;
+    : editing?.item.id ?? inspected?.id ?? null;
   const currentVideo = useVideoMetadata(current?.editionId || '',current?.editionRevision || 0,current?.edition.categoryId === 'video');
   const [partId,setPartId] = useState(''), [instantFlip,setInstantFlip] = useState(false);
   useEffect(() => {setPartId('');},[inspected?.id]);
@@ -204,7 +207,7 @@ export function App() {
     setSelectedId(copy.id);
     setOrganize(false);
     const next = { categoryId: copy.edition.categoryId, status: null, query: '' };
-    const cached = snapshots.current.get(`${next.categoryId}||`);
+    const cached = snapshots.current.get(shelfKey(next));
     if (cached) setSnapshot(cached);
     setQuery(next);
   }
@@ -223,7 +226,7 @@ export function App() {
       if (item) return [
         { label: '查看收藏', run: () => setInspected(item) },
         ...(item.copy.status === 'transit' ? [{ label: '标记为已购入', run: () => markOwned(item) }] : []),
-        { label: '编辑版本', run: () => setEditing(item) },
+        { label: '编辑版本', run: () => setEditing({ item, page: 'edition' }) },
         { label: '复制名称', run: () => navigator.clipboard.writeText(`${item.edition.title} ${item.edition.creator}`.trim()) },
         ...(item.coverAssetId ? [{ label: '下载封面', run: async () => {
           const saved = await invoke<boolean>('library_export_cover', { assetId: item.coverAssetId, title: item.edition.title });
@@ -243,6 +246,13 @@ export function App() {
         <button key={category.id} className={query.categoryId === category.id ? 'active' : ''} onClick={() => switchCategory(category.id)}>{category.label}</button>
       )}</nav>
       <div className="top-actions">
+        {query.artist && <div className="artist-filter-chip">
+          <button type="button" title={query.artist} aria-label={'更换歌手：' + query.artist}
+            popoverTarget="tools-popover" popoverTargetAction="show" onClick={() => setToolsPage('artistShortcut')}>{query.artist}</button>
+          <button type="button" aria-label="清除歌手筛选" onClick={() => {
+            setQuery({ ...query, artist: undefined }); search.current?.focus();
+          }}><Icon name="close"/></button>
+        </div>}
         <div className="search-control">
           <button ref={searchTrigger} className="icon-button" aria-label="搜索收藏" data-tooltip="搜索" onClick={() => search.current?.focus()}><Icon name="search"/></button>
           <input ref={search} type="search" aria-label="搜索关键词" placeholder="搜索" value={query.query}
@@ -251,19 +261,18 @@ export function App() {
           <CdTrackSearch query={query.query} player={player}/>
         </div>
         <button className="icon-button" aria-label="添加收藏" data-tooltip="添加" disabled={!snapshot} onClick={openAdd}><Icon name="plus"/></button>
-        <button className={`icon-button${query.status || organize ? ' filtered' : ''}`} id="tools-toggle" popoverTarget="tools-popover" aria-label="更多" data-tooltip="更多"><Icon name="more"/></button>
+        <button className={`icon-button${filtered || organize ? ' filtered' : ''}`} id="tools-toggle" onClick={() => setToolsPage('menu')} popoverTarget="tools-popover" aria-label="更多" data-tooltip="更多"><Icon name="more"/></button>
       </div>
     </header>
-    <CollectionMenu status={query.status} snapshot={snapshot} organize={organize}
-      onStatus={status => setQuery({ ...query, status })}
+    <CollectionMenu page={toolsPage} onPage={setToolsPage} query={query} onQuery={setQuery} snapshot={snapshot} organize={organize}
       onOrganize={() => setOrganize(value => !value)}
       onOptical={() => setOpticalOpen(true)} onSettings={() => setSettingsPage('home')}/>
     <main id="scene" ref={scene} aria-label="收藏展示" aria-busy={loading} inert={player.open}>
       {error ? <div className="empty-state"><span className="disc-mark"/><p role="alert">{error}</p>{desktopAvailable() && <button disabled={loading} onClick={() => void refresh(query, true)}>重试</button>}</div> :
         !snapshot ? <div className="empty-state"><span className="disc-mark"/><p>正在打开收藏库</p></div> :
         items.length ? <Browse move={async (id,beforeId) => {await library.move(id,beforeId);await refresh(query);}} items={items} selectedId={selectedId} select={setSelectedId} inspect={setInspected} organize={organize} modelActive={artworkActive} takenId={inspected?.id} artworkSlot={artwork.shelfRef} onOptical={() => setOpticalOpen(true)}/> :
-        <div className="empty-state"><span className="disc-mark"/><p>{query.query || query.status ? '没有匹配的收藏' : query.categoryId === 'music' ? '还没有音乐收藏' : '还没有影像收藏'}</p>
-          <button onClick={() => query.query || query.status ? setQuery({ ...query, query: '', status: null }) : openAdd()}>{query.query || query.status ? '清除筛选' : '添加收藏'}</button></div>}
+        <div className="empty-state"><span className="disc-mark"/><p>{filtered ? '没有匹配的收藏' : query.categoryId === 'music' ? '还没有音乐收藏' : '还没有影像收藏'}</p>
+          <button onClick={() => filtered ? setQuery({ categoryId: query.categoryId, query: '', status: null }) : openAdd()}>{filtered ? '清除筛选' : '添加收藏'}</button></div>}
     </main>
     {artwork.portal}
     {opticalOpen && !player.open && <OpticalPanel player={player} onClose={() => setOpticalOpen(false)}/>}
@@ -284,12 +293,12 @@ export function App() {
     </button>}
     {inspected && <Inspection waitingForDisc={waitingForDisc} suspendDisc={!!editing || opticalOpen || !!settingsPage || !!opticalPrompt} markOwned={() => void markOwned(inspected)} markingOwned={markingId === inspected.id} metadata={currentVideo.value} metadataError={currentVideo.error} partId={partId} onPart={(id,instant) => {setPartId(id);setInstantFlip(instant);}} onOptical={() => setOpticalOpen(true)} key={inspected.id} player={player} item={inspected} carriers={snapshot?.carriers || []} artworkSlot={artwork.inspectionRef} prepareClose={artwork.prepareClose} modelBusy={artwork.busy} onClose={() => setInspected(null)} onSaved={async () => { const filter = { ...query, status: null, query: '' }; setQuery(filter); await refresh(filter); notify('已保存'); }}
       onDeleted={async () => { snapshots.current.clear(); setInspected(null); setSelectedId(''); const filter = { ...query, status: null, query: '' }; setQuery(filter); await refresh(filter); notify('已移至最近删除'); }}
-      edit={() => setEditing(inspected)}/>}
-    {editing && snapshot && <EditEdition item={editing} categories={snapshot.categories} carriers={snapshot.carriers}
+      edit={page => setEditing({ item: inspected, page })}/>}
+    {editing && snapshot && <EditEdition key={'edit-' + editing.item.id} item={editing.item} initialPage={editing.page} categories={snapshot.categories} carriers={snapshot.carriers}
       onClose={() => setEditing(null)}
-      onSaved={categoryId => { setSelectedId(editing.id); setQuery({ categoryId, query: '', status: null }); notify('版本已保存'); }}/>}
+      onSaved={categoryId => { snapshots.current.clear(); setSelectedId(editing.item.id); setQuery({ ...query, categoryId, artist: categoryId === 'music' ? query.artist : undefined }); notify('更改已保存'); }}/>}
     {add && snapshot && <AddCopy categoryId={query.categoryId} categories={snapshot.categories} carriers={snapshot.carriers} existing={add.existing} onClose={() => setAdd(null)}
-      onSaved={async (id, categoryId) => { setSelectedId(id); setQuery({ categoryId, query: '', status: null }); notify('已加入收藏'); }}/>}
+      onSaved={async (id, categoryId) => { snapshots.current.clear(); setSelectedId(id); setQuery({ ...query, categoryId, artist: categoryId === 'music' ? query.artist : undefined }); notify('已加入收藏'); }}/>}
     {restoring && <RestoreLibrary onClose={() => setRestoring(false)} onRestored={() => {
       resetPurchaseRates(); snapshots.current.clear(); window.dispatchEvent(new Event('local-files-changed'));
       setInspected(null); setSelectedId(''); setQuery({ categoryId: 'music', status: null, query: '' }); notify('收藏已恢复');

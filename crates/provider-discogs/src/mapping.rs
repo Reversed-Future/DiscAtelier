@@ -72,6 +72,7 @@ pub fn import_draft(
         }))
         .collect();
     let edition = EditionDraft {
+        tags: Vec::new(),
         category_id,
         title: release.title.clone(),
         creator: release

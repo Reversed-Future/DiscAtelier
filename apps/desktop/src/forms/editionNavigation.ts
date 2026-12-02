@@ -9,6 +9,9 @@ export interface FieldIssue { page: EditorPage; message: string; selector: strin
 
 export function editionIssue(edition: EditionDraft, carriers: Descriptor[], video: VideoMetadata): FieldIssue | null {
   if (!edition.title.trim()) return {page: 'edition', selector: 'input[aria-label="名称"]', message: '请填写名称'};
+  if ((edition.tags?.length ?? 0) > 32 || edition.tags?.some(tag => Array.from(tag).length > 64 || tag.includes('\0'))) {
+    return { page: 'edition', selector: 'input[aria-label="自定义标签"]', message: '每个版本最多 32 个标签，每个标签最多 64 个字且不能包含空字符。' };
+  }
   const invalid = edition.media.findIndex(row => !carriers.some(carrier => carrier.id === row.carrierId));
   if (invalid >= 0) return {page: 'discs', disc: invalid + 1, message: `请选择第 ${invalid + 1} 张碟片的载体`,
     selector: edition.categoryId === 'video' ? 'button[aria-label="当前碟片载体"]' : `button[aria-label="第 ${invalid + 1} 张载体"]`};

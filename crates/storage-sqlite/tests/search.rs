@@ -12,6 +12,7 @@ fn draft(title: &str, creator: &str) -> CreateCopy {
         model: None,
         model_token: None,
         edition: Some(EditionDraft {
+            tags: Vec::new(),
             category_id: "music".into(),
             title: title.into(),
             creator: creator.into(),

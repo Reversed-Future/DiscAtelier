@@ -231,6 +231,7 @@ fn cover_confirmation_preserves_edition_and_refuses_stale_revision() {
         .copies
         .remove(0);
     let request = UpdateEdition {
+        purchases: Vec::new(),
         request_id: uuid::Uuid::new_v4().to_string(),
         edition_id: item.edition_id,
         expected_revision: item.edition_revision,

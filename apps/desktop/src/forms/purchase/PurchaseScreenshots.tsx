@@ -42,7 +42,7 @@ export function PurchaseScreenshots({ title, creator, value, amount, onChange, s
   useEffect(() => {
     const form = root.current?.closest('form');
     const paste = (event: ClipboardEvent) => {
-      if (!form || form.closest('dialog') !== (event.target as HTMLElement)?.closest('dialog')) return;
+      if (!form || root.current?.closest('[hidden]') || form.closest('dialog') !== (event.target as HTMLElement)?.closest('dialog')) return;
       const files = [...(event.clipboardData?.items || [])].filter(item => item.kind === 'file' && item.type.startsWith('image/'))
         .map(item => item.getAsFile()).filter((file): file is File => !!file);
       if (files.length) { event.preventDefault(); void add(files); }

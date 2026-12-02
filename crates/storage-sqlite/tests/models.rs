@@ -31,6 +31,7 @@ fn request() -> CreateCopy {
         model: Some(model()),
         model_token: None,
         edition: Some(EditionDraft {
+            tags: Vec::new(),
             category_id: "music".into(),
             title: "Test".into(),
             creator: "Test".into(),
@@ -95,6 +96,7 @@ fn models_are_shared_idempotent_and_restored_after_removal() {
         .all(|copy| copy.model_asset_id.as_ref() == Some(&model_id)));
     let backup = service.backup().unwrap();
     let edit = UpdateEdition {
+        purchases: Vec::new(),
         request_id: Uuid::new_v4().to_string(),
         edition_id: first.edition_id,
         expected_revision: first.edition_revision,

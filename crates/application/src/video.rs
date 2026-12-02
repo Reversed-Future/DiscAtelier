@@ -65,6 +65,7 @@ impl<R: LibraryRepository + VideoRepository> LibraryService<R> {
     ) -> Result<String, AppError> {
         crate::request_id(&request.request_id)?;
         crate::request_id(&request.edition_id)?;
+        crate::validate_purchase_edits(&request.purchases)?;
         discatelier_domain::validate_edition(&request.edition).map_err(crate::validation)?;
         validate_video(&metadata)?;
         if request.expected_revision < 1 || request.edition.category_id != "video" {

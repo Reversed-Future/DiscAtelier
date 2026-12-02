@@ -12,6 +12,7 @@ fn request() -> CreateCopy {
         request_id: Uuid::new_v4().to_string(),
         existing_edition_id: None,
         edition: Some(EditionDraft {
+            tags: Vec::new(),
             category_id: "music".into(),
             title: "测试发行".into(),
             creator: "作者".into(),
@@ -338,4 +339,71 @@ fn ordering_does_not_cross_categories_or_drop_unfiltered_items() {
     assert_eq!(after.len(), 3);
     assert_eq!(after[0].id, before[2].id);
     assert_eq!(after[2].id, before[1].id);
+}
+
+#[test]
+fn tags_survive_backup_and_filter_before_totals() {
+    let dir = database();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let mut tagged = request();
+    let edition = tagged.edition.as_mut().unwrap();
+    edition.tags = vec!["原声".into(), "绝版".into()];
+    edition.creator = "AC/DC / 嘉宾".into();
+    service.create(tagged).unwrap();
+    service.create(request()).unwrap();
+    let backup = service.backup().unwrap();
+    let prepared = service.prepare_restore(backup).unwrap();
+    service.restore(prepared.token).unwrap();
+    let result = service.list_shelf(query(), &["绝版".into(), "现场".into()], "AC/DC").unwrap();
+    assert_eq!(result.copies.len(), 1);
+    assert_eq!(result.medium_count, 2);
+    assert_eq!(result.amounts["CNY"], "9990");
+    assert!(result.artist_options.contains(&"嘉宾".to_owned()));
+    assert_eq!(result.copies[0].edition.tags, ["原声", "绝版"]);
+    assert!(service.list_shelf(query(), &["原声".into()], "作者").unwrap().copies.is_empty());
+    assert!(service.list_shelf(LibraryQuery { status: Some("wanted".into()), ..query() }, &["原声".into()], "").unwrap().copies.is_empty());
+}
+
+#[test]
+fn schema_20_gains_empty_tags_without_reimporting_old_media() {
+    let dir = database();
+    let mut old = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    old.create(request()).unwrap();
+    drop(old);
+    let db = rusqlite::Connection::open(dir.join("library.sqlite3")).unwrap();
+    db.execute_batch("DROP TABLE edition_tags; DELETE FROM schema_migrations WHERE version=21; PRAGMA user_version=20;").unwrap();
+    drop(db);
+    std::fs::write(dir.join("local-files.json"), b"obsolete sidecar").unwrap();
+    let service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    assert!(service.list(query()).unwrap().copies[0].edition.tags.is_empty());
+}
+
+#[test]
+fn editing_shared_tags_updates_all_copies_and_can_clear_the_last_tag() {
+    use discatelier_contracts::{CoverChange, ModelChange, UpdateEdition};
+    let dir = database();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    service.create(request()).unwrap();
+    let first = service.list(query()).unwrap().copies.remove(0);
+    service.create(CreateCopy {
+        existing_edition_id: Some(first.edition_id.clone()),
+        edition: None,
+        ..request()
+    }).unwrap();
+    for tags in [vec!["现场".to_owned()], Vec::new()] {
+        let item = service.list(query()).unwrap().copies.remove(0);
+        service.update_edition(UpdateEdition {
+            purchases: Vec::new(),
+            request_id: Uuid::new_v4().to_string(),
+            edition_id: item.edition_id,
+            expected_revision: item.edition_revision,
+            edition: EditionDraft { tags: tags.clone(), ..item.edition },
+            cover: CoverChange::Keep,
+            model: ModelChange::Keep,
+        }).unwrap();
+        let result = service.list(query()).unwrap();
+        assert_eq!(result.tag_options, tags);
+        assert_eq!(result.copies.len(), 2);
+        assert!(result.copies.iter().all(|copy| copy.edition.tags == tags));
+    }
 }

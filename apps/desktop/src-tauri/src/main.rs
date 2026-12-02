@@ -315,6 +315,7 @@ fn main() {
             discogs::imports::discogs_complete_content,
             commands::library_create,
             commands::library_update,
+            commands::library_update_purchases,
             commands::library_delete,
             recently_deleted::library_recently_deleted,
             recently_deleted::library_restore_deleted,

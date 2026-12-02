@@ -146,6 +146,7 @@ fn update_draft(
         }
     }
     let edition = &request.edition;
+    crate::edition_tags::replace(&transaction, &request.edition_id, &edition.tags)?;
     transaction
         .execute(
             "UPDATE works SET category_id=?1,title=?2,creator=?3 WHERE id=?4",
@@ -181,6 +182,7 @@ fn update_draft(
     if let Some(edits) = music_links {
         crate::edition_music_links::apply(&transaction, &request.edition_id, edits)?;
     }
+    crate::writes::apply_purchases(&transaction, &request.purchases, Some(&request.edition_id))?;
     save_receipt(
         &transaction,
         &request.request_id,

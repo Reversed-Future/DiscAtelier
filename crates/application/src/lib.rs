@@ -6,6 +6,7 @@ pub mod purchase_rates;
 pub mod video;
 use discatelier_domain::{carriers, categories, validate_copy, validate_edition};
 use std::collections::BTreeMap;
+mod shelf;
 mod song_links;
 pub use song_links::{unique_song_row, SongLinkRepository};
 mod disc_albums;
@@ -50,6 +51,7 @@ pub trait LibraryRepository: Send {
     fn import_copy(&mut self, request: &ImportCopy) -> Result<String, AppError>;
     fn list(&self, query: &LibraryQuery) -> Result<Vec<LibraryCopy>, AppError>;
     fn create(&mut self, request: &CreateCopy) -> Result<String, AppError>;
+    fn update_purchases(&mut self, request_id: &str, edits: &[PurchaseEdit]) -> Result<String, AppError>;
     fn update(&mut self, request: &UpdateCopy) -> Result<String, AppError>;
     fn delete(&mut self, request: &DeleteCopy) -> Result<String, AppError>;
     fn recently_deleted(&mut self) -> Result<Vec<DeletedCollection>, AppError>;
@@ -156,6 +158,15 @@ impl<R: LibraryRepository> LibraryService<R> {
         Self { repository }
     }
     pub fn list(&self, query: LibraryQuery) -> Result<LibrarySnapshot, AppError> {
+        self.list_shelf(query, &[], "")
+    }
+
+    pub fn list_shelf(
+        &self,
+        query: LibraryQuery,
+        tags: &[String],
+        artist: &str,
+    ) -> Result<LibrarySnapshot, AppError> {
         if !categories()
             .iter()
             .any(|entry| entry.id == query.category_id)
@@ -167,7 +178,8 @@ impl<R: LibraryRepository> LibraryService<R> {
         {
             return Err(AppError::new("validation", "搜索条件无效"));
         }
-        let copies = self.repository.list(&query)?;
+        let mut copies = self.repository.list(&query)?;
+        let (tag_options, artist_options) = shelf::filter(&mut copies, tags, artist);
         let mut totals: BTreeMap<String, i128> = BTreeMap::new();
         let mut owned_count = 0;
         let mut unpriced_count = 0;
@@ -184,6 +196,8 @@ impl<R: LibraryRepository> LibraryService<R> {
         }
         Ok(LibrarySnapshot {
             copies,
+            tag_options,
+            artist_options,
             categories: categories(),
             carriers: carriers(),
             amounts: totals
@@ -232,6 +246,11 @@ impl<R: LibraryRepository> LibraryService<R> {
     pub fn create(&mut self, request: CreateCopy) -> Result<String, AppError> {
         validate_create(&request)?;
         self.repository.create(&request)
+    }
+    pub fn update_purchases(&mut self, id: String, edits: Vec<PurchaseEdit>) -> Result<String, AppError> {
+        request_id(&id)?;
+        validate_purchase_edits(&edits)?;
+        self.repository.update_purchases(&id, &edits)
     }
     pub fn update(&mut self, request: UpdateCopy) -> Result<String, AppError> {
         request_id(&request.request_id)?;
@@ -324,10 +343,22 @@ impl<R: LibraryRepository> LibraryService<R> {
         self.repository.cover(&asset_id)
     }
 }
+fn validate_purchase_edits(edits: &[PurchaseEdit]) -> Result<(), AppError> {
+    let mut seen = std::collections::HashSet::new();
+    for edit in edits {
+        request_id(&edit.id)?;
+        if edit.expected_revision < 1 || !seen.insert(&edit.id) {
+            return Err(validation("购入记录重复或版本无效。".into()));
+        }
+        validate_copy(&edit.copy).map_err(validation)?;
+    }
+    Ok(())
+}
 fn validate_edition_links(
     request: &UpdateEdition,
     music_links: Option<&EditionMusicEdits>,
 ) -> Result<(), AppError> {
+    validate_purchase_edits(&request.purchases)?;
     if let Some(edits) = music_links {
         if request.edition.category_id != "music" {
             return Err(validation("网易云专辑只能关联到音乐版本。".into()));

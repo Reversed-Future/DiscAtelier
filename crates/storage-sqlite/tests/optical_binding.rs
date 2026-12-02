@@ -12,6 +12,7 @@ fn draft() -> CreateCopy {
         model: None,
         model_token: None,
         edition: Some(EditionDraft {
+            tags: Vec::new(),
             category_id: "video".into(),
             title: "光盘关联测试".into(),
             creator: "创作者".into(),
@@ -164,7 +165,7 @@ fn schema_fifteen_binding_is_preserved_and_backed_up_before_upgrade() {
         .unwrap();
     drop(service);
     let connection = rusqlite::Connection::open(dir.path().join("library.sqlite3")).unwrap();
-    connection.execute_batch("DROP TABLE local_media; DROP VIEW active_copies; DROP TABLE recently_deleted; DROP TABLE yen_purchase_rates; DROP TABLE video_edition_chapter_links; ALTER TABLE optical_bindings DROP COLUMN disc_key; ALTER TABLE optical_bindings DROP COLUMN disc_label; DELETE FROM schema_migrations WHERE version>=16; PRAGMA user_version=15;").unwrap();
+    connection.execute_batch("DROP TABLE edition_tags; DROP TABLE local_media; DROP VIEW active_copies; DROP TABLE recently_deleted; DROP TABLE yen_purchase_rates; DROP TABLE video_edition_chapter_links; ALTER TABLE optical_bindings DROP COLUMN disc_key; ALTER TABLE optical_bindings DROP COLUMN disc_label; DELETE FROM schema_migrations WHERE version>=16; PRAGMA user_version=15;").unwrap();
     drop(connection);
     let service = LibraryService::new(SqliteLibrary::open(dir.path()).unwrap());
     let saved = service.optical_binding("old-disc").unwrap().unwrap();

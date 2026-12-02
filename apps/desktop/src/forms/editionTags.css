@@ -1,0 +1,30 @@
+.edition-tag-field { display: grid; gap: 8px; margin-block: 14px; min-width: 0; }
+.panel-dialog form .edition-tag-field > label { margin: 0; }
+.edition-tag-box {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+  min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 3px; cursor: text;
+}
+.edition-tag-box:focus-within { border-color: var(--muted); }
+.edition-tag-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+  position: relative; isolation: isolate;
+  padding: 2px 3px 2px 8px; border-radius: 3px; color: var(--ink); font-size: 12px;
+}
+.edition-tag-chip::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  border-radius: inherit; background: #ffffff14; transform-origin: left center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .edition-tag-chip::before { transition: transform 220ms var(--ease); }
+  @starting-style {
+    .edition-tag-chip[data-enter]::before { transform: scaleX(0); }
+  }
+}
+.edition-tag-chip > span { min-width: 0; overflow-wrap: anywhere; }
+.edition-tag-chip button { flex: none; width: 22px; height: 22px; padding: 0; color: var(--muted); }
+.edition-tag-chip button:hover, .edition-tag-chip button:focus-visible { color: var(--ink); background: #ffffff0b; }
+.edition-tag-box input {
+  flex: 1 1 145px; min-width: 0; width: auto; height: 28px; padding: 0 3px;
+  border: 0; background: transparent;
+}
+.edition-tag-field > small { color: var(--muted); }

@@ -33,6 +33,7 @@ fn read(
     edition_id: Option<&str>,
     include_deleted: bool,
 ) -> Result<Vec<LibraryCopy>, AppError> {
+    let tags = crate::edition_tags::load(connection)?;
     let mut media_statement = connection
         .prepare("SELECT edition_id, carrier_id, label FROM media ORDER BY edition_id, position")
         .map_err(db_error)?;
@@ -90,6 +91,7 @@ fn read(
                         creator: row.get(6)?,
                         edition_label: row.get(7)?,
                         barcode: row.get(8)?,
+                        tags: tags.get(&edition_id).cloned().unwrap_or_default(),
                         catalog_number: row.get(9)?,
                         media: media.get(&edition_id).cloned().unwrap_or_default(),
                     },
@@ -169,6 +171,7 @@ fn read(
                 .iter()
                 .map(|medium| medium.label.as_str()),
         );
+        fields.extend(copy.edition.tags.iter().map(String::as_str));
         if let Some(source) = &copy.source {
             fields.push(source.provider_id.as_str());
             fields.push(source.external_id.as_str());

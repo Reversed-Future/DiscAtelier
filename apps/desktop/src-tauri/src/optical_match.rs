@@ -91,6 +91,7 @@ mod tests {
             revision: 1,
             added_at: "2026-10-23T00:00:00Z".into(),
             edition: EditionDraft {
+                tags: Vec::new(),
                 category_id: "video".into(),
                 title: title.into(),
                 creator: "creator".into(),

@@ -18,6 +18,8 @@ pub struct EditionDraft {
     pub edition_label: String,
     pub barcode: String,
     pub catalog_number: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     pub media: Vec<MediumDraft>,
 }
 

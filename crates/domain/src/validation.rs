@@ -21,6 +21,16 @@ pub fn validate_edition(value: &EditionDraft) -> Result<(), String> {
     bounded(&value.edition_label, 200, "版本")?;
     bounded(&value.barcode, 200, "条码")?;
     bounded(&value.catalog_number, 200, "品番")?;
+    let mut seen = std::collections::HashSet::new();
+    for tag in &value.tags {
+        bounded(tag, 64, "标签")?;
+        if tag.is_empty() || tag.trim() != tag || !seen.insert(tag) {
+            return Err("标签不能为空、重复或以空格开头结尾".into());
+        }
+    }
+    if value.tags.len() > 32 {
+        return Err("每个版本最多可添加 32 个标签".into());
+    }
     if value.media.is_empty() || value.media.len() > 99 {
         return Err("每套需要 1 至 99 张载体".into());
     }

@@ -1,41 +1,29 @@
-import { LoadingButton } from '../ui/LoadingIndicator';
-import { leave } from '../ui/motion';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { LibraryCopy } from '../library/types';
-import { library, errorMessage } from '../library/gateway';
-import { parsePrice, priceInput } from '../library/money';
-import { Modal } from '../ui/Modal';
+import { priceInput } from '../library/money';
 import { PurchaseFields } from './PurchaseFields';
-import { BundlePicker, applyBundlePurchase } from './BundlePicker';
+import { BundlePicker, bundlePurchaseEdits } from './BundlePicker';
+import { validatePurchase } from './purchase/validatePurchase';
 
-export function EditPurchase({ item, onClose, onSaved }: { item: LibraryCopy; onClose(): void; onSaved(): Promise<void> }) {
+export function usePurchaseEditor(item: LibraryCopy) {
   const [copy, setCopy] = useState(item.copy);
-  const [amount, setAmount] = useState(priceInput(copy.amountMinor, copy.currency));
-  const [busy, setBusy] = useState(false);
-  const [reading, setReading] = useState(false);
-  const [error, setError] = useState('');
+  const [amount, setAmount] = useState(() => priceInput(item.copy.amountMinor, item.copy.currency));
   const [bundle, setBundle] = useState<LibraryCopy[]>([]);
-  const attempt = useRef({ payload: '', requestId: crypto.randomUUID() });
-  return <Modal title="编辑购入" onClose={onClose} busy={busy || reading} loading={reading} wide>
-    <form className="editor-form" noValidate onSubmit={async event => {
-      const dialog = event.currentTarget.closest('dialog');
-      event.preventDefault(); if (busy || reading) return;
-      try {
-        const value = { ...copy, amountMinor: parsePrice(amount, copy.currency) };
-        const payload = JSON.stringify({ value, revision: item.revision, bundle: bundle.map(entry => entry.id) });
-        if (payload !== attempt.current.payload) attempt.current = { payload, requestId: crypto.randomUUID() };
-        setBusy(true); setError('');
-        await library.update({ requestId: attempt.current.requestId, id: item.id, expectedRevision: item.revision, copy: value });
-        await applyBundlePurchase(value, bundle);
-        await onSaved();
-        dialog?.setAttribute('data-closing', 'true'); await leave(dialog); onClose();
-      } catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); }
-    }}>
-      <fieldset disabled={busy || reading}><PurchaseFields value={copy} amount={amount} setAmount={setAmount} onChange={setCopy} title={item.edition.title} creator={item.edition.creator} onBusy={setReading}
-        afterDate={<BundlePicker excludeId={item.id} value={bundle} onChange={setBundle}/>}/>
-      </fieldset>
-      <p className="form-error" role="alert">{error}</p>
-      <footer className="form-footer"><LoadingButton className="solid-button" type="submit" loading={busy} disabled={reading}>保存购入</LoadingButton></footer>
-    </form>
-  </Modal>;
+  function changes() {
+    if (copy === item.copy && amount === priceInput(item.copy.amountMinor, item.copy.currency) && !bundle.length) return { edits: [] };
+    const checked = validatePurchase(copy, amount);
+    if ('issue' in checked) return checked;
+    const value = checked.value;
+    if (!bundle.length && JSON.stringify(value) === JSON.stringify(item.copy)) return { edits: [] };
+    return { edits: [{ id: item.id, expectedRevision: item.revision, copy: value }, ...bundlePurchaseEdits(value, bundle)] };
+  }
+  return { copy, setCopy, amount, setAmount, bundle, setBundle, changes };
+}
+
+export function PurchaseEditorPanel({ draft, id, title, creator, onBusy }: {
+  draft: ReturnType<typeof usePurchaseEditor>; id: string; title: string; creator: string; onBusy(value: boolean): void;
+}) {
+  return <PurchaseFields value={draft.copy} amount={draft.amount} setAmount={draft.setAmount} onChange={draft.setCopy}
+    title={title} creator={creator} onBusy={onBusy}
+    afterDate={<BundlePicker excludeId={id} value={draft.bundle} onChange={draft.setBundle}/>}/>;
 }

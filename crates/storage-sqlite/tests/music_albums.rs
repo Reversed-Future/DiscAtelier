@@ -50,6 +50,7 @@ fn editing_music_replaces_the_selected_album_and_track_atomically() {
     service.save_disc_album(id, 2, "1", Some(100)).unwrap();
     let content = service.edition_content(id).unwrap().unwrap();
     let mut edit = UpdateEdition {
+        purchases: Vec::new(),
         request_id: uuid::Uuid::new_v4().to_string(),
         edition_id: id.clone(),
         expected_revision: 3,
@@ -251,7 +252,7 @@ fn schema_nine_migration_preserves_original_bytes_and_fallback_manual_song_ident
             |r| r.get(0),
         )
         .unwrap();
-    conn.execute_batch("DROP TABLE local_media; DROP VIEW active_copies; DROP TABLE recently_deleted; DROP TABLE yen_purchase_rates; DROP TABLE video_edition_chapter_links; DROP TABLE optical_bindings; DROP TABLE collection_order; DROP TABLE video_edition_parts; DROP TABLE video_edition_details; DROP TABLE video_work_metadata; DROP TRIGGER music_album_import_insert; DROP TRIGGER music_album_import_update; DROP TABLE edition_disc_albums; DROP TABLE edition_music_albums; DELETE FROM schema_migrations WHERE version>=10; PRAGMA user_version=9;").unwrap();
+    conn.execute_batch("DROP TABLE edition_tags; DROP TABLE local_media; DROP VIEW active_copies; DROP TABLE recently_deleted; DROP TABLE yen_purchase_rates; DROP TABLE video_edition_chapter_links; DROP TABLE optical_bindings; DROP TABLE collection_order; DROP TABLE video_edition_parts; DROP TABLE video_edition_details; DROP TABLE video_work_metadata; DROP TRIGGER music_album_import_insert; DROP TRIGGER music_album_import_update; DROP TABLE edition_disc_albums; DROP TABLE edition_music_albums; DELETE FROM schema_migrations WHERE version>=10; PRAGMA user_version=9;").unwrap();
     drop(conn);
     let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
     let conn = Connection::open(dir.join("library.sqlite3")).unwrap();

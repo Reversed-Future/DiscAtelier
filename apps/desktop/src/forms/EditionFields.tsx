@@ -1,3 +1,4 @@
+import { EditionTagField } from './EditionTagField';
 import type { Descriptor, EditionDraft } from '../library/types';
 import { Select } from '../ui/Select';
 
@@ -12,5 +13,6 @@ export function EditionFields({ value, onChange, categories }: {
     <label>版本<input aria-label="版本" value={value.editionLabel} maxLength={200} placeholder="如：初回限定版" onChange={event => change('editionLabel', event.target.value)}/></label>
     <div className="form-row"><label>条码<input aria-label="条码" value={value.barcode} maxLength={200} onChange={event => change('barcode', event.target.value)}/></label>
       <label>品番<input aria-label="品番" value={value.catalogNumber} maxLength={200} onChange={event => change('catalogNumber', event.target.value)}/></label></div>
+    <EditionTagField tags={value.tags ?? []} onChange={tags => onChange({ ...value, tags })}/>
   </>;
 }

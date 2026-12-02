@@ -286,6 +286,7 @@ fn add(host: &ToolHost, args: AddCollection) -> Result<PreparedAction, AppError>
         _ => return Err(error("新增来源或分类不受支持。")),
     };
     let edition = EditionDraft {
+        tags: Vec::new(),
         category_id: args.category,
         title: album
             .as_ref()
@@ -453,6 +454,7 @@ fn cover(host: &ToolHost, args: CoverChoice) -> Result<PreparedAction, AppError>
         ),
     ];
     let action = Action::Cover(UpdateEdition {
+        purchases: Vec::new(),
         request_id: uuid::Uuid::new_v4().to_string(),
         edition_id: item.edition_id,
         expected_revision: item.edition_revision,

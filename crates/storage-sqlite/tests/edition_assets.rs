@@ -42,6 +42,7 @@ fn draft() -> CreateCopy {
         model_token: None,
         cover: Some(cover()),
         edition: Some(EditionDraft {
+            tags: Vec::new(),
             category_id: "music".into(),
             title: "原名称".into(),
             creator: "作者".into(),
@@ -85,6 +86,7 @@ fn edition_edits_share_metadata_not_purchases_and_reject_stale_revision() {
         label: "演出".into(),
     });
     let request = UpdateEdition {
+        purchases: Vec::new(),
         request_id: Uuid::new_v4().to_string(),
         edition_id: first.edition_id.clone(),
         expected_revision: 1,
@@ -178,10 +180,12 @@ fn bad_cover_is_atomic_and_removal_does_not_destroy_original_asset() {
     service.create(draft()).unwrap();
     let first = service.list(query()).unwrap().copies.remove(0);
     let invalid = UpdateEdition {
+        purchases: Vec::new(),
         request_id: Uuid::new_v4().to_string(),
         edition_id: first.edition_id.clone(),
         expected_revision: 1,
         edition: EditionDraft {
+            tags: Vec::new(),
             title: "不应提交".into(),
             ..first.edition.clone()
         },
@@ -200,6 +204,7 @@ fn bad_cover_is_atomic_and_removal_does_not_destroy_original_asset() {
     );
     service
         .update_edition(UpdateEdition {
+            purchases: Vec::new(),
             request_id: Uuid::new_v4().to_string(),
             edition_id: first.edition_id,
             expected_revision: 1,
@@ -420,7 +425,7 @@ fn schema_thirteen_migrates_asset_limit_and_accepts_large_covers() {
         connection
             .pragma_query_value::<i64, _>(None, "user_version", |row| row.get(0))
             .unwrap(),
-        20
+        21
     );
     assert_eq!(
         connection
@@ -463,6 +468,7 @@ fn editor_saves_both_tabs_atomically_and_retries_without_duplicate_revision() {
         label: "Disc 2".into(),
     });
     let request = UpdateEdition {
+        purchases: Vec::new(),
         request_id: Uuid::new_v4().to_string(),
         edition_id: first.edition_id.clone(),
         expected_revision: first.edition_revision,
@@ -537,6 +543,7 @@ fn editor_saves_both_tabs_atomically_and_retries_without_duplicate_revision() {
     // Saving only the edition must preserve the previously saved content.
     service
         .update_edition(UpdateEdition {
+            purchases: Vec::new(),
             request_id: Uuid::new_v4().to_string(),
             edition_id: saved.edition_id.clone(),
             expected_revision: saved.edition_revision,
@@ -553,4 +560,45 @@ fn editor_saves_both_tabs_atomically_and_retries_without_duplicate_revision() {
             .notes,
         content.notes
     );
+}
+
+#[test]
+fn edition_and_purchase_save_together_and_rollback_on_bundle_conflict() {
+    use discatelier_contracts::PurchaseEdit;
+    let dir = tempfile::tempdir().unwrap();
+    let mut service = LibraryService::new(SqliteLibrary::open(dir.path()).unwrap());
+    service.create(draft()).unwrap();
+    let first = service.list(query()).unwrap().copies.remove(0);
+    let mut duplicate = draft();
+    duplicate.edition = None;
+    duplicate.existing_edition_id = Some(first.edition_id.clone());
+    duplicate.cover = None;
+    let second_id = service.create(duplicate).unwrap();
+    let primary = PurchaseEdit {
+        id: first.id.clone(), expected_revision: first.revision,
+        copy: CopyDraft { notes: "新的购入备注".into(), ..first.copy.clone() },
+    };
+    let mut request = UpdateEdition {
+        request_id: Uuid::new_v4().to_string(), edition_id: first.edition_id.clone(),
+        edition: EditionDraft { title: "修订版本".into(), ..first.edition.clone() },
+        expected_revision: first.edition_revision, cover: CoverChange::Keep, model: Default::default(),
+        purchases: vec![primary.clone(), PurchaseEdit {
+            id: second_id.clone(), expected_revision: 99, copy: first.copy.clone(),
+        }],
+    };
+    assert_eq!(service.update_edition(request.clone()).unwrap_err().code, "conflict");
+    assert!(service.list(query()).unwrap().copies.iter().all(|row| row.edition.title == first.edition.title && row.copy.notes.is_empty()));
+    request.purchases.pop();
+    service.update_edition(request.clone()).unwrap();
+    service.update_edition(request).unwrap();
+    let rows = service.list(query()).unwrap().copies;
+    let second = rows.iter().find(|row| row.id == second_id).unwrap();
+    assert_eq!(second.edition.title, "修订版本");
+    assert!(second.copy.notes.is_empty());
+    assert_eq!(rows.iter().find(|row| row.id == first.id).unwrap().copy.notes, "新的购入备注");
+    let id = Uuid::new_v4().to_string();
+    let purchases = vec![PurchaseEdit { id: second_id, expected_revision: second.revision, copy: primary.copy }];
+    service.update_purchases(id.clone(), purchases.clone()).unwrap();
+    service.update_purchases(id, purchases).unwrap();
+    assert!(service.list(query()).unwrap().copies.iter().all(|row| row.edition_revision == second.edition_revision && row.copy.notes == "新的购入备注"));
 }

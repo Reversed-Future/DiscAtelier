@@ -54,7 +54,7 @@ fn scan(
 }
 fn legacy(db: &Path) {
     let db = Connection::open(db).unwrap();
-    db.execute_batch("DROP TABLE local_media; DELETE FROM schema_migrations WHERE version=20; PRAGMA user_version=19;").unwrap();
+    db.execute_batch("DROP TABLE edition_tags; DROP TABLE local_media; DELETE FROM schema_migrations WHERE version>=20; PRAGMA user_version=19;").unwrap();
 }
 
 #[test]

@@ -3,23 +3,24 @@ import { useEffect, useState } from 'react';
 import type { CopyDraft, LibraryCopy } from '../library/types';
 import { library, errorMessage } from '../library/gateway';
 
+export function bundlePurchaseEdits(purchase: CopyDraft, bundle: LibraryCopy[]) {
+  return bundle.map(target => ({
+    id: target.id,
+    expectedRevision: target.revision,
+    copy: {
+      ...target.copy,
+      status: purchase.status,
+      acquiredAt: purchase.acquiredAt,
+      seller: purchase.seller,
+      purchaseUrl: purchase.purchaseUrl,
+      currency: purchase.currency,
+      amountMinor: 0,
+    },
+  }));
+}
+
 export async function applyBundlePurchase(purchase: CopyDraft, bundle: LibraryCopy[]) {
-  for (const target of bundle) {
-    await library.update({
-      requestId: crypto.randomUUID(),
-      id: target.id,
-      expectedRevision: target.revision,
-      copy: {
-        ...target.copy,
-        status: purchase.status,
-        acquiredAt: purchase.acquiredAt,
-        seller: purchase.seller,
-        purchaseUrl: purchase.purchaseUrl,
-        currency: purchase.currency,
-        amountMinor: 0,
-      },
-    });
-  }
+  if (bundle.length) await library.updatePurchases(crypto.randomUUID(), bundlePurchaseEdits(purchase, bundle));
 }
 
 export function BundlePicker({ excludeId, value, onChange }: {

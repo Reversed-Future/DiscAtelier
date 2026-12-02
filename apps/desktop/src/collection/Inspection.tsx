@@ -20,7 +20,6 @@ import { formatPrice } from '../library/money';
 import { Modal } from '../ui/Modal';
 import { Icon } from '../ui/Icon';
 import { enter } from '../ui/motion';
-import { EditPurchase } from '../forms/EditPurchase';
 import { copyAction, setContextActions } from '../ui/contextActions';
 import { EditionContents } from './EditionContents';
 import { useEditionContent } from './useEditionContent';
@@ -34,7 +33,7 @@ import { useCoverTilt } from './useCoverTilt';
 import { LocalItemPanel } from '../local/LocalItemPanel';
 
 export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, artworkSlot, prepareClose, modelBusy, markOwned, markingOwned, player, metadata, metadataError, partId, onPart, onOptical, waitingForDisc, suspendDisc = false, hidden = false }: {
-  item: LibraryCopy; carriers: Descriptor[]; onClose(): void; onSaved(): Promise<void>; onDeleted(): Promise<void>; edit(): void;
+  item: LibraryCopy; carriers: Descriptor[]; onClose(): void; onSaved(): Promise<void>; onDeleted(): Promise<void>; edit(page: 'edition' | 'purchase'): void;
   artworkSlot(node: HTMLDivElement | null): void; prepareClose(): Promise<void>; modelBusy: boolean;
   markOwned(): void; markingOwned: boolean;
   player: PlaybackController; metadata:VideoMetadata|null; metadataError:string; partId:string; onPart(id:string,instant:boolean):void; onOptical(): void; waitingForDisc: React.RefObject<boolean>; suspendDisc?: boolean; hidden?: boolean;
@@ -42,7 +41,6 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
   const [neteaseOpen, setNeteaseOpen] = useState(false);
   const [chapterBusy, setChapterBusy] = useState(false);
   const [tab, setTab] = useState('metadata');
-  const [editingPurchase, setEditingPurchase] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [localOpen, setLocalOpen] = useState(false);
   const editionContent = useEditionContent(item);
@@ -61,7 +59,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
   const works = videoWorks(view);
   const titles = isVideo ? workTitles(view?.work, item.edition.title, item.edition.creator) : { title: item.edition.title, subtitle: item.edition.creator };
   const discState = useCollectionDiscPlayback(item, editionContent.content?.tracks, player,
-    isVideo && !editionContent.busy && !hidden && !suspendDisc && !player.open && !localOpen && !confirmDelete && !editingPurchase);
+    isVideo && !editionContent.busy && !hidden && !suspendDisc && !player.open && !localOpen && !confirmDelete);
   useLayoutEffect(() => {
     waitingForDisc.current = !!discState.waiting;
     return () => { waitingForDisc.current = false; };
@@ -78,6 +76,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
   useEffect(() => { content.current?.scrollTo(0, 0); enter(content.current, 0); }, [tab, part?.id]);
   const fields = [
     ['版本', item.edition.editionLabel],
+    ['自定义标签', item.edition.tags?.join('、') ?? ''],
     ['载体', item.edition.media.map(medium => mediumLabel(medium, carriers)).join(' / ')],
     ['条码', item.edition.barcode], ['品番', item.edition.catalogNumber],
     ['收藏时间', new Date(item.addedAt).toLocaleDateString('zh-CN')],
@@ -111,7 +110,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
           <div hidden={tab !== 'metadata'}>{isVideo && <VideoIntroduction key={part?.id || 'merged'} works={works}/>}<dl className="metadata">{fields.map(([key, value]) =>
             <div key={key} onContextMenu={event => setContextActions(event, [
               copyAction(`复制${key}`, value),
-              ...(!modelBusy && !chapterBusy ? [{label: '编辑版本', run: edit}] : []),
+              ...(!modelBusy && !chapterBusy ? [{label: '编辑版本', run: () => edit('edition')}] : []),
             ])}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>{item.edition.categoryId === 'video' && <VideoDetails value={view}/>}<EditionContents section="metadata" state={editionContent} albums={supplement.value} links={supplement.links} bindings={supplement.bindings} item={item} player={player}/></div>
           <div className="inspection-tracks-page" hidden={tab !== 'tracks'}>{isVideo ? <CollectionVideoChapters key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} enabled={tab === 'tracks'} physical={trackContent} hasPhysical={discState.discs.length > 0 || item.edition.media.length > 1 || !!editionContent.content?.tracks.length} onSaved={onSaved} onBusy={setChapterBusy} player={player}/> : trackContent}</div>
           {isVideo && <div hidden={tab !== 'characters'}><CollectionVideoCharacters key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} onSaved={onSaved} onBusy={setChapterBusy}/></div>}
@@ -119,7 +118,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
           <div hidden={tab !== 'purchase'}><dl className="metadata">{purchaseFields.map(([key, value]) =>
             <div key={key} onContextMenu={event => setContextActions(event, [
               copyAction(`复制${key}`, value || ''),
-              ...(!modelBusy && !chapterBusy ? [{label: '编辑购入', run: () => setEditingPurchase(true)}] : []),
+              ...(!modelBusy && !chapterBusy ? [{label: '编辑购入', run: () => edit('purchase')}] : []),
             ])}><dt>{key}</dt><dd>{value}{key === '购入价格' && <ConvertedPrice amount={item.copy.amountMinor} currency={item.copy.currency} acquiredAt={item.copy.acquiredAt}/>}</dd></div>)}</dl></div>
         </div>
         {metadataError && <p className="form-error" role="alert">{metadataError}</p>}
@@ -127,12 +126,12 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
         <div className="object-actions">
           {item.copy.status === 'transit' && <button type="button" className="text-button" disabled={modelBusy || chapterBusy || markingOwned} onClick={markOwned}>标记为已购入</button>}
           <button type="button" className="text-button delete-collection" onClick={() => setConfirmDelete(true)} disabled={modelBusy || chapterBusy}>删除收藏</button>
-          <button type="button" onClick={tab === 'purchase' ? () => setEditingPurchase(true) : edit} disabled={modelBusy || chapterBusy}>{tab === 'purchase' ? '编辑购入' : '编辑版本'}</button>
+          <button type="button" onClick={() => edit(tab === 'purchase' ? 'purchase' : 'edition')} disabled={modelBusy || chapterBusy}>{tab === 'purchase' ? '编辑购入' : '编辑版本'}</button>
         </div>
         <div className="detail-sources"><CollectionSource source={item.source}/>{item.edition.categoryId === 'music' && <button className="text-button" onClick={() => setNeteaseOpen(true)}>网易云资料</button>}<button className="text-button" onClick={() => setLocalOpen(true)}>本地文件</button><span className="detail-status">{statuses.find(status => status.id === item.copy.status)?.label}</span></div>
       </section>
     </div>
   </Modal>
     {confirmDelete && <DeleteCollection item={item} onClose={() => setConfirmDelete(false)} onDeleted={onDeleted}/>}
-    {neteaseOpen && <NeteasePanel rows={editionContent.content?.tracks || []} item={item} onClose={() => setNeteaseOpen(false)} onSaved={onSaved}/>} {editingPurchase && <EditPurchase item={item} onClose={() => setEditingPurchase(false)} onSaved={onSaved}/>}{localOpen && <LocalItemPanel item={item} onClose={() => setLocalOpen(false)}/>}</>;
+    {neteaseOpen && <NeteasePanel rows={editionContent.content?.tracks || []} item={item} onClose={() => setNeteaseOpen(false)} onSaved={onSaved}/>} {localOpen && <LocalItemPanel item={item} onClose={() => setLocalOpen(false)}/>}</>;
 }

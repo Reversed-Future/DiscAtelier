@@ -47,6 +47,7 @@ fn physical_disc_contents_share_the_video_transaction_and_remain_separate_from_t
         .save_optical_disc_binding("test-feature-disc", &id, "本编", Some(&discs[0].key))
         .unwrap();
     let update = UpdateEdition {
+        purchases: Vec::new(),
         request_id: uuid::Uuid::new_v4().to_string(),
         edition_id: item.edition_id.clone(),
         expected_revision: item.edition_revision,
@@ -107,6 +108,7 @@ fn removing_a_bonus_disc_preserves_the_other_physical_disc_binding() {
     let mut edition = item.edition;
     edition.media.remove(1);
     let update = UpdateEdition {
+        purchases: Vec::new(),
         request_id: uuid::Uuid::new_v4().to_string(),
         edition_id: item.edition_id,
         expected_revision: item.edition_revision,
@@ -161,6 +163,7 @@ fn attach_existing_edit_conflict_and_restore_preserve_purchase_data() {
     let item = service.list(query()).unwrap().copies.remove(0);
     assert!(service.video_metadata(&item.edition_id).unwrap().is_none());
     let update = UpdateEdition {
+        purchases: Vec::new(),
         request_id: uuid::Uuid::new_v4().to_string(),
         edition_id: item.edition_id.clone(),
         expected_revision: item.edition_revision,
@@ -199,7 +202,7 @@ fn schema_ten_gets_backup_and_existing_collection_is_unchanged() {
     let before = service.list(query()).unwrap().copies.remove(0);
     drop(service);
     let conn = Connection::open(dir.join("library.sqlite3")).unwrap();
-    conn.execute_batch("DROP TABLE local_media; DROP VIEW active_copies; DROP TABLE recently_deleted; DROP TABLE yen_purchase_rates; DROP TABLE video_edition_chapter_links; DROP TABLE optical_bindings; DROP TABLE collection_order; DROP TABLE video_edition_parts; DROP TABLE video_edition_details; DROP TABLE video_work_metadata; DELETE FROM schema_migrations WHERE version>=11; PRAGMA user_version=10;").unwrap();
+    conn.execute_batch("DROP TABLE edition_tags; DROP TABLE local_media; DROP VIEW active_copies; DROP TABLE recently_deleted; DROP TABLE yen_purchase_rates; DROP TABLE video_edition_chapter_links; DROP TABLE optical_bindings; DROP TABLE collection_order; DROP TABLE video_edition_parts; DROP TABLE video_edition_details; DROP TABLE video_work_metadata; DELETE FROM schema_migrations WHERE version>=11; PRAGMA user_version=10;").unwrap();
     drop(conn);
     let service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
     let after = service.list(query()).unwrap().copies.remove(0);
@@ -345,6 +348,7 @@ fn merging_sources_keeps_legacy_work_purchase_and_gallery_through_restore() {
     }]);
     merged.additional_works.push(tmdb);
     let update = UpdateEdition {
+        purchases: Vec::new(),
         request_id: uuid::Uuid::new_v4().to_string(),
         edition_id: before.edition_id.clone(),
         expected_revision: before.edition_revision,
@@ -430,6 +434,7 @@ fn parts_are_explicit_and_preserved_with_purchase_through_restore() {
     let mut invalid = value.clone();
     invalid.parts[1].source_keys = vec!["bangumi:311".into()];
     let update = UpdateEdition {
+        purchases: Vec::new(),
         request_id: uuid::Uuid::new_v4().to_string(),
         edition_id: item.edition_id.clone(),
         expected_revision: item.edition_revision,
@@ -460,7 +465,7 @@ fn schema_eleven_migrates_with_backup_and_no_automatic_parts() {
     let before = service.list(query()).unwrap().copies.remove(0);
     drop(service);
     let connection = Connection::open(dir.join("library.sqlite3")).unwrap();
-    connection.execute_batch("DROP TABLE local_media; DROP VIEW active_copies; DROP TABLE recently_deleted; DROP TABLE yen_purchase_rates; DROP TABLE video_edition_chapter_links; DROP TABLE optical_bindings; DROP TABLE collection_order; DROP TABLE video_edition_parts; DELETE FROM schema_migrations WHERE version>=12; PRAGMA user_version=11;").unwrap();
+    connection.execute_batch("DROP TABLE edition_tags; DROP TABLE local_media; DROP VIEW active_copies; DROP TABLE recently_deleted; DROP TABLE yen_purchase_rates; DROP TABLE video_edition_chapter_links; DROP TABLE optical_bindings; DROP TABLE collection_order; DROP TABLE video_edition_parts; DELETE FROM schema_migrations WHERE version>=12; PRAGMA user_version=11;").unwrap();
     drop(connection);
     let service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
     assert!(service
@@ -540,6 +545,6 @@ fn optional_chapter_links_roundtrip_restore_and_validation() {
         connection
             .pragma_query_value::<i64, _>(None, "user_version", |row| row.get(0))
             .unwrap(),
-        20
+        21
     );
 }

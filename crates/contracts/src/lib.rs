@@ -71,6 +71,8 @@ pub enum CoverChange {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateEdition {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub purchases: Vec<PurchaseEdit>,
     pub request_id: String,
     pub edition_id: String,
     pub expected_revision: i64,
@@ -96,6 +98,13 @@ pub struct DeleteCopy {
     pub request_id: String,
     pub id: String,
     pub expected_revision: i64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PurchaseEdit {
+    pub id: String,
+    pub expected_revision: i64,
+    pub copy: CopyDraft,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -132,6 +141,8 @@ pub struct LibraryCopy {
 #[serde(rename_all = "camelCase")]
 pub struct LibrarySnapshot {
     pub copies: Vec<LibraryCopy>,
+    pub tag_options: Vec<String>,
+    pub artist_options: Vec<String>,
     pub categories: Vec<Descriptor>,
     pub carriers: Vec<Descriptor>,
     /// Decimal minor-unit strings avoid JavaScript aggregate rounding.

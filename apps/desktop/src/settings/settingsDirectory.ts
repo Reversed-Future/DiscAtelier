@@ -41,7 +41,7 @@ export const settingsGroups = [
   ] },
   { label: '应用', pages: [
     { id: 'window', label: '窗口与托盘', icon: 'window', sections: [
-      { id: 'window', label: '窗口与托盘', keywords: '最小化 关闭 退出' },
+      { id: 'window', label: '窗口与托盘', keywords: '最小化 关闭 退出 开屏 启动 默认 分区 标签 购入状态' },
     ] },
     { id: 'about', label: '更新与关于', icon: 'rotate', sections: [
       { id: 'app', label: '版本更新', keywords: '检查 下载 安装 忽略' },

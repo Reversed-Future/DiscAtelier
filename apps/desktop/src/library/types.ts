@@ -3,7 +3,7 @@ export interface Descriptor { id: string; label: string }
 export interface MediumDraft { carrierId: string; label: string }
 export interface EditionDraft {
   categoryId: string; title: string; creator: string; editionLabel: string;
-  barcode: string; catalogNumber: string; media: MediumDraft[];
+  barcode: string; catalogNumber: string; tags?: string[]; media: MediumDraft[];
 }
 export interface CopyDraft {
   status: string; acquiredAt: string; amountMinor: number | null; currency: string;
@@ -17,8 +17,9 @@ export interface LibraryCopy {
   source: EditionSource | null;
 }
 export interface EditionSource { providerId: string; externalId: string; fetchedAt: string }
-export interface LibraryQuery { categoryId: string; status: string | null; query: string }
+export interface LibraryQuery { tags?: string[]; artist?: string; categoryId: string; status: string | null; query: string }
 export interface LibrarySnapshot {
+  tagOptions: string[]; artistOptions: string[];
   copies: LibraryCopy[]; categories: Descriptor[]; carriers: Descriptor[];
   amounts: Record<string, string>; ownedCount: number; mediumCount: number; unpricedCount: number;
 }
@@ -27,7 +28,8 @@ export interface CreateCopy {
   cover: string | null; model: string | null; modelToken?: string | null;
 }
 export type CoverChange = { action: 'keep' } | { action: 'remove' } | { action: 'replace'; dataUrl: string };
-export interface UpdateEdition { requestId: string; editionId: string; expectedRevision: number; edition: EditionDraft; cover: CoverChange; model: { action: 'keep' } | { action: 'remove' } | { action: 'replace'; text: string } | { action: 'prepared'; token: string } }
+export type PurchaseEdit = Omit<UpdateCopy, 'requestId'>;
+export interface UpdateEdition { purchases?: PurchaseEdit[]; requestId: string; editionId: string; expectedRevision: number; edition: EditionDraft; cover: CoverChange; model: { action: 'keep' } | { action: 'remove' } | { action: 'replace'; text: string } | { action: 'prepared'; token: string } }
 export interface UpdateCopy { requestId: string; id: string; expectedRevision: number; copy: CopyDraft }
 export interface DeletedCollection {
   deletionId: string; title: string; editionLabel: string; acquiredAt: string; storageLocation: string;
@@ -43,6 +45,7 @@ export interface LibraryGateway {
   restore(token: string): Promise<string>;
   list(query: LibraryQuery): Promise<LibrarySnapshot>;
   create(request: CreateCopy): Promise<string>;
+  updatePurchases(requestId: string, purchases: PurchaseEdit[]): Promise<string>;
   update(request: UpdateCopy): Promise<string>;
   recentlyDeleted(): Promise<DeletedCollection[]>;
   restoreDeleted(deletionId: string): Promise<void>;

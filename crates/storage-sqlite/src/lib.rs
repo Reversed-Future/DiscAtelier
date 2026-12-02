@@ -9,6 +9,7 @@ mod deletes;
 mod trash;
 mod disc_albums;
 mod editions;
+mod edition_tags;
 mod extensions;
 mod imports;
 mod migrations;
@@ -117,6 +118,9 @@ impl LibraryRepository for SqliteLibrary {
     }
     fn create(&mut self, request: &CreateCopy) -> Result<String, AppError> {
         writes::create(&mut self.connection, request, &self.prepared_models)
+    }
+    fn update_purchases(&mut self, request_id: &str, edits: &[PurchaseEdit]) -> Result<String, AppError> {
+        writes::update_purchases(&mut self.connection, request_id, edits)
     }
     fn update(&mut self, request: &UpdateCopy) -> Result<String, AppError> {
         writes::update(&mut self.connection, request)

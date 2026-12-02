@@ -1,3 +1,4 @@
+import { ShelfStartupSettings } from '../settings/ShelfStartupSettings';
 import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { Select } from '../ui/Select';
@@ -11,5 +12,5 @@ export function WindowSettings() {
     try { await shell.savePreference(action); setValue(action); } catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); }
   }
-  return <div className="window-settings"><label><span>点击关闭按钮时 <LoadingIndicator active={busy}/></span><Select label="点击关闭按钮时" value={value} disabled={busy} options={[{ id: 'ask', label: '每次询问' }, { id: 'tray', label: '最小化到托盘' }, { id: 'quit', label: '退出应用' }]} onChange={action => { if (action === 'ask' || action === 'tray' || action === 'quit') void save(action); }}/></label><p className="setting-hint">最小化到托盘后继续播放。点击托盘图标可返回主窗口。</p>{error && <p className="form-error" role="alert">{error}</p>}</div>;
+  return <div className="window-settings"><label><span>点击关闭按钮时 <LoadingIndicator active={busy}/></span><Select label="点击关闭按钮时" value={value} disabled={busy} options={[{ id: 'ask', label: '每次询问' }, { id: 'tray', label: '最小化到托盘' }, { id: 'quit', label: '退出应用' }]} onChange={action => { if (action === 'ask' || action === 'tray' || action === 'quit') void save(action); }}/></label><p className="setting-hint">最小化到托盘后继续播放。点击托盘图标可返回主窗口。</p>{error && <p className="form-error" role="alert">{error}</p>}<ShelfStartupSettings/></div>;
 }

@@ -12,7 +12,7 @@ import { useRef, useState } from 'react';
 import type { CoverChange, Descriptor, EditionDraft, LibraryCopy } from '../library/types';
 import { emptyCopy } from '../library/types';
 import { library, errorMessage } from '../library/gateway';
-import { parsePrice } from '../library/money';
+import { validatePurchase } from './purchase/validatePurchase';
 import { Modal } from '../ui/Modal';
 import { PurchaseFields } from './PurchaseFields';
 import { BundlePicker, applyBundlePurchase } from './BundlePicker';
@@ -111,18 +111,10 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
       if (tab !== 'purchase') { navigate('purchase'); return; }
       const issue = !existing && editionIssue(edition, carriers, videoDraft);
       if (issue) { navigation.report(issue); return; }
-      let amountMinor;
-      try { amountMinor = parsePrice(amount, copy.currency); }
-      catch (cause) { navigation.report({page: 'purchase', selector: 'input[aria-label="价格"]', message: errorMessage(cause)}); return; }
-      if (copy.purchaseUrl) {
-        let url;
-        try { url = new URL(copy.purchaseUrl); } catch { /* reported below */ }
-        if (!url || !['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) {
-          navigation.report({page: 'purchase', selector: 'input[aria-label="购买链接"]', message: '购买链接须为不含登录凭据的 HTTP 或 HTTPS 地址'}); return;
-        }
-      }
+      const checked = validatePurchase(copy, amount);
+      if ('issue' in checked) { navigation.report(checked.issue); return; }
       try {
-        const purchase = { ...copy, amountMinor };
+        const purchase = checked.value;
         const coverData = !existing && cover.action === 'replace' ? cover.dataUrl : null;
         const modelToken = !existing && model.action === 'prepared' ? model.token : null;
         const neteaseAlbumId = !existing && !isVideo ? music?.albumId || null : null;
@@ -177,7 +169,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
   {sourceOpen && <DiscogsReplacement edition={edition} onClose={() => setSourceOpen(false)} onApply={({preview, content}) => {
     if (preview.existing) { setDuplicate(preview); navigation.navigate('purchase'); }
     else {
-      setImported(preview); setEdition(preview.edition); setDiscContent(content);
+      setImported(preview); setEdition(current => ({ ...preview.edition, tags: current.tags })); setDiscContent(content);
       if (preview.cover) setCover({action: 'replace', dataUrl: preview.cover});
       setCoverWarning(preview.coverError || ''); navigate('edition');
     }

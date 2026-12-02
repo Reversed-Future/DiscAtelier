@@ -47,6 +47,7 @@ fn draft(cover: Option<String>) -> CreateCopy {
         model: None,
         model_token: None,
         edition: Some(EditionDraft {
+            tags: Vec::new(),
             category_id: "music".into(),
             title: "删除测试".into(),
             creator: "作者".into(),

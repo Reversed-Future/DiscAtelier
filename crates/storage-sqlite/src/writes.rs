@@ -1,5 +1,6 @@
 use crate::db_error;
 use discatelier_contracts::*;
+use discatelier_domain::CopyDraft;
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -114,6 +115,7 @@ pub(crate) fn insert_copy(
                 ],
             )
             .map_err(db_error)?;
+        crate::edition_tags::replace(transaction, &edition_id, &edition.tags)?;
         for (position, medium) in edition.media.iter().enumerate() {
             transaction
                 .execute(
@@ -189,10 +191,18 @@ pub fn update(connection: &mut Connection, request: &UpdateCopy) -> Result<Strin
     if let Some(id) = receipt(&transaction, &request.request_id, &payload)? {
         return Ok(id);
     }
-    let value = &request.copy;
+    update_purchase(&transaction, &request.id, request.expected_revision, &request.copy)?;
+    save_receipt(&transaction, &request.request_id, &payload, &request.id)?;
+    transaction.commit().map_err(db_error)?;
+    Ok(request.id.clone())
+}
+
+fn update_purchase(
+    transaction: &Transaction<'_>, id: &str, revision: i64, value: &CopyDraft,
+) -> Result<(), AppError> {
     let changed = transaction.execute(
         "UPDATE copies SET status=?1,acquired_at=?2,storage_location=?3,notes=?4,revision=revision+1 WHERE id=?5 AND revision=?6 AND id IN (SELECT id FROM active_copies WHERE id=?5)",
-        params![value.status,value.acquired_at,value.storage_location,value.notes,request.id,request.expected_revision]
+        params![value.status,value.acquired_at,value.storage_location,value.notes,id,revision]
     ).map_err(db_error)?;
     if changed != 1 {
         return Err(AppError::new(
@@ -201,8 +211,34 @@ pub fn update(connection: &mut Connection, request: &UpdateCopy) -> Result<Strin
         ));
     }
     transaction.execute("UPDATE purchases SET amount_minor=?1,currency=?2,seller=?3,purchase_url=?4 WHERE copy_id=?5",
-        params![value.amount_minor,value.currency,value.seller,value.purchase_url,request.id]).map_err(db_error)?;
-    save_receipt(&transaction, &request.request_id, &payload, &request.id)?;
+        params![value.amount_minor,value.currency,value.seller,value.purchase_url,id]).map_err(db_error)?;
+    Ok(())
+}
+
+pub(crate) fn apply_purchases(
+    transaction: &Transaction<'_>, purchases: &[PurchaseEdit], edition_id: Option<&str>,
+) -> Result<(), AppError> {
+    if let (Some(edition), Some(first)) = (edition_id, purchases.first()) {
+        let belongs: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM active_copies WHERE id=?1 AND edition_id=?2)",
+            params![first.id, edition], |row| row.get(0),
+        ).map_err(db_error)?;
+        if !belongs { return Err(AppError::new("conflict", "这套收藏与当前版本不匹配。")); }
+    }
+    for edit in purchases {
+        update_purchase(transaction, &edit.id, edit.expected_revision, &edit.copy)?;
+    }
+    Ok(())
+}
+
+pub fn update_purchases(connection: &mut Connection, request_id: &str, edits: &[PurchaseEdit]) -> Result<String, AppError> {
+    let first = edits.first().ok_or_else(|| AppError::new("validation", "请选择要编辑的购入记录。"))?;
+    let encoded = serde_json::to_vec(edits).map_err(|_| AppError::new("validation", "数据编码失败"))?;
+    let payload = format!("purchases:{:x}", Sha256::digest(encoded));
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+    if let Some(id) = receipt(&transaction, request_id, &payload)? { return Ok(id); }
+    apply_purchases(&transaction, edits, None)?;
+    save_receipt(&transaction, request_id, &payload, &first.id)?;
     transaction.commit().map_err(db_error)?;
-    Ok(request.id.clone())
+    Ok(first.id.clone())
 }

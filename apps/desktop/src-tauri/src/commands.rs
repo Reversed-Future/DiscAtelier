@@ -56,8 +56,17 @@ pub async fn library_move(
 pub async fn library_list(
     state: tauri::State<'_, LibraryState>,
     query: LibraryQuery,
+    tags: Option<Vec<String>>,
+    artist: Option<String>,
 ) -> Result<LibrarySnapshot, AppError> {
-    run(state.inner().clone(), move |service| service.list(query)).await
+    run(state.inner().clone(), move |service| {
+        service.list_shelf(
+            query,
+            tags.as_deref().unwrap_or_default(),
+            artist.as_deref().unwrap_or_default(),
+        )
+    })
+    .await
 }
 #[tauri::command]
 pub async fn library_create(
@@ -68,6 +77,12 @@ pub async fn library_create(
         service.create(request)
     })
     .await
+}
+#[tauri::command]
+pub async fn library_update_purchases(
+    state: tauri::State<'_, LibraryState>, request_id: String, purchases: Vec<PurchaseEdit>,
+) -> Result<String, AppError> {
+    run(state.inner().clone(), move |service| service.update_purchases(request_id, purchases)).await
 }
 #[tauri::command]
 pub async fn library_update(

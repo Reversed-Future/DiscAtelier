@@ -4,7 +4,7 @@ use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
-const MIGRATIONS: [&str; 20] = [
+const MIGRATIONS: [&str; 21] = [
     include_str!("../migrations/001_library.sql"),
     include_str!("../migrations/002_edition_assets.sql"),
     include_str!("../migrations/003_sources.sql"),
@@ -25,6 +25,7 @@ const MIGRATIONS: [&str; 20] = [
     include_str!("../migrations/018_yen_purchase_rates.sql"),
     include_str!("../migrations/019_recently_deleted.sql"),
     include_str!("../migrations/020_local_media.sql"),
+    include_str!("../migrations/021_edition_tags.sql"),
 ];
 pub fn apply_staged(connection: &mut Connection) -> Result<(), AppError> {
     apply_mode(connection, None)
@@ -104,7 +105,7 @@ fn migrate(connection: &mut Connection, version: i64, live: Option<&Path>) -> Re
             .pragma_update(None, "user_version", number)
             .map_err(db_error)?;
     }
-    if let Some(directory) = live {
+    if let Some(directory) = live.filter(|_| version < 20) {
         let sidecar = directory.join("local-files.json");
         if sidecar.try_exists().map_err(crate::io_error)? {
             crate::local_media::import_sidecar(&transaction, &sidecar)?;
