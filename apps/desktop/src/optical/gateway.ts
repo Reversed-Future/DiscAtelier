@@ -67,8 +67,8 @@ export const optical = {
     const onProgress = new Channel<KeydbProgress>(); onProgress.onmessage = progress;
     return invoke<KeydbImport>('bluray_key_download', { onProgress });
   },
-  presence: (matchTitleTokens?: string[]) => invoke<OpticalPresence[]>('optical_presence', { matchTitleTokens }),
-  candidates: (label: string, query: string, discTitle?: string | null) => invoke<OpticalCandidate[]>('optical_candidates', { label, query, discTitle }),
+  presence: (matchTitleTokens?: string[], audioDiscs?: { token: string; discId: string; releases: Pick<MusicBrainzRelease, 'title' | 'artist'>[] }[]) => invoke<OpticalPresence[]>('optical_presence', { matchTitleTokens, audioDiscs }),
+  candidates: (label: string, query: string, discTitle?: string | null, allMatches = false) => invoke<OpticalCandidate[]>('optical_candidates', { label, query, discTitle, allMatches }),
   discs: (editionId: string) => invoke<OpticalDisc[]>('optical_discs', { editionId }),
   associate: (mediaToken: string, copyId: string, label: string, discKey: string | null = null) => invoke<OpticalBinding>('optical_associate', { mediaToken, copyId, label, discKey }),
   unbind: (mediaToken: string) => invoke<void>('optical_unbind', { mediaToken }),

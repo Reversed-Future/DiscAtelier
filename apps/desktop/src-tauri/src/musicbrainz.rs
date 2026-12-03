@@ -79,7 +79,6 @@ fn lookup(base: &str, disc_id: &str) -> Result<Vec<DiscRelease>, AppError> {
         })
         .collect::<Vec<_>>();
     releases.retain(|release| !release.release_id.is_empty() && !release.title.is_empty());
-    releases.truncate(8);
     Ok(releases)
 }
 

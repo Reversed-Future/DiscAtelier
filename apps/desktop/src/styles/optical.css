@@ -38,6 +38,9 @@
 .optical-candidate-search { display: flex; gap: 10px; margin: 16px 0; }
 .optical-candidate-search input { flex: 1; min-width: 0; }
 .optical-candidates { display: grid; gap: 1px; max-height: min(420px, calc(100svh - 300px)); overflow: auto; }
+.optical-associate-panel > .panel-body { display: flex; flex-direction: column; overflow: hidden; }
+.optical-associate-panel .optical-candidate-search { flex: none; }
+.optical-associate-panel .optical-library-results { flex: 1; min-height: 0; max-height: none; align-content: start; overscroll-behavior: contain; }
 .optical-candidate { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; padding: 11px 8px; border-bottom: 1px solid var(--line); text-align: left; }
 .optical-candidate:hover { background: #ffffff08; }
 .optical-candidate > span:first-child { flex: 1; display: grid; gap: 4px; min-width: 0; }

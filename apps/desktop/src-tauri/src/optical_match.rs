@@ -55,7 +55,6 @@ fn score(label: &str, copy: &LibraryCopy) -> (u32, &'static str) {
 pub fn candidates(copies: Vec<LibraryCopy>, label: &str) -> Vec<OpticalCandidate> {
     let mut values = copies.into_iter().map(|copy| scored(copy, label)).collect::<Vec<_>>();
     values.sort_by_key(|candidate| std::cmp::Reverse(candidate.score));
-    values.truncate(8);
     values
 }
 

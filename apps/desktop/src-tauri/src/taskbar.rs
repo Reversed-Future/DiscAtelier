@@ -19,7 +19,7 @@ use windows::{
         },
         UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, HICON, ICON_BIG, ICON_SMALL,
-            PostMessageW, RegisterClassW, SendMessageW, SetForegroundWindow, SetWindowTextW, ShowWindow, SC_CLOSE,
+            PostMessageW, RegisterClassW, RegisterWindowMessageW, SendMessageW, SetForegroundWindow, SetWindowTextW, ShowWindow, SC_CLOSE,
             SW_HIDE, SW_RESTORE, WM_ACTIVATE, WM_CLOSE, WM_COMMAND,
             WM_DWMSENDICONICLIVEPREVIEWBITMAP, WM_DWMSENDICONICTHUMBNAIL, WM_SETICON, WM_SYSCOMMAND, WNDCLASSW,
             WS_EX_TOOLWINDOW, WS_POPUP,
@@ -62,6 +62,8 @@ struct SendTaskbar(Option<Taskbar>);
 unsafe impl Send for SendTaskbar {}
 
 static TASKBAR: OnceLock<Mutex<SendTaskbar>> = OnceLock::new();
+static BUTTON_CREATED: OnceLock<u32> = OnceLock::new();
+static SHELL_RECREATED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static COVER_ID: OnceLock<Mutex<String>> = OnceLock::new();
 
 fn taskbar() -> &'static Mutex<SendTaskbar> {
@@ -153,7 +155,28 @@ fn set_icon(main: HWND, helper: HWND, icon: HICON) {
     }
 }
 
+fn sync_buttons(list: &ITaskbarList3, hwnd: HWND, buttons: &[THUMBBUTTON], added: &mut bool) -> windows::core::Result<()> {
+    unsafe {
+        if *added && list.ThumbBarUpdateButtons(hwnd, buttons).is_ok() {
+            return Ok(());
+        }
+        // The shell can discard a toolbar when the taskbar button is recreated.
+        let result = list.ThumbBarAddButtons(hwnd, buttons).or_else(|_| list.ThumbBarUpdateButtons(hwnd, buttons));
+        *added = result.is_ok();
+        result
+    }
+}
+
 impl Taskbar {
+    fn detach_cover_tab(&mut self) {
+        if self.registered {
+            self.hide_buttons_on(self.hwnd, self.helper_buttons_added);
+            let _ = unsafe { self.list.UnregisterTab(self.hwnd) };
+            self.registered = false;
+            self.helper_buttons_added = false;
+        }
+    }
+
     fn hide_buttons_on(&self, host: HWND, added: bool) {
         if !added {
             return;
@@ -193,68 +216,44 @@ impl Taskbar {
                 *current = self.cover_id.clone();
             }
         }
-        let mut use_helper = active && self.cover.is_some();
-        if use_helper {
-            if !self.registered {
-                if unsafe { self.list.RegisterTab(self.hwnd, self.main) }.is_ok() {
-                    let _ = unsafe { self.list.SetTabOrder(self.hwnd, self.main) };
-                    self.registered = true;
-                }
-            }
-            if self.registered && !self.helper_buttons_added {
-                if unsafe { self.list.ThumbBarAddButtons(self.hwnd, &self.buttons) }.is_ok() {
-                    self.helper_buttons_added = true;
-                }
-            }
-            // Never leave a cover tab without its controls: if the helper
-            // could not be prepared, fall back to the real main window.
-            if !self.registered || !self.helper_buttons_added {
-                if self.registered {
-                    let _ = unsafe { self.list.UnregisterTab(self.hwnd) };
-                    self.registered = false;
-                }
-                use_helper = false;
-            }
-        } else if self.registered {
-            let _ = unsafe { self.list.UnregisterTab(self.hwnd) };
+        if SHELL_RECREATED.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            self.main_buttons_added = false;
+            self.helper_buttons_added = false;
             self.registered = false;
         }
-        unsafe {
-            let _ = SetWindowTextW(self.hwnd, PCWSTR::from_raw(title.as_ptr()));
-        }
+        unsafe { let _ = SetWindowTextW(self.hwnd, PCWSTR::from_raw(title.as_ptr())); }
         set_button(&mut self.buttons[0], self.icons.previous, previous, !active);
         set_button(&mut self.buttons[1], if paused { self.icons.play } else { self.icons.pause }, active, !active);
         set_button(&mut self.buttons[2], self.icons.next, next, !active);
         set_button(&mut self.buttons[3], if metadata.repeat { self.icons.repeat_one } else { self.icons.repeat }, active, !active);
         self.buttons[3].szTip = tip(if metadata.repeat { "单曲循环" } else { "列表循环" });
+        self.buttons[1].szTip = tip(if paused { "播放" } else { "暂停" });
         let tooltip = tip(if active { &metadata.title } else { "DiscAtelier" });
 
         if active {
-            if !self.main_buttons_added {
-                if unsafe { self.list.ThumbBarAddButtons(self.main, &self.buttons) }.is_ok() {
-                    self.main_buttons_added = true;
+            // Explorer can show the main thumbnail even while a cover tab is registered.
+            let main = sync_buttons(&self.list, self.main, &self.buttons, &mut self.main_buttons_added);
+            if main.is_ok() {
+                let _ = unsafe { self.list.SetThumbnailTooltip(self.main, PCWSTR::from_raw(tooltip.as_ptr())) };
+            }
+            if self.cover.is_some() && !self.registered {
+                self.registered = unsafe { self.list.RegisterTab(self.hwnd, self.main) }.is_ok();
+                if self.registered {
+                    let _ = unsafe { self.list.SetTabOrder(self.hwnd, HWND::default()) };
+                    let _ = unsafe { self.list.SetTabActive(self.hwnd, self.main, 0) };
                 }
             }
-            if use_helper && self.registered && self.helper_buttons_added {
-                self.hide_buttons_on(self.main, self.main_buttons_added);
-                unsafe {
-                    self.list.ThumbBarUpdateButtons(self.hwnd, &self.buttons)?;
-                    self.list.SetThumbnailTooltip(self.hwnd, PCWSTR::from_raw(tooltip.as_ptr()))?;
-                }
-            } else if self.main_buttons_added {
-                self.hide_buttons_on(self.hwnd, self.helper_buttons_added);
-                unsafe {
-                    self.list.ThumbBarUpdateButtons(self.main, &self.buttons)?;
-                    self.list.SetThumbnailTooltip(self.main, PCWSTR::from_raw(tooltip.as_ptr()))?;
-                }
+            if self.registered && self.cover.is_some()
+                && sync_buttons(&self.list, self.hwnd, &self.buttons, &mut self.helper_buttons_added).is_ok()
+            {
+                let _ = unsafe { self.list.SetThumbnailTooltip(self.hwnd, PCWSTR::from_raw(tooltip.as_ptr())) };
+            } else {
+                self.detach_cover_tab();
+                main?;
             }
         } else {
             self.hide_buttons_on(self.main, self.main_buttons_added);
-            self.hide_buttons_on(self.hwnd, self.helper_buttons_added);
-            if self.registered {
-                let _ = unsafe { self.list.UnregisterTab(self.hwnd) };
-                self.registered = false;
-            }
+            self.detach_cover_tab();
         }
         unsafe {
             let has_cover = i32::from(self.cover.is_some());
@@ -335,6 +334,9 @@ unsafe extern "system" fn main_proc(
     _id: usize,
     _data: usize,
 ) -> LRESULT {
+    if Some(&message) == BUTTON_CREATED.get() {
+        SHELL_RECREATED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     if message == WM_COMMAND
         && ((wparam.0 >> 16) as u32) == THBN_CLICKED
         && emit_taskbar_command(wparam)
@@ -445,6 +447,8 @@ pub fn setup(app: &tauri::AppHandle) -> Result<(), String> {
         main_buttons_added: false,
         helper_buttons_added: false,
     }));
+    let created = unsafe { RegisterWindowMessageW(windows::core::w!("TaskbarButtonCreated")) };
+    if created != 0 { let _ = BUTTON_CREATED.set(created); }
     if !unsafe { SetWindowSubclass(hwnd, Some(main_proc), 1, 0) }.as_bool() {
         return Err("无法挂接主窗口任务栏按钮。".into());
     }

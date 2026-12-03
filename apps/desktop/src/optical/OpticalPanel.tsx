@@ -117,7 +117,12 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
       const tokens = value.flatMap(({ medium }) => medium?.discTitle && !titlesChecked.current.has(medium.token)
         && !excludedTitleMatches.has(medium.token) ? [medium.token] : []);
       try {
-        links = await optical.presence(tokens);
+        const audioDiscs = value.flatMap(({ medium }) => {
+          if (medium?.kind !== 'audioCd' || !medium.discId || excludedTitleMatches.has(medium.token)) return [];
+          const releases = cachedDiscReleases[medium.discId];
+          return releases?.length ? [{ token: medium.token, discId: medium.discId, releases: releases.map(({ title, artist }) => ({ title, artist })) }] : [];
+        });
+        links = await optical.presence(tokens, audioDiscs);
         tokens.forEach(token => titlesChecked.current.add(token));
       } catch { /* 收藏库不可用时仍显示光驱。 */ }
       const suggested = { ...suggestionsRef.current };
@@ -164,6 +169,7 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
         }
         const release = releases[0];
         if (!release) return;
+        void refresh();
         void optical.candidates(release.title, '').then(rows => {
           if (!mounted.current) return;
           const nextSuggestions = { ...cachedSuggestions, [medium.token]: rows };
@@ -180,7 +186,7 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
         setDiscLookup(current => ({ ...current, [discId]: 'error' }));
       });
     }
-  }, [drives]);
+  }, [drives, refresh]);
   function openAssociate(drive: OpticalDrive, medium: OpticalMedium, label = medium.discTitle || medium.label) {
     setAssociate({ drive, medium, label });
   }

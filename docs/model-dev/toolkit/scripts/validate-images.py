@@ -1,4 +1,4 @@
-"""Decode embedded images and check the documented DiscAtelier 0.3.1 budgets."""
+"""Decode embedded images and check the documented DiscAtelier image budgets."""
 import argparse
 import base64
 import hashlib

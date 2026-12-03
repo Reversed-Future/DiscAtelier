@@ -105,12 +105,14 @@ input.playback-volume-range:focus, input.playback-volume-range:focus-visible { b
 .playback-controls, .playback-history, .playback-return { opacity: 1; transition: opacity 180ms cubic-bezier(.23,1,.32,1); @starting-style { opacity: 0; } }
 .playback-return:active { transform: translateX(-50%) scale(.98); }
 .video-disc-return { position: fixed; right: 146px; bottom: 24px; z-index: 120; display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid var(--line); border-radius: 50%; color: var(--ink); background: #1b1b1b; box-shadow: 0 5px 20px #0004; }
+.video-disc-return { opacity: 0; transition: opacity 180ms ease-out, transform 140ms ease-out; }
+.video-disc-return[data-shown="true"] { opacity: 1; }
 .video-disc-return .icon { width: 18px; height: 18px; }
 .video-disc-return:hover { background: #242424; }
 .video-disc-return:active { transform: scale(.97); }
 .video-disc-return-dot { position: absolute; right: 8px; top: 8px; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); transition: background-color 160ms ease; }
 .video-disc-return-dot[data-playing="true"] { background: var(--ink); }
-@media (prefers-reduced-motion: reduce) { .video-disc-return-dot { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .video-disc-return, .video-disc-return-dot { transition: none; } }
 .optical-drive:has(+ .playback-controls) { border-bottom: 0; padding-bottom: 0; }
 .player-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink); overflow: hidden; }
 .player-layer::backdrop { background: transparent; }

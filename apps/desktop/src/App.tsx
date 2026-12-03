@@ -31,6 +31,7 @@ import { useOpticalInserted, useOpticalPresence } from './optical/useOpticalPres
 import type { OpticalPresence } from './optical/gateway';
 import { usePlayback } from './playback/usePlayback';
 import { AssistantDock } from './assistant/AssistantDock';
+import { useFadePresence } from './ui/useFadePresence';
 import { AudioPlayer } from './playback/AudioPlayer';
 import { LocalAudioPlayer } from './playback/LocalAudioPlayer';
 import { NeteaseAudioPlayer } from './playback/NeteaseAudioPlayer';
@@ -217,6 +218,7 @@ export function App() {
   const activePlaylist = player.snapshot?.source.playlist || '';
   const opticalVideoActive = activePlaylist === 'bd-menu' || activePlaylist === 'dvd-menu' || activePlaylist.endsWith('.mpls');
   const opticalPresent = opticalInserted || opticalPresence.length > 0;
+  const driveShortcut = useFadePresence<HTMLButtonElement>(opticalPresent && !opticalOpen && !player.open);
   return <div className="workspace" data-list={organize}>
     <WindowChrome playerOpen={player.open}/>
     <DesktopShell player={player} onSettings={() => setSettingsPage('home')}/>
@@ -284,7 +286,8 @@ export function App() {
     {player.active && !opticalVideoActive && !activePlaylist.startsWith('netease-song:') && !opticalOpen && !player.open && <button className="playback-return" onClick={player.show} aria-label="打开播放器">
       {player.snapshot?.paused ? '已暂停' : player.snapshot?.phase === 'loading' ? '读取中' : '播放中'} · {player.snapshot?.title}
     </button>}
-    {opticalPresent && !opticalOpen && !player.open && <button className="video-disc-return"
+    {driveShortcut.mounted && <button className="video-disc-return" ref={driveShortcut.ref}
+      data-shown={driveShortcut.shown} inert={driveShortcut.inert} aria-hidden={driveShortcut.inert}
       onClick={() => { if (player.active && opticalVideoActive) player.show(); else setOpticalOpen(true); }}
       aria-label={player.active && opticalVideoActive ? '返回播放界面' : '打开光驱'}
       title={player.active && opticalVideoActive ? `返回播放 · ${player.snapshot?.title || '视频光盘'}` : '光驱'}>

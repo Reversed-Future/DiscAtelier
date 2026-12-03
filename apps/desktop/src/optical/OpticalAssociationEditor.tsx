@@ -22,7 +22,7 @@ export function OpticalAssociationEditor({ medium, label, recognition, onClose, 
   }, []);
   async function search(text: string) {
     setBusy(true); setError(''); setEntry(null);
-    try { const found = await optical.candidates(label, text, text ? undefined : medium.discTitle); if (alive.current) setRows(found); }
+    try { const found = await optical.candidates(label, text, text ? undefined : medium.discTitle, true); if (alive.current) setRows(found); }
     catch (cause) { if (alive.current) setError(errorMessage(cause)); }
     finally { if (alive.current) setBusy(false); }
   }
@@ -58,7 +58,7 @@ export function OpticalAssociationEditor({ medium, label, recognition, onClose, 
       <Select label="对应 Disc" value={disc} disabled={busy} options={[{ id: '', label: '仅关联收藏，不指定 Disc' }, ...discs.map(row => ({ id: row.key, label: row.label }))]} onChange={setDisc}/>
       <div className="optical-actions"><button className="text-button" disabled={busy} onClick={() => setEntry(null)}>重新选择收藏</button>
         <button className="solid-button" disabled={busy} onClick={() => void save(entry.copyId, disc || null)}>保存关联</button></div>
-    </div> : <div className="optical-candidates">{rows.map(row => <button className="optical-candidate" key={row.copyId} disabled={busy} onClick={() => void select(row)}>
+    </div> : <div className="optical-candidates optical-library-results">{rows.map(row => <button className="optical-candidate" key={row.copyId} disabled={busy} onClick={() => void select(row)}>
       <span><strong>{row.title}</strong><small>{[row.creator, row.editionLabel].filter(Boolean).join(' · ')}</small></span>
     </button>)}{!busy && !rows.length && <p className="setting-hint">没有匹配的收藏，可修改搜索词后重试。</p>}</div>}
   </Modal>;

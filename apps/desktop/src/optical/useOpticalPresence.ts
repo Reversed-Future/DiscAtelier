@@ -34,9 +34,9 @@ export function useOpticalPresence(active = true, interval = 15000) {
       if (document.hidden) return;
       try {
         const value = await optical.presence();
-        if (live && (!cachedPresence || !samePresence(cachedPresence, value))) {
+        if (live) {
           cachedPresence = value;
-          setPresence(value);
+          setPresence(current => samePresence(current, value) ? current : value);
         }
       } catch { /* A missing drive or locked library is not a library error. */ }
     }

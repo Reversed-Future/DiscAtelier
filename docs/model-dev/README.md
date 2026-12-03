@@ -2,7 +2,7 @@
 
 在线阅读：https://docs.reversed-future.com/disc-atelier/models/
 
-手册使用 VitePress，包含模型格式参考、制作流程、AI Skill 和入门包。模型契约适用于 DiscAtelier 0.3.1（V2/V3/V4；V4 自 0.2.3 起）。
+手册使用 VitePress，包含模型格式参考、制作流程、AI Skill 和入门包。手册按模型格式 V2、V3 和 V4 组织。V4 从 DiscAtelier 0.2.3 起可用。
 
 ## 本地预览
 

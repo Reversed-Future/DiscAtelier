@@ -184,6 +184,7 @@ pub async fn optical_candidates(
     label: String,
     query: String,
     disc_title: Option<String>,
+    all_matches: Option<bool>,
 ) -> Result<Vec<OpticalCandidate>, AppError> {
     if label.len() > 512 || query.len() > 1000 {
         return Err(AppError::new("validation", "光盘标题查询条件无效。"));
@@ -205,8 +206,8 @@ pub async fn optical_candidates(
         if let Some(title) = disc_title.as_deref() {
             let mut rows = Vec::new();
             for copy in copies {
-                if copy.edition.category_id != "video"
-                    || !copy.edition.media.iter().any(|m| m.carrier_id == "bd")
+                if all_matches != Some(true) && (copy.edition.category_id != "video"
+                    || !copy.edition.media.iter().any(|m| m.carrier_id == "bd"))
                 {
                     continue;
                 }
@@ -219,10 +220,12 @@ pub async fn optical_candidates(
                 rows.push(row);
             }
             rows.sort_by_key(|row| std::cmp::Reverse(row.score));
-            rows.truncate(8);
+            if all_matches != Some(true) { rows.truncate(8); }
             return Ok(rows);
         }
-        Ok(crate::optical_match::candidates(copies, &label))
+        let mut rows = crate::optical_match::candidates(copies, &label);
+        if all_matches != Some(true) { rows.truncate(8); }
+        Ok(rows)
     })
     .await
 }
@@ -332,6 +335,7 @@ pub async fn optical_unbind(
 #[tauri::command]
 pub async fn optical_presence(
     match_title_tokens: Option<Vec<String>>,
+    audio_discs: Option<Vec<crate::optical_cd_match::DiscEvidence>>,
     library: tauri::State<'_, crate::commands::LibraryState>,
     playback: tauri::State<'_, crate::playback::PlaybackState>,
 ) -> Result<Vec<OpticalPresence>, AppError> {
@@ -365,6 +369,12 @@ pub async fn optical_presence(
                     .is_some_and(|tokens| tokens.contains(&medium.token))
             {
                 crate::optical_title_match::associate(service, &medium)?
+            } else if existing.is_none() && matches!(medium.kind, OpticalKind::AudioCd) {
+                match audio_discs.iter().flatten().find(|disc| disc.token == medium.token
+                    && medium.disc_id.as_ref() == Some(&disc.disc_id)) {
+                    Some(disc) => crate::optical_cd_match::associate(service, disc)?,
+                    None => None,
+                }
             } else {
                 existing
             };

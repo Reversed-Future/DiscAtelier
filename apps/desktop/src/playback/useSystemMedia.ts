@@ -9,7 +9,7 @@ export interface SystemMediaSource { sessionId: string; title: string; artist: s
 interface MediaCommand { sessionId: string; action: 'play' | 'pause' | 'stop' | 'previous' | 'next' | 'seek'; seconds: number | null }
 interface TaskbarCommand { sessionId: string; action: 'toggle' | 'previous' | 'next' | 'repeat' }
 export function useSystemMedia(snapshot: Snapshot | null, busy: boolean, control: (value: Control) => Promise<boolean>, queue: MusicQueueController) {
-  const source = useRef<SystemMediaSource | null>(null), pending = useRef(false), mounted = useRef(true);
+  const source = useRef<SystemMediaSource | null>(null), pending = useRef(false), resync = useRef(false), mounted = useRef(true);
   const [enabled, setEnabled] = useState(false), [error, setError] = useState('');
   const [syncVersion, setSyncVersion] = useState(0);
   const latest = useRef({ snapshot, busy, control, queue, enabled }); latest.current = { snapshot, busy, control, queue, enabled };
@@ -45,7 +45,8 @@ export function useSystemMedia(snapshot: Snapshot | null, busy: boolean, control
     return () => { live = false; mounted.current = false; void settings.then(stop => stop?.()); void commands.then(stop => stop?.()); void taskbarCommands.then(stop => stop?.()); };
   }, []);
   useEffect(() => {
-    if (pending.current) return;
+    if (pending.current) { resync.current = true; return; }
+    resync.current = false;
     const online = snapshot?.source.playlist.startsWith('netease-song:');
     // NeteaseAudioPlayer also registers a SystemMediaSource (including the
     // saved album cover), so use it for online songs too. Excluding it made
@@ -54,7 +55,10 @@ export function useSystemMedia(snapshot: Snapshot | null, busy: boolean, control
     const song = queue.current?.tracks.find(track => track.id === queue.songId);
     pending.current = true;
     void invoke('system_media_sync', { metadata: { sessionId: snapshot?.sessionId || '', title: details?.title || snapshot?.title || '', artist: details?.artist || (online ? song?.artists.join('，') || '' : ''), album: details?.album || (online ? queue.current?.title || '' : ''), previous: online ? !!queue.current : !!details?.previous, next: online ? !!queue.current : !!details?.next, repeat: online ? queue.mode === 'one' : details?.repeat === 'one', coverAssetId: details?.coverAssetId || null } })
-      .then(() => { if (mounted.current) setError(''); }).catch(cause => { if (mounted.current) setError(errorMessage(cause)); }).finally(() => { pending.current = false; });
+      .then(() => { if (mounted.current) setError(''); }).catch(cause => { if (mounted.current) setError(errorMessage(cause)); }).finally(() => {
+        pending.current = false;
+        if (mounted.current && resync.current) setSyncVersion(value => value + 1);
+      });
   }, [snapshot, enabled, queue.current, syncVersion, source.current?.coverAssetId]);
   return { error, source, refresh: () => setSyncVersion(value => value + 1) };
 }

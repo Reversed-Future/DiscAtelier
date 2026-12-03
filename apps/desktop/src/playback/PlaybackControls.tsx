@@ -171,6 +171,8 @@ export function PlaybackControls({ player, onMenu, title, extended = false, show
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
   }, [s?.sessionId, s?.phase, showTitle, fullscreen, episodesOpen]);
   if (!s) return null;
+  const music = s.source.mediaToken === 'local-audio' || s.source.playlist.startsWith('cd-track:') || s.source.playlist.startsWith('netease-song:');
+  const transportUnavailable = !player.active || s.phase === 'stopping';
   const menu = s.source.playlist === 'dvd-menu' || s.source.playlist === 'bd-menu';
   const duration = s.durationSeconds || 0;
   const position = draft ?? smoothPosition;
@@ -328,20 +330,21 @@ export function PlaybackControls({ player, onMenu, title, extended = false, show
         onPointerCancel={cancelSeekGesture} onBlur={cancelSeekGesture}/>
     </div>
     <div className="playback-times"><span>{time(position)}</span>{chaptered ? <span>第 {currentChapter + 1} / {chapters.length} 章</span> : segmented ? <span>第 {currentMark + 1} / {marks.length} 段</span> : null}<span>{time(s.durationSeconds)}</span></div>
-    {player.active && <div className="playback-actions" ref={actions}>
+    {(music || player.active) && <div className="playback-actions" ref={actions}>
       <div className="playback-transport">
-        <button type="button" className="player-icon-button" aria-label="停止" title="停止" disabled={stopping}
+        <button type="button" className="player-icon-button" aria-label="停止" title="停止" disabled={transportUnavailable || player.busy}
           onClick={() => void player.control({ action: 'stop' })}><Icon name="stop"/></button>
         {onPrevious && <button type="button" className="player-icon-button" aria-label={previousLabel} title={previousLabel}
-          disabled={!canPrevious} onClick={onPrevious}><Icon name="previous"/></button>}
-        <LoadingButton type="button" className="player-icon-button" loading={loading || stopping}
+          disabled={!canPrevious || player.busy} onClick={onPrevious}><Icon name="previous"/></button>}
+        <LoadingButton type="button" className="player-icon-button" loading={!music && (loading || stopping)}
+          disabled={transportUnavailable || loading || player.busy}
           aria-label={loading ? '读取中' : stopping ? '停止中' : s.paused ? '继续' : '暂停'}
           title={loading ? '读取中' : stopping ? '停止中' : s.paused ? '继续' : '暂停'}
           onClick={() => void player.control({ action: 'pause', paused: !s.paused })}>
-          <Icon name={s.paused ? 'play' : 'pause'}/>
+          <Icon name={s.paused || !player.active ? 'play' : 'pause'}/>
         </LoadingButton>
         {onNext && <button type="button" className="player-icon-button" aria-label={nextLabel} title={nextLabel}
-          disabled={!canNext} onClick={onNext}><Icon name="next"/></button>}
+          disabled={!canNext || player.busy} onClick={onNext}><Icon name="next"/></button>}
       </div>
       <div className="playback-options">
         {menu && <button type="button" className="player-icon-button" aria-label="菜单" title="菜单"
@@ -349,12 +352,12 @@ export function PlaybackControls({ player, onMenu, title, extended = false, show
         {(extended || showVolume) && <div className="playback-volume">
           <button type="button" className="player-icon-button playback-volume-toggle"
             aria-label={shownVolume > 0 ? `静音（当前音量 ${shownVolume}%）` : '取消静音'} title={shownVolume > 0 ? '静音' : '取消静音'}
-            aria-pressed={shownVolume === 0} disabled={stopping} onClick={toggleMute}>
+            aria-pressed={shownVolume === 0} disabled={transportUnavailable} onClick={toggleMute}>
             <Icon name={shownVolume > 0 ? 'volume' : 'mute'}/>
           </button>
           <div className={`playback-volume-flyout${volumeLayout === 'vertical' ? ' is-vertical' : ''}`} role="group" aria-label="音量">
             <input className="playback-volume-range" type="range" aria-label="音量" min="0" max="100" step="1" value={shownVolume}
-              disabled={stopping} aria-valuetext={`${shownVolume}%`}
+              disabled={transportUnavailable} aria-valuetext={`${shownVolume}%`}
               style={{ '--volume': `${shownVolume}%` } as CSSProperties}
               onChange={event => {
                 const value = Number(event.target.value);
@@ -385,7 +388,7 @@ export function PlaybackControls({ player, onMenu, title, extended = false, show
           title={repeat === 'one' ? '单曲循环' : '列表循环'} disabled={stopping} onClick={onRepeat}><Icon name={repeat === 'one' ? 'repeatOne' : 'repeat'}/></button>}
       </div>
     </div>}
-    {!player.active && onToggleFullscreen && <div className="playback-actions">
+    {!music && !player.active && onToggleFullscreen && <div className="playback-actions">
       <div className="playback-options">
         <button type="button" className="player-icon-button" aria-label={fullscreen ? '退出全屏' : '全屏'} title={fullscreen ? '退出全屏' : '全屏'}
           onClick={onToggleFullscreen}><Icon name={fullscreen ? 'fullscreenExit' : 'fullscreen'}/></button>

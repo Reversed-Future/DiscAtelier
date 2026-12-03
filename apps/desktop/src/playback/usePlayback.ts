@@ -69,9 +69,13 @@ export function usePlayback() {
     async function poll() {
       const version = revision.current;
       let delay = 1000;
+      if (pending.current) {
+        timer = setTimeout(poll, 400);
+        return;
+      }
       try {
         const value = await playback.snapshot();
-        if (!stopped && version === revision.current) setSnapshot(value);
+        if (!stopped && !pending.current && version === revision.current) setSnapshot(value);
         if (isActive(value?.phase)) delay = 400;
         if (!stopped && version === revision.current && !pending.current && value?.phase === 'ended' && value.source.playlist.startsWith('cd-track:') && advanced.current !== value.sessionId) {
           advanced.current = value.sessionId;

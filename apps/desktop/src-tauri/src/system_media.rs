@@ -310,6 +310,10 @@ pub async fn system_media_sync(
     .await
     .map_err(error)??;
     let owner = window.clone();
+    if snapshot.as_ref().is_some_and(|s| s.session_id != metadata.session_id) {
+        // The player switched sessions while artwork or playback state was being read.
+        return Ok(());
+    }
     let taskbar_metadata = metadata.clone();
     let (send, receive) = tokio::sync::oneshot::channel();
     window

@@ -18,7 +18,14 @@ if not (source / 'index.html').is_file():
 site = ROOT / 'docs/site'
 if not (site / 'index.html').is_file():
     raise SystemExit('Product website is missing.')
-shutil.copytree(site, destination / 'disc-atelier')
+product = destination / 'disc-atelier'
+assets = product / 'assets'
+assets.mkdir(parents=True)
+for filename in ('index.html', 'site.js', 'style.css'):
+    shutil.copy2(site / filename, product / filename)
+for filename in ('mark.svg', 'MiSans-Regular.otf', 'LICENSE.pdf'):
+    shutil.copy2(site / 'assets' / filename, assets / filename)
+shutil.copytree(site / 'assets/gallery', assets / 'gallery')
 shutil.copytree(source, destination / 'disc-atelier/models')
 (destination / 'index.html').write_text(
     '<!doctype html><html lang="zh-CN"><meta charset="utf-8">'

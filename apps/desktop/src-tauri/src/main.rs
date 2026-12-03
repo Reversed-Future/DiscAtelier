@@ -44,6 +44,7 @@ mod netease_startup;
 mod optical;
 mod disc_playback;
 mod optical_match;
+mod optical_cd_match;
 mod optical_title_match;
 mod optical_menu;
 mod optical_menu_match;
