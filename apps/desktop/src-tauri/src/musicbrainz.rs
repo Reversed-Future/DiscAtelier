@@ -12,6 +12,7 @@ pub struct DiscRelease {
     pub artist: String,
     pub date: String,
     pub country: String,
+    pub barcode: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -28,6 +29,7 @@ struct RawRelease {
     date: String,
     #[serde(default)]
     country: String,
+    barcode: Option<String>,
     #[serde(rename = "artist-credit", default)]
     artist_credit: Vec<RawCredit>,
 }
@@ -76,6 +78,7 @@ fn lookup(base: &str, disc_id: &str) -> Result<Vec<DiscRelease>, AppError> {
                 .join(" / "),
             date: release.date,
             country: release.country,
+            barcode: release.barcode,
         })
         .collect::<Vec<_>>();
     releases.retain(|release| !release.release_id.is_empty() && !release.title.is_empty());

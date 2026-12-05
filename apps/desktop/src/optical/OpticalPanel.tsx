@@ -27,7 +27,7 @@ let cachedLoaded = false;
 const autoRecognized = new Set<string>();
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 
-export function OpticalPanel({ onClose, player }: { onClose(): void; player: PlaybackController }) {
+export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void; onPurchased(titles: string[]): void; player: PlaybackController }) {
   const [drives, setDrives] = useState<OpticalDrive[]>(() => cachedDrives || []);
   const [presence, setPresence] = useState<OpticalPresence[]>(() => cachedPresence || []);
   const [suggestions, setSuggestions] = useState<Record<string, OpticalCandidate[]>>(() => cachedSuggestions);
@@ -42,6 +42,9 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
   const [discReleases, setDiscReleases] = useState<Record<string, MusicBrainzRelease[]>>(() => cachedDiscReleases);
   const [discLookup, setDiscLookup] = useState<Record<string, DiscLookup>>(() => cachedDiscLookup);
   const discQueried = useRef(new Set(Object.entries(cachedDiscReleases).filter(([, value]) => value.length).map(([key]) => key)));
+  const [lookupErrors, setLookupErrors] = useState<Record<string, string>>({});
+  const arrivalCallback = useRef(onPurchased);
+  arrivalCallback.current = onPurchased;
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loaded, setLoaded] = useState(cachedLoaded);
@@ -54,6 +57,8 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
   const [aiReady, setAiReady] = useState(false);
   const [autoRecognize, setAutoRecognize] = useState(true);
   const mounted = useRef(false), running = useRef(false);
+  const pendingDiscRefresh = useRef(false);
+  const receivedDiscs = useRef(new Set<string>());
   const titlesChecked = useRef(new Set<string>());
   const playlistQueried = useRef(new Set<string>());
   useEffect(() => {
@@ -114,17 +119,25 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
     try {
       const value = await optical.list();
       let links: OpticalPresence[] = [];
+      let linkError = '';
+      const inserted = new Set(value.map(drive => drive.medium?.token));
+      for (const token of receivedDiscs.current) if (!inserted.has(token)) receivedDiscs.current.delete(token);
       const tokens = value.flatMap(({ medium }) => medium?.discTitle && !titlesChecked.current.has(medium.token)
         && !excludedTitleMatches.has(medium.token) ? [medium.token] : []);
       try {
         const audioDiscs = value.flatMap(({ medium }) => {
-          if (medium?.kind !== 'audioCd' || !medium.discId || excludedTitleMatches.has(medium.token)) return [];
+          if (medium?.kind !== 'audioCd' || !medium.discId || receivedDiscs.current.has(medium.token) || excludedTitleMatches.has(medium.token)) return [];
           const releases = cachedDiscReleases[medium.discId];
-          return releases?.length ? [{ token: medium.token, discId: medium.discId, releases: releases.map(({ title, artist }) => ({ title, artist })) }] : [];
+          return releases?.length ? [{ token: medium.token, discId: medium.discId, releases: releases.map(({ title, artist, barcode }) => ({ title, artist, barcode })) }] : [];
         });
         links = await optical.presence(tokens, audioDiscs);
+        for (const disc of audioDiscs) {
+          if (links.some(link => link.mediaToken === disc.token)) receivedDiscs.current.add(disc.token);
+        }
+        const arrived = links.filter(link => link.markedPurchased);
+        if (arrived.length) arrivalCallback.current(arrived.map(link => link.title));
         tokens.forEach(token => titlesChecked.current.add(token));
-      } catch { /* 收藏库不可用时仍显示光驱。 */ }
+      } catch (cause) { linkError = errorMessage(cause); }
       const suggested = { ...suggestionsRef.current };
       for (const drive of value) {
         if (!drive.medium || suggested[drive.medium.token]) continue;
@@ -136,9 +149,18 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
       if (!same(cachedPresence, links)) { cachedPresence = links; if (mounted.current) setPresence(links); }
       if (!same(cachedSuggestions, suggested)) { cachedSuggestions = suggested; if (mounted.current) setSuggestions(suggested); }
       cachedLoaded = true;
-      if (mounted.current) { setError(''); setLoaded(true); }
+      if (mounted.current) { setError(linkError); setLoaded(true); }
     } catch (cause) { if (mounted.current) setError(errorMessage(cause)); }
-    finally { running.current = false; if (mounted.current) { setBusy(false); setRefreshing(false); } }
+    finally {
+      running.current = false;
+      if (mounted.current) {
+        setBusy(false); setRefreshing(false);
+        if (pendingDiscRefresh.current) {
+          pendingDiscRefresh.current = false;
+          void refresh();
+        }
+      }
+    }
   }, []);
   useEffect(() => {
     mounted.current = true; void refresh();
@@ -146,47 +168,56 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
     const timer = setInterval(() => { if (!document.hidden) void refresh(); }, 15000);
     return () => { mounted.current = false; clearInterval(timer); };
   }, [refresh]);
-  useEffect(() => {
-    for (const drive of drives) {
-      const medium = drive.medium;
-      const discId = medium?.kind === 'audioCd' ? medium.discId : null;
-      if (!medium || !discId || discQueried.current.has(discId)) continue;
-      discQueried.current.add(discId);
-      if (cachedDiscLookup[discId] !== 'loading') {
-        cachedDiscLookup = { ...cachedDiscLookup, [discId]: 'loading' };
-        if (mounted.current) setDiscLookup(current => ({ ...current, [discId]: 'loading' }));
-      }
-      void optical.musicbrainz(discId).then(releases => {
-        if (!mounted.current) return;
-        const nextReleases = { ...cachedDiscReleases, [discId]: releases };
-        if (!same(cachedDiscReleases, nextReleases)) {
-          cachedDiscReleases = nextReleases;
-          setDiscReleases(nextReleases);
-        }
-        if (cachedDiscLookup[discId] !== 'ready') {
-          cachedDiscLookup = { ...cachedDiscLookup, [discId]: 'ready' };
-          setDiscLookup(current => ({ ...current, [discId]: 'ready' }));
-        }
-        const release = releases[0];
-        if (!release) return;
-        void refresh();
-        void optical.candidates(release.title, '').then(rows => {
-          if (!mounted.current) return;
-          const nextSuggestions = { ...cachedSuggestions, [medium.token]: rows };
-          if (!same(cachedSuggestions, nextSuggestions)) {
-            cachedSuggestions = nextSuggestions;
-            suggestionsRef.current = nextSuggestions;
-            setSuggestions(nextSuggestions);
-          }
-        }).catch(() => { /* 本地候选失败时仍可手动搜索关联。 */ });
-      }).catch(() => {
-        discQueried.current.delete(discId);
-        if (!mounted.current) return;
-        cachedDiscLookup = { ...cachedDiscLookup, [discId]: 'error' };
-        setDiscLookup(current => ({ ...current, [discId]: 'error' }));
-      });
+  const lookupDisc = useCallback((medium: OpticalMedium, retry = false) => {
+    const discId = medium.discId;
+    if (medium.kind !== 'audioCd' || !discId) return;
+    if (retry && cachedDiscLookup[discId] === 'error') discQueried.current.delete(discId);
+    if (discQueried.current.has(discId)) return;
+    discQueried.current.add(discId);
+    if (cachedDiscLookup[discId] !== 'loading') {
+      cachedDiscLookup = { ...cachedDiscLookup, [discId]: 'loading' };
+      if (mounted.current) setDiscLookup(current => ({ ...current, [discId]: 'loading' }));
     }
-  }, [drives, refresh]);
+    void optical.musicbrainz(discId).then(releases => {
+      if (!mounted.current) return;
+      const nextReleases = { ...cachedDiscReleases, [discId]: releases };
+      if (!same(cachedDiscReleases, nextReleases)) {
+        cachedDiscReleases = nextReleases;
+        setDiscReleases(nextReleases);
+      }
+      if (cachedDiscLookup[discId] !== 'ready') {
+        cachedDiscLookup = { ...cachedDiscLookup, [discId]: 'ready' };
+        setDiscLookup(current => ({ ...current, [discId]: 'ready' }));
+      }
+      const release = releases[0];
+      if (!release) return;
+      if (running.current) pendingDiscRefresh.current = true;
+      else void refresh();
+      void optical.candidates(release.title, '').then(rows => {
+        if (!mounted.current) return;
+        const nextSuggestions = { ...cachedSuggestions, [medium.token]: rows };
+        if (!same(cachedSuggestions, nextSuggestions)) {
+          cachedSuggestions = nextSuggestions;
+          suggestionsRef.current = nextSuggestions;
+          setSuggestions(nextSuggestions);
+        }
+      }).catch(() => { /* 本地候选失败时仍可手动搜索关联。 */ });
+    }).catch(cause => {
+      if (!mounted.current) return;
+      setLookupErrors(current => ({ ...current, [discId]: errorMessage(cause) }));
+      cachedDiscLookup = { ...cachedDiscLookup, [discId]: 'error' };
+      setDiscLookup(current => ({ ...current, [discId]: 'error' }));
+    });
+  }, [refresh]);
+  useEffect(() => {
+    for (const drive of drives) if (drive.medium) lookupDisc(drive.medium);
+  }, [drives, lookupDisc]);
+  function refreshAndRetry() {
+    for (const { medium } of drives) {
+      if (medium?.discId && discLookup[medium.discId] === 'error') lookupDisc(medium, true);
+    }
+    void refresh();
+  }
   function openAssociate(drive: OpticalDrive, medium: OpticalMedium, label = medium.discTitle || medium.label) {
     setAssociate({ drive, medium, label });
   }
@@ -246,7 +277,7 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
       </div>
       <div className="optical-toolbar-group">
         <button className="text-button" onClick={() => setHistory(value => !value)}>{history ? '返回光驱' : '播放历史'}</button>
-        {!history && <LoadingButton className="text-button" loading={refreshing} disabled={busy || recognizing} onClick={() => void refresh()}>刷新</LoadingButton>}
+        {!history && <LoadingButton className="text-button" loading={refreshing} disabled={busy || recognizing} onClick={refreshAndRetry}>刷新</LoadingButton>}
       </div>
     </div>
     {history ? <PlaybackHistory drives={drives} player={player} onResume={() => setHistory(false)}/> : <>
@@ -297,6 +328,7 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
                     : lookup === 'error' ? 'MusicBrainz 查询失败'
                       : '未关联收藏'}</span>
           <div className="optical-link-actions">
+            {lookup === 'error' && <button type="button" className="text-button" title={discId ? lookupErrors[discId] : undefined} onClick={() => lookupDisc(medium, true)}>重试识别</button>}
             <button type="button" className="text-button" disabled={busy || recognizing} onClick={() => openAssociate(drive, medium, release?.title)}>{linked ? '更换关联' : '关联库'}</button>
             {linked && <button type="button" className="text-button" disabled={busy || recognizing} onClick={() => void unbind(medium)}>取消关联</button>}
           </div>
@@ -350,6 +382,8 @@ export function OpticalPanel({ onClose, player }: { onClose(): void; player: Pla
       onClose={() => setAssociate(null)} onSaved={async () => {
         setAssociate(null);
         setRecognized(value => value ? { ...value, associationMessage: '关联已更正。' } : value);
+        receivedDiscs.current.delete(associate.medium.token);
+        excludedTitleMatches.delete(associate.medium.token);
         await refresh();
       }}/>}
   </Modal>;

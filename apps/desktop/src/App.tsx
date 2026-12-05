@@ -277,7 +277,11 @@ export function App() {
           <button onClick={() => filtered ? setQuery({ categoryId: query.categoryId, query: '', status: null }) : openAdd()}>{filtered ? '清除筛选' : '添加收藏'}</button></div>}
     </main>
     {artwork.portal}
-    {opticalOpen && !player.open && <OpticalPanel player={player} onClose={() => setOpticalOpen(false)}/>}
+    {opticalOpen && !player.open && <OpticalPanel onPurchased={titles => {
+      snapshots.current.clear();
+      void refresh(latestQuery.current);
+      notify(titles.map(title => `《${title}》`).join('、') + '已标记为已购入');
+    }} player={player} onClose={() => setOpticalOpen(false)}/>}
     {player.open && <PlayerLayer>
       {player.snapshot?.source.playlist.startsWith('netease-song:') ? <NeteaseAudioPlayer player={player}/> : player.snapshot?.source.mediaToken === 'local-audio' ? <LocalAudioPlayer player={player}/> : player.snapshot?.source.playlist.startsWith('cd-track:') ? <AudioPlayer player={player}/> : <PlayerView player={player}/>}
     </PlayerLayer>}

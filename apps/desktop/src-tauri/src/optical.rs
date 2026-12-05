@@ -185,6 +185,7 @@ pub async fn optical_candidates(
     query: String,
     disc_title: Option<String>,
     all_matches: Option<bool>,
+    include_in_transit_cds: Option<bool>,
 ) -> Result<Vec<OpticalCandidate>, AppError> {
     if label.len() > 512 || query.len() > 1000 {
         return Err(AppError::new("validation", "光盘标题查询条件无效。"));
@@ -202,6 +203,11 @@ pub async fn optical_candidates(
                     })?
                     .copies,
             );
+        }
+        if all_matches == Some(true) && include_in_transit_cds == Some(true) {
+            copies.extend(service.list(LibraryQuery {
+                category_id: "music".into(), status: Some("transit".into()), query: query.clone(),
+            })?.copies.into_iter().filter(|copy| copy.edition.media.iter().any(|m| m.carrier_id == "cd")));
         }
         if let Some(title) = disc_title.as_deref() {
             let mut rows = Vec::new();
@@ -362,24 +368,22 @@ pub async fn optical_presence(
     crate::commands::run(library.inner().clone(), move |service| {
         let mut result = Vec::new();
         for (drive, mount_point, medium) in media {
-            let existing = service.optical_binding(&medium.token)?;
-            let binding = if existing.is_none()
-                && match_title_tokens
-                    .as_ref()
-                    .is_some_and(|tokens| tokens.contains(&medium.token))
-            {
-                crate::optical_title_match::associate(service, &medium)?
-            } else if existing.is_none() && matches!(medium.kind, OpticalKind::AudioCd) {
+            let (binding, marked_purchased) = if matches!(medium.kind, OpticalKind::AudioCd) {
                 match audio_discs.iter().flatten().find(|disc| disc.token == medium.token
-                    && medium.disc_id.as_ref() == Some(&disc.disc_id)) {
+                    && medium.disc_id.as_ref() == Some(&disc.disc_id) && disc.has_releases()) {
                     Some(disc) => crate::optical_cd_match::associate(service, disc)?,
-                    None => None,
+                    None => (service.optical_binding(&medium.token)?, false),
                 }
+            } else if let Some(link) = service.optical_binding(&medium.token)? {
+                (Some(link), false)
+            } else if match_title_tokens.as_ref().is_some_and(|tokens| tokens.contains(&medium.token)) {
+                (crate::optical_title_match::associate(service, &medium)?, false)
             } else {
-                existing
+                (None, false)
             };
             let Some(binding) = binding else { continue };
             result.push(OpticalPresence {
+                marked_purchased,
                 copy_id: binding.copy_id,
                 title: binding.title,
                 creator: binding.creator,

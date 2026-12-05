@@ -21,14 +21,14 @@ export interface MenuRecognition {
 }
 export interface OpticalDisc { key: string; label: string; title: string }
 export interface MenuDiscMatch { copyId: string; title: string; discKey: string; discLabel: string; score: number; reason: string }
-export interface MusicBrainzRelease { releaseId: string; title: string; artist: string; date: string; country: string }
+export interface MusicBrainzRelease { releaseId: string; title: string; artist: string; date: string; country: string; barcode: string | null }
 export interface KeydbStatus { configured: boolean; bytes: number; entries: number; sources: string[]; updatedAt: string | null }
 export interface KeydbImport { status: KeydbStatus; replacedExisting: boolean; englishSupplemented: boolean }
 export interface KeydbProgress { phase: string; message: string; percent: number | null; received: number; total: number | null }
 export interface OpticalBinding { mediaToken: string; copyId: string; title: string; creator: string; label: string; discKey: string | null; discLabel: string | null }
 export interface OpticalPresence {
   copyId: string; title: string; creator: string; drive: string; mountPoint: string;
-  mediaToken: string; label: string; playing: boolean;
+  mediaToken: string; label: string; playing: boolean; markedPurchased: boolean;
   discKey: string | null; discLabel: string | null;
 }
 export interface DvdChapter { index: number; startSeconds: number; durationSeconds: number }
@@ -46,7 +46,7 @@ export interface BlurayPlaylist {
 }
 export interface OpticalCandidate {
   copyId: string; editionId: string; title: string; creator: string;
-  editionLabel: string; categoryId: string; score: number; matchKind: 'title' | 'edition' | 'catalog' | 'barcode' | 'creator' | 'none';
+  editionLabel: string; categoryId: string; inTransit: boolean; score: number; matchKind: 'title' | 'edition' | 'catalog' | 'barcode' | 'creator' | 'none';
 }
 export interface PlaybackSettings { mpvExecutable: string; makeMkvLibrary: string; vlcLibrary: string; makeMkvFallback: boolean; smtcEnabled: boolean }
 export const optical = {
@@ -67,8 +67,8 @@ export const optical = {
     const onProgress = new Channel<KeydbProgress>(); onProgress.onmessage = progress;
     return invoke<KeydbImport>('bluray_key_download', { onProgress });
   },
-  presence: (matchTitleTokens?: string[], audioDiscs?: { token: string; discId: string; releases: Pick<MusicBrainzRelease, 'title' | 'artist'>[] }[]) => invoke<OpticalPresence[]>('optical_presence', { matchTitleTokens, audioDiscs }),
-  candidates: (label: string, query: string, discTitle?: string | null, allMatches = false) => invoke<OpticalCandidate[]>('optical_candidates', { label, query, discTitle, allMatches }),
+  presence: (matchTitleTokens?: string[], audioDiscs?: { token: string; discId: string; releases: Pick<MusicBrainzRelease, 'title' | 'artist' | 'barcode'>[] }[]) => invoke<OpticalPresence[]>('optical_presence', { matchTitleTokens, audioDiscs }),
+  candidates: (label: string, query: string, discTitle?: string | null, allMatches = false, includeInTransitCds = false) => invoke<OpticalCandidate[]>('optical_candidates', { label, query, discTitle, allMatches, includeInTransitCds }),
   discs: (editionId: string) => invoke<OpticalDisc[]>('optical_discs', { editionId }),
   associate: (mediaToken: string, copyId: string, label: string, discKey: string | null = null) => invoke<OpticalBinding>('optical_associate', { mediaToken, copyId, label, discKey }),
   unbind: (mediaToken: string) => invoke<void>('optical_unbind', { mediaToken }),

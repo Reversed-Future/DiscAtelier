@@ -61,6 +61,7 @@ pub fn candidates(copies: Vec<LibraryCopy>, label: &str) -> Vec<OpticalCandidate
 pub fn scored(copy: LibraryCopy, label: &str) -> OpticalCandidate {
     let (score, match_kind) = score(label, &copy);
     OpticalCandidate {
+        in_transit: copy.copy.status == "transit",
         copy_id: copy.id,
         edition_id: copy.edition_id,
         title: copy.edition.title,

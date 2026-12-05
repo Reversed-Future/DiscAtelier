@@ -175,6 +175,15 @@ impl LibraryRepository for SqliteLibrary {
     ) -> Result<(), AppError> {
         optical::save(&self.connection, media_token, copy_id, label, disc_key)
     }
+    fn receive_recognized_cd(
+        &mut self,
+        token: &str,
+        copy_id: &str,
+        label: &str,
+        disc_key: Option<&str>,
+    ) -> Result<bool, AppError> {
+        optical::receive_cd(&mut self.connection, token, copy_id, label, disc_key)
+    }
     fn remove_optical_binding(&mut self, media_token: &str) -> Result<(), AppError> {
         optical::remove(&self.connection, media_token)
     }

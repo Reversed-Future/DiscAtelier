@@ -98,6 +98,26 @@ pub(crate) fn save(
     Ok(())
 }
 
+pub(crate) fn receive_cd(
+    connection: &mut Connection, token: &str, copy_id: &str, label: &str, disc_key: Option<&str>,
+) -> Result<bool, AppError> {
+    let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(db_error)?;
+    if let Some(link) = binding(&tx, token)? {
+        if link.copy_id != copy_id {
+            return Err(AppError::new("conflict", "光盘关联已更改，请刷新。"));
+        }
+    } else {
+        save(&tx, token, copy_id, label, disc_key)?;
+    }
+    let changed = tx.execute(
+        "UPDATE copies SET status='owned',revision=revision+1
+         WHERE id=?1 AND status='transit' AND id IN (SELECT id FROM active_copies WHERE id=?1)",
+        [copy_id],
+    ).map_err(db_error)?;
+    tx.commit().map_err(db_error)?;
+    Ok(changed == 1)
+}
+
 pub(crate) fn remove(connection: &Connection, media_token: &str) -> Result<(), AppError> {
     connection
         .execute(

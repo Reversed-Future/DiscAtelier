@@ -129,6 +129,7 @@ pub struct OpticalBinding {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpticalPresence {
+    pub marked_purchased: bool,
     pub copy_id: String,
     pub title: String,
     pub creator: String,
@@ -150,6 +151,7 @@ pub struct OpticalDisc {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpticalCandidate {
+    pub in_transit: bool,
     pub copy_id: String,
     pub edition_id: String,
     pub title: String,

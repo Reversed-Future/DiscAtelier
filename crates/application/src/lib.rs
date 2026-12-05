@@ -76,6 +76,13 @@ pub trait LibraryRepository: Send {
         label: &str,
         disc_key: Option<&str>,
     ) -> Result<(), AppError>;
+    fn receive_recognized_cd(
+        &mut self,
+        token: &str,
+        copy_id: &str,
+        label: &str,
+        disc_key: Option<&str>,
+    ) -> Result<bool, AppError>;
     fn remove_optical_binding(&mut self, media_token: &str) -> Result<(), AppError>;
     fn backup(&self) -> Result<String, AppError>;
     fn backups(&self) -> Result<Vec<BackupEntry>, AppError>;
@@ -240,6 +247,15 @@ impl<R: LibraryRepository> LibraryService<R> {
     ) -> Result<(), AppError> {
         self.repository
             .save_optical_binding(media_token, copy_id, label, disc_key)
+    }
+    pub fn receive_recognized_cd(
+        &mut self,
+        token: &str,
+        copy_id: &str,
+        label: &str,
+        disc_key: Option<&str>,
+    ) -> Result<bool, AppError> {
+        self.repository.receive_recognized_cd(token, copy_id, label, disc_key)
     }
     pub fn remove_optical_binding(&mut self, media_token: &str) -> Result<(), AppError> {
         if media_token.is_empty() || media_token.len() > 256 {
