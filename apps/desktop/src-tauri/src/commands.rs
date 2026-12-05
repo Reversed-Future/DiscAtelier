@@ -66,13 +66,15 @@ pub async fn library_list(
     state: tauri::State<'_, LibraryState>,
     query: LibraryQuery,
     tags: Option<Vec<String>>,
+    tag_match_mode: Option<TagMatchMode>,
     artist: Option<String>,
 ) -> Result<LibrarySnapshot, AppError> {
     run(state.inner().clone(), move |service| {
-        service.list_shelf(
+        service.list_shelf_with_mode(
             query,
             tags.as_deref().unwrap_or_default(),
             artist.as_deref().unwrap_or_default(),
+            tag_match_mode.unwrap_or_default(),
         )
     })
     .await

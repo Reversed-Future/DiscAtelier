@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../ui/Icon';
-import { useFloatingLayer } from '../ui/useFloatingLayer';
+import { useDockLayer } from '../ui/useFloatingLayer';
 import { AssistantPanel } from './AssistantPanel';
 import { useAssistant } from './useAssistant';
 import '../styles/assistant-dock.css';
@@ -9,7 +9,7 @@ import '../styles/assistant-dock.css';
 export function AssistantDock({ open, hidden, copyId, onOpen, onChanged }: {
   open: boolean; hidden: boolean; copyId: string | null; onOpen(value: boolean): void; onChanged(): void;
 }) {
-  const host = useFloatingLayer();
+  const host = useDockLayer();
   // Keep drafts and in-flight requests above the portal so changing pages cannot reset them.
   const controller = useAssistant(open && !hidden, onChanged, copyId);
   const root = useRef<HTMLDivElement>(null);

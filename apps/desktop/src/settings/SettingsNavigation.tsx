@@ -71,7 +71,6 @@ export function SettingsNavigation({ page, busy, onSelect }: Props) {
 }
 
 export function SettingsTabs({ page, section, busy, onSelect }: Props & { section: SectionId }) {
-  if (page.sections.length === 1) return null;
   return <div className="music-settings-tabs settings-tabs" role="tablist" aria-label={page.label}>
     {page.sections.map((item, index) => <button type="button" role="tab" key={item.id} id={`settings-tab-${item.id}`}
       aria-controls="settings-section" aria-selected={section === item.id} tabIndex={section === item.id ? 0 : -1}

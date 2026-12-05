@@ -1,4 +1,5 @@
 import { LoadingIndicator } from '../ui/LoadingIndicator';
+import { Toast, useToast } from '../ui/Toast';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -22,11 +23,10 @@ export function EqualizerSettings({ standalone = false }: { standalone?: boolean
   const { state, busy, error, save } = useEqualizer();
   const [draft, setDraft] = useState<EqualizerState>(() => state || defaultEqualizer());
   const [name, setName] = useState('');
-  const [toast, setToast] = useState('');
+  const { notice, notify: showToast } = useToast(1800);
   const [levels, setLevels] = useState<number[]>(() => EQ_BANDS.map(() => 0));
   const ready = useRef(false);
   const undo = useRef<EqualizerState[]>([]);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     if (state) { setDraft(state); ready.current = true; }
@@ -41,7 +41,6 @@ export function EqualizerSettings({ standalone = false }: { standalone?: boolean
       live = false;
       void invoke('spectrum_stop').catch(() => {});
       void subscription.then(stop => stop?.()).catch(() => {});
-      if (toastTimer.current) clearTimeout(toastTimer.current);
     };
   }, []);
   useEffect(() => {
@@ -62,11 +61,6 @@ export function EqualizerSettings({ standalone = false }: { standalone?: boolean
     return () => document.removeEventListener('keydown', key);
   }, []);
 
-  function showToast(message: string) {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast(message);
-    toastTimer.current = setTimeout(() => setToast(''), 1800);
-  }
   function remember() {
     undo.current.push(clone(draft));
     if (undo.current.length > 50) undo.current.shift();
@@ -102,7 +96,6 @@ export function EqualizerSettings({ standalone = false }: { standalone?: boolean
   }
   return <section className="equalizer-settings">
     {standalone && <ContextMenu onError={showToast}/>}
-    <div className="video-section-heading"><h3>均衡器 · VLC</h3></div>
     <p className="setting-hint">作用于本地音乐、CD、网易云和本地视频。光盘播放使用 MPV，暂不应用 EQ。</p>
     {!standalone && <div className="equalizer-window-link"><button type="button" className="text-button" onClick={() => void invoke('equalizer_window_open').catch(() => {})}>在独立窗口调节</button></div>}
     <div className="setting-row"><span className="loading-anchor">启用均衡器<LoadingIndicator active={busy || (!state && !error)}/></span>
@@ -151,6 +144,6 @@ export function EqualizerSettings({ standalone = false }: { standalone?: boolean
     </div>
     {error && <p className="form-error" role="alert">{error}</p>}
     <p className="setting-hint">{profile.name} · 当前值 {draft.enabled ? '已启用' : '已关闭'}</p>
-    {toast && <div className="toast visible" role="status">{toast}</div>}
+    <Toast {...notice}/>
   </section>;
 }

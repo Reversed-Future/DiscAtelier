@@ -80,8 +80,8 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
         const request = { purchases, requestId: attempt.current.requestId, editionId: item.editionId, expectedRevision: item.editionRevision, edition, cover, model: modelChangeRequest(model) };
         if (editionChanged) await measureAsync('save_ipc', () => sourceDraft && content.value ? discogs.updateEdition(request, sourceDraft.token, content.value, isVideo ? videoDraft : null, musicLinks) : isVideo ? video.update(request, videoDraft, content.changed) : library.updateEdition(request, content.changed, musicLinks));
         else if (purchases.length) await library.updatePurchases(request.requestId, purchases);
-        onSaved(edition.categoryId);
         dialog?.setAttribute('data-closing', 'true'); await leave(dialog); onClose();
+        onSaved(edition.categoryId);
       } catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); }
     }}>
       {page !== 'purchase' && <fieldset key={page} disabled={locked}>

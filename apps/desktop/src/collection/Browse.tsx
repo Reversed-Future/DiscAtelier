@@ -1,7 +1,8 @@
 import { VideoCollectionCover } from '../video/VideoCollectionCover';
 import { useVideoMetadata } from '../video/useVideoMetadata';
 import { workTitles } from '../video/titles';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
+import { useShelfNavigation } from './useShelfNavigation';
 import { useOpticalPresence } from '../optical/useOpticalPresence';
 import { OpticalTitleBadge } from '../optical/OpticalTitleBadge';
 import type { LibraryCopy } from '../library/types';
@@ -20,14 +21,9 @@ export function Browse({ items, selectedId, select, inspect, modelActive, takenI
   const root = useRef<HTMLDivElement>(null);
   const startX = useRef<number | undefined>(undefined);
   const dragged = useRef(false);
-  const [keyNavigation, setKeyNavigation] = useState(false);
+  useShelfNavigation(root, items, index, select);
   useEffect(() => { settleContent(caption.current); }, [items[index]?.id]);
-  useEffect(() => { if (keyNavigation) root.current?.querySelector<HTMLButtonElement>('[data-current="true"]')?.focus(); }, [index, keyNavigation]);
-  return <div className="record-store" ref={root} onKeyDown={event => {
-    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-    event.preventDefault(); setKeyNavigation(true);
-    select(items[Math.max(0, Math.min(items.length - 1, index + (event.key === 'ArrowRight' ? 1 : -1)))].id);
-  }}>
+  return <div className="record-store" ref={root}>
     <div className="record-stage" onPointerDown={event => { startX.current = event.clientX; dragged.current = false; }} onPointerUp={event => {
       if (startX.current === undefined) return;
       const delta = event.clientX - startX.current;
@@ -39,8 +35,8 @@ export function Browse({ items, selectedId, select, inspect, modelActive, takenI
         if (Math.abs(distance) > 3) return null;
         return <button key={item.id} data-collection-id={item.id} className={`record-sleeve${item.modelAssetId ? ' has-model' : ''}`} data-portrait={!item.modelAssetId && portraitCover(item.edition)} data-category={item.edition.categoryId} data-current={distance === 0} data-offstage={Math.abs(distance) > 2} inert={Math.abs(distance) > 2}
           aria-label={`${distance === 0 ? '取出' : '选择'} ${item.edition.title}`} tabIndex={distance === 0 ? 0 : -1}
-          style={{ '--distance': distance, '--abs-distance': Math.abs(distance), '--direction': Math.sign(distance) } as CSSProperties}
-          onClick={() => { if (dragged.current) { dragged.current = false; return; } setKeyNavigation(false); distance === 0 ? inspect(item) : select(item.id); }}>
+          style={{ '--shelf-index': itemIndex, '--rest-distance': distance } as CSSProperties}
+          onClick={() => { if (dragged.current) { dragged.current = false; return; } distance === 0 ? inspect(item) : select(item.id); }}>
           {/* Keep the same decoded image node while it moves into/out of the
               centre. Replacing it with a portal forced another cache lookup. */}
           <div className="shelf-standin" data-taken={takenId === item.id}><VideoCollectionCover item={item}/></div>

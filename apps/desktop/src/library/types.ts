@@ -17,7 +17,8 @@ export interface LibraryCopy {
   source: EditionSource | null;
 }
 export interface EditionSource { providerId: string; externalId: string; fetchedAt: string }
-export interface LibraryQuery { tags?: string[]; artist?: string; categoryId: string; status: string | null; query: string }
+export type TagMatchMode = 'any' | 'all';
+export interface LibraryQuery { tags?: string[]; tagMatchMode?: TagMatchMode; artist?: string; categoryId: string; status: string | null; query: string }
 export interface LibrarySnapshot {
   tagOptions: string[]; artistOptions: string[];
   copies: LibraryCopy[]; categories: Descriptor[]; carriers: Descriptor[];

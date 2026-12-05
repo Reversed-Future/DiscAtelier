@@ -25,6 +25,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
   const [subtitleSection, setSubtitleSection] = useState<SubtitleSection>();
   const [busy, setBusy] = useState(false);
   const page = settingsPages.find(item => item.sections.some(tab => tab.id === section))!;
+  const showTabs = page.sections.length > 1 || page.sections[0].label !== page.label;
   const content = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const switchPane = usePaneTransition(content);
@@ -59,11 +60,11 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
       <div className="settings-workspace">
         <header className="settings-page-heading">
           <h3 ref={heading} tabIndex={-1} id="settings-page-title">{page.label}</h3>
-          <SettingsTabs page={page} section={section} busy={busy} onSelect={navigate}/>
+          {showTabs && <SettingsTabs page={page} section={section} busy={busy} onSelect={navigate}/>}
         </header>
         <div ref={content} id="settings-section" className="settings-content" data-long-scroll
-          role={page.sections.length > 1 ? 'tabpanel' : 'region'}
-          aria-labelledby={page.sections.length > 1 ? `settings-tab-${section}` : 'settings-page-title'}>
+          role={showTabs ? 'tabpanel' : 'region'}
+          aria-labelledby={showTabs ? `settings-tab-${section}` : 'settings-page-title'}>
           {controls()}
           {subtitleSection && <div hidden={page.id !== 'subtitles'}>
             <SubtitleSettings section={subtitleSection} onAssistant={() => navigate('assistant')} onBusy={setBusy}/>

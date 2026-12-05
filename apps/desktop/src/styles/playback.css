@@ -26,7 +26,6 @@ input.playback-seek:focus, input.playback-seek:focus-visible { border: 0; outlin
 body[data-window="equalizer"] { min-width: 0; overflow: auto; background: #0d0d0d; color: var(--ink); }
 .equalizer-window { width: min(100%, 820px); margin: 0 auto; padding: 46px 26px 24px; }
 body[data-window="equalizer"] .equalizer-bands { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-body[data-window="equalizer"] .equalizer-settings > .video-section-heading { display: none; }
 .equalizer-window-heading { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
 .equalizer-window-heading strong { font-size: 14px; font-weight: 500; }
 .equalizer-window-heading span { color: var(--muted); font-size: 11px; }

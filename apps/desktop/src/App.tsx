@@ -1,4 +1,5 @@
 import { LoadingIndicator } from './ui/LoadingIndicator';
+import { Toast, useToast } from './ui/Toast';
 import { ContextMenu } from './ui/ContextMenu';
 import { DeleteCollection } from './collection/DeleteCollection';
 import { DesktopShell } from './shell/DesktopShell';
@@ -69,7 +70,7 @@ export function App() {
   const [add, setAdd] = useState<{ existing?: LibraryCopy } | null>(null);
   const [deletingCopy, setDeletingCopy] = useState<LibraryCopy | null>(null);
   const [editing, setEditing] = useState<{ item: LibraryCopy; page: 'edition' | 'purchase' } | null>(null);
-  const [notice, setNotice] = useState('');
+  const { notice, notify } = useToast(3000);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const waitingForDisc = useRef(false);
   const [opticalOpen, setOpticalOpen] = useState(false);
@@ -82,11 +83,6 @@ export function App() {
   const scene = useRef<HTMLElement>(null);
   const generation = useRef(0);
   const expiryNotice = useRef('');
-  const notifyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const notify = (message: string) => {
-    clearTimeout(notifyTimer.current); setNotice(message);
-    notifyTimer.current = setTimeout(() => setNotice(''), 3000);
-  };
   useEffect(() => {
     const openAudio = (event: Event) => {
       if ((event as CustomEvent<string>).detail !== 'audio') return;
@@ -139,7 +135,7 @@ export function App() {
   useEffect(() => {
     if (!snapshot) return;
     const categoryId = query.categoryId === 'music' ? 'video' : 'music';
-    const filter: LibraryQuery = { categoryId, status: query.status, query: '', tags: query.tags };
+    const filter: LibraryQuery = { categoryId, status: query.status, query: '', tags: query.tags, tagMatchMode: query.tagMatchMode };
     const key = shelfKey(filter);
     if (snapshots.current.has(key) || prefetched.current.has(key)) return;
     const cache = snapshots.current;
@@ -149,7 +145,7 @@ export function App() {
       cache.set(key, value);
       if (filter.categoryId === 'video') value.copies.slice(0, 8).forEach(copy => prefetchVideoMetadata(copy.editionId, copy.editionRevision));
     }).catch(() => prefetched.current.delete(key));
-  }, [snapshot?.ownedCount, query.categoryId, query.status, query.tags]);
+  }, [snapshot?.ownedCount, query.categoryId, query.status, query.tags, query.tagMatchMode]);
   useEffect(() => { if (player.error) notify(player.error); }, [player.error]);
   useEffect(() => { if (player.open) setOpticalOpen(false); }, [player.open]);
   useEffect(() => { if (player.open || player.musicQueue.open) setAssistantOpen(false); }, [player.open, player.musicQueue.open]);
@@ -172,7 +168,7 @@ export function App() {
       }
     };
     document.addEventListener('keydown', shortcut);
-    return () => { document.removeEventListener('keydown', shortcut); clearTimeout(notifyTimer.current); };
+    return () => document.removeEventListener('keydown', shortcut);
   }, []);
   const openAdd = () => setAdd({});
   const items = snapshot?.copies || [];
@@ -338,7 +334,7 @@ export function App() {
       onClose={() => setSettingsPage(null)}
       onRestore={() => { setSettingsPage(null); setRestoring(true); }}/>}
     <OpticalJumpPrompt value={opticalPrompt} onDismiss={() => setOpticalPrompt(null)} onConfirm={value => void jumpToOptical(value)}/>
-    <div className={`toast${notice ? ' visible' : ''}`} role="status">{notice}</div>
+    <Toast {...notice}/>
     <MusicDock player={player}/>
     {player.snapshot?.source.playlist.startsWith('netease-song:') && <NeteaseMediaSource player={player}/>}
     <PlaybackSwitchDialog confirmation={player.confirmation}/>

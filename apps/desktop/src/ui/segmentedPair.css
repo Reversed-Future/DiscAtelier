@@ -1,0 +1,14 @@
+.segmented-pair { display: inline-grid; grid-template-columns: repeat(2, 1fr); align-self: flex-start; flex: none; isolation: isolate; padding: 3px; border-radius: 4px; background: #ffffff09; }
+.segmented-pair::before {
+  content: ""; grid-area: 1 / 1; pointer-events: none; border-radius: 2px; background: #ffffff12;
+  transform: translateX(0);
+}
+.segmented-pair:has(> button:last-child[aria-pressed="true"])::before { transform: translateX(100%); }
+.segmented-pair button:first-child { grid-area: 1 / 1; }
+.segmented-pair button:last-child { grid-area: 1 / 2; }
+@media (prefers-reduced-motion: no-preference) {
+  .segmented-pair::before { transition: transform 180ms var(--ease); }
+}
+.segmented-pair button { z-index: 1; min-height: 27px; padding: 3px 10px; border-radius: 2px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.segmented-pair button[aria-pressed="true"] { color: var(--ink); }
+.segmented-pair button:hover { color: var(--ink); }

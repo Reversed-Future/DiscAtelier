@@ -96,8 +96,11 @@ button:active { transform: scale(.98); }
 .fade-notice[inert] { pointer-events: none; }
 /* Keep a short opacity-only fade despite the global reduced-motion reset. */
 @media (prefers-reduced-motion: reduce) { .fade-notice { transition: opacity 125ms var(--ease) !important; } }
-.toast { position: fixed; z-index: 50; bottom: 35px; left: 50%; transform: translate(-50%, 12px); background: var(--ink); color: var(--surface); padding: 11px 20px; border-radius: 6px; opacity: 0; pointer-events: none; font-size: 12px; transition: opacity 180ms ease, transform 180ms var(--ease); }
-.toast.visible { opacity: 1; transform: translate(-50%, 0); }
+.toast { position: fixed; z-index: 50; bottom: 35px; left: 50%; transform: translate(-50%, 5px); background: var(--ink); color: var(--surface); padding: 11px 20px; border-radius: 6px; opacity: 0; pointer-events: none; font-size: 12px; transition: opacity 150ms ease, transform 150ms ease; }
+.toast[data-shown="true"] { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) {
+  .toast { transition: none; transform: translateX(-50%); }
+}
 @media (hover: hover) and (pointer: fine) { #tools-popover .collection-menu-main > button:hover { background: #ffffff0a; } .top-actions button:hover { color: #fff; } }
 @media (max-width: 950px) {
   .topbar { margin-left: 28px; margin-right: 28px; }

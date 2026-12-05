@@ -23,7 +23,7 @@ export const settingsGroups = [
       { id: 'models', label: 'Whisper 模型', keywords: 'AI 字幕 下载 卸载 导入 Hugging Face HF-Mirror Tiny Base Small Medium Large Turbo' },
     ] },
     { id: 'audio', label: '音效均衡器', icon: 'volume', sections: [
-      { id: 'equalizer', label: '音效均衡器', keywords: 'EQ 频段 预设 增益' },
+      { id: 'equalizer', label: '均衡器 · VLC', keywords: 'EQ 频段 预设 增益' },
     ] },
   ] },
   { label: '资料与服务', pages: [

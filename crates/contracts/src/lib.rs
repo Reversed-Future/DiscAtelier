@@ -114,6 +114,14 @@ pub struct UpdateCopy {
     pub expected_revision: i64,
     pub copy: CopyDraft,
 }
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TagMatchMode {
+    #[default]
+    Any,
+    All,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryQuery {

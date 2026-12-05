@@ -1,1 +1,1 @@
-export { useFloatingLayer as usePlaybackLayer } from '../ui/useFloatingLayer';
+export { useDockLayer as usePlaybackLayer } from '../ui/useFloatingLayer';

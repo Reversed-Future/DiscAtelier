@@ -1,4 +1,5 @@
 import '../ui/paneSwitch.css';
+import '../ui/segmentedPair.css';
 import { useEffect, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { LibraryCopy } from '../library/types';
@@ -41,7 +42,7 @@ export function CollectionVideoChapters({ item, metadata, enabled, physical, has
   }
   if (!metadata?.work) return <>{physical}</>;
   return <div className="collection-video-chapters">
-    {hasPhysical && <nav className="chapter-source-switch" aria-label="章节内容"><button type="button" aria-pressed={tab === 'physical'} onClick={() => setTab('physical')}>实体收录</button><button type="button" aria-pressed={tab === 'work'} onClick={() => setTab('work')}>作品分集</button></nav>}
+    {hasPhysical && <nav className="chapter-source-switch segmented-pair" aria-label="章节内容"><button type="button" aria-pressed={tab === 'physical'} onClick={() => setTab('physical')}>实体收录</button><button type="button" aria-pressed={tab === 'work'} onClick={() => setTab('work')}>作品分集</button></nav>}
     <div className="chapter-source-body pane-stack persistent-pages">
       {hasPhysical && <div className="chapter-source-page" inert={!physicalVisible}>{physical}</div>}
       <div className="chapter-source-page" inert={physicalVisible}>

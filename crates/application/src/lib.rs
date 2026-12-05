@@ -188,6 +188,16 @@ impl<R: LibraryRepository> LibraryService<R> {
         tags: &[String],
         artist: &str,
     ) -> Result<LibrarySnapshot, AppError> {
+        self.list_shelf_with_mode(query, tags, artist, TagMatchMode::Any)
+    }
+
+    pub fn list_shelf_with_mode(
+        &self,
+        query: LibraryQuery,
+        tags: &[String],
+        artist: &str,
+        mode: TagMatchMode,
+    ) -> Result<LibrarySnapshot, AppError> {
         if !categories()
             .iter()
             .any(|entry| entry.id == query.category_id)
@@ -200,7 +210,7 @@ impl<R: LibraryRepository> LibraryService<R> {
             return Err(AppError::new("validation", "搜索条件无效"));
         }
         let mut copies = self.repository.list(&query)?;
-        let (tag_options, artist_options) = shelf::filter(&mut copies, tags, artist);
+        let (tag_options, artist_options) = shelf::filter(&mut copies, tags, artist, mode);
         let mut totals: BTreeMap<String, i128> = BTreeMap::new();
         let mut owned_count = 0;
         let mut unpriced_count = 0;

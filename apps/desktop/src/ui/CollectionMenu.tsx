@@ -47,7 +47,8 @@ export function CollectionMenu({ page, onPage, query, snapshot, organize, onQuer
         onClick={() => choose(() => onQuery({ ...query, status: item.id === 'all' ? null : item.id }))}>{item.label}</button>)}
     </div>
     <div className="shelf-filter-controls">
-      <ShelfTagFilter options={snapshot?.tagOptions ?? []} value={query.tags ?? []} onChange={tags => onQuery({ ...query, tags })}/>
+      <ShelfTagFilter options={snapshot?.tagOptions ?? []} value={query.tags ?? []}
+        mode={query.tagMatchMode ?? 'any'} onModeChange={tagMatchMode => onQuery({ ...query, tagMatchMode })} onChange={tags => onQuery({ ...query, tags })}/>
       {query.categoryId === 'music' && <button ref={artistButton} type="button" className="shelf-artist-filter" aria-label="按歌手展示" onClick={() => onPage('artists')}>
         <span>歌手</span><strong>{query.artist || '全部歌手'}</strong><span aria-hidden="true">›</span></button>}
     </div>
