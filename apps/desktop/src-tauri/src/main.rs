@@ -310,6 +310,7 @@ fn main() {
             models::model_release,
             models::model_source_preview,
             commands::library_list,
+            commands::library_available_tags,
             library_startup::library_retry_open,
             commands::library_move,
             commands::library_content,

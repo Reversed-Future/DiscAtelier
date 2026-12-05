@@ -407,3 +407,26 @@ fn editing_shared_tags_updates_all_copies_and_can_clear_the_last_tag() {
         assert!(result.copies.iter().all(|copy| copy.edition.tags == tags));
     }
 }
+
+#[test]
+fn available_tags_span_categories_and_exclude_deleted_editions() {
+    let dir = database();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    assert!(service.available_tags().unwrap().is_empty());
+    for (category, extra) in [("music", "CD"), ("video", "BD")] {
+        let mut draft = request();
+        let edition = draft.edition.as_mut().unwrap();
+        edition.category_id = category.into();
+        edition.tags = vec!["初回".into(), extra.into()];
+        service.create(draft).unwrap();
+    }
+    assert_eq!(service.available_tags().unwrap(), ["BD", "CD", "初回"]);
+    let music = service.list(query()).unwrap().copies.remove(0);
+    service.delete(discatelier_contracts::DeleteCopy {
+        request_id: Uuid::new_v4().to_string(), id: music.id, expected_revision: music.revision,
+    }).unwrap();
+    assert_eq!(service.available_tags().unwrap(), ["BD", "初回"]);
+    let deleted = service.recently_deleted().unwrap().remove(0);
+    service.restore_deleted(&deleted.deletion_id).unwrap();
+    assert_eq!(service.available_tags().unwrap(), ["BD", "CD", "初回"]);
+}

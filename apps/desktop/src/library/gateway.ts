@@ -4,6 +4,7 @@ import { logEvent } from '../logging';
 
 /** All storage access crosses this port; UI cannot issue SQL or filesystem calls. */
 export const library: LibraryGateway = {
+  availableTags: () => invoke('library_available_tags'),
   move: (copyId,beforeId) => invoke('library_move', {copyId,beforeId}),
   content: editionId => invoke('library_content', { editionId }),
   saveContent: (editionId, content) => invoke('library_content_save', { editionId, content }),

@@ -37,6 +37,7 @@ export interface DeletedCollection {
 }
 export interface DeleteCopy { requestId: string; id: string; expectedRevision: number }
 export interface LibraryGateway {
+  availableTags(): Promise<string[]>;
   move(copyId: string, beforeId: string | null): Promise<void>;
   content(editionId: string): Promise<import('../metadata/gateway').EditionContent | null>;
   saveContent(editionId: string, content: import('../metadata/gateway').EditionContent): Promise<void>;

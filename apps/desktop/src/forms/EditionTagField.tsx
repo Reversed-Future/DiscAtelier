@@ -1,16 +1,31 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type Ref } from 'react';
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
+import { ExistingEditionTags } from './ExistingEditionTags';
 import './editionTags.css';
+
+const tagMotion = { duration: 0.22, ease: [0.23, 1, 0.32, 1] as const };
+
+function EditionTagChip({ tag, ref, onRemove }: { tag: string; ref?: Ref<HTMLSpanElement>; onRemove(): void }) {
+  const present = useIsPresent();
+  const reducedMotion = useReducedMotion();
+  return <motion.span ref={ref} layout={reducedMotion ? false : 'position'} transition={tagMotion}
+    className="edition-tag-chip" inert={!present}>
+    <motion.i className="edition-tag-fill" aria-hidden="true"
+      initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} exit={{ scaleX: 0 }}
+      transition={reducedMotion ? { duration: 0 } : tagMotion}/>
+    <span>{tag}</span>
+    <button type="button" aria-label={`移除标签「${tag}」`} onClick={onRemove}>×</button>
+  </motion.span>;
+}
 
 export function EditionTagField({ tags, onChange }: { tags: string[]; onChange(tags: string[]): void }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [lastConfirmed, setLastConfirmed] = useState<string | null>(null);
+  const reducedMotion = useReducedMotion();
   const [draft, setDraft] = useState('');
   const [feedback, setFeedback] = useState('');
 
-  function confirm() {
-    const tag = draft.trim();
-    if (!tag) { setDraft(''); return; }
+  function addTag(tag: string) {
     if (tags.includes(tag)) {
       setFeedback('这个标签已添加');
     } else {
@@ -22,11 +37,15 @@ export function EditionTagField({ tags, onChange }: { tags: string[]; onChange(t
         setFeedback('每个版本最多可添加 32 个标签');
         return;
       }
-      setLastConfirmed(tag);
       onChange([...tags, tag]);
       setFeedback('');
     }
-    setDraft('');
+    return true;
+  }
+
+  function removeTag(tag: string) {
+    onChange(tags.filter(item => item !== tag));
+    setFeedback('');
   }
 
   return <div className="edition-tag-field">
@@ -34,23 +53,28 @@ export function EditionTagField({ tags, onChange }: { tags: string[]; onChange(t
     <div className="edition-tag-box" onClick={event => {
       if (event.target === event.currentTarget) input.current?.focus();
     }}>
-      {tags.map(tag => <span className="edition-tag-chip" key={tag} data-enter={tag === lastConfirmed || undefined}>
-        <span>{tag}</span>
-        <button type="button" aria-label={`移除标签「${tag}」`} onClick={() => {
-          onChange(tags.filter(item => item !== tag));
-          setFeedback('');
+      <AnimatePresence initial={false} mode="popLayout">
+        {tags.map(tag => <EditionTagChip key={tag} tag={tag} onRemove={() => {
+          removeTag(tag);
           input.current?.focus();
-        }}>×</button>
-      </span>)}
-      <input id={id} ref={input} aria-label="自定义标签" placeholder="输入标签，按回车添加" autoComplete="off"
+        }}/>)}
+      </AnimatePresence>
+      <motion.input layout={reducedMotion ? false : 'position'} transition={tagMotion}
+        id={id} ref={input} aria-label="自定义标签" placeholder="输入标签，按回车添加" autoComplete="off"
         value={draft} aria-describedby={feedback ? id + '-feedback' : undefined}
         onChange={event => { setDraft(event.target.value); setFeedback(''); }}
         onKeyDown={event => {
           if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
           event.preventDefault();
-          if (!event.repeat) confirm();
+          if (event.repeat) return;
+          const tag = draft.trim();
+          if (!tag || addTag(tag)) setDraft('');
         }}/>
     </div>
+    <ExistingEditionTags selected={tags} onToggle={tag => {
+      if (tags.includes(tag)) removeTag(tag);
+      else addTag(tag);
+    }}/>
     {feedback && <small id={id + '-feedback'} role="status">{feedback}</small>}
   </div>;
 }

@@ -113,6 +113,9 @@ impl LibraryRepository for SqliteLibrary {
     fn import_copy(&mut self, request: &ImportCopy) -> Result<String, AppError> {
         imports::create(&mut self.connection, request, &self.prepared_models)
     }
+    fn available_tags(&self) -> Result<Vec<String>, AppError> {
+        edition_tags::available(&self.connection)
+    }
     fn list(&self, query: &LibraryQuery) -> Result<Vec<LibraryCopy>, AppError> {
         reads::list(&self.connection, query)
     }

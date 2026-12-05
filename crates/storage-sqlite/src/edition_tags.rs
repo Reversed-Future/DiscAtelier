@@ -30,3 +30,13 @@ pub fn load(db: &Connection) -> Result<HashMap<String, Vec<String>>, AppError> {
     }
     Ok(tags)
 }
+
+pub fn available(db: &Connection) -> Result<Vec<String>, AppError> {
+    let mut statement = db.prepare(
+        "SELECT DISTINCT t.tag FROM edition_tags t
+         WHERE EXISTS (SELECT 1 FROM active_copies c WHERE c.edition_id=t.edition_id)
+         ORDER BY t.tag"
+    ).map_err(db_error)?;
+    let tags = statement.query_map([], |row| row.get(0)).map_err(db_error)?;
+    tags.collect::<rusqlite::Result<_>>().map_err(db_error)
+}

@@ -49,6 +49,7 @@ pub trait LibraryRepository: Send {
         external_id: &str,
     ) -> Result<Option<LibraryCopy>, AppError>;
     fn import_copy(&mut self, request: &ImportCopy) -> Result<String, AppError>;
+    fn available_tags(&self) -> Result<Vec<String>, AppError>;
     fn list(&self, query: &LibraryQuery) -> Result<Vec<LibraryCopy>, AppError>;
     fn create(&mut self, request: &CreateCopy) -> Result<String, AppError>;
     fn update_purchases(&mut self, request_id: &str, edits: &[PurchaseEdit]) -> Result<String, AppError>;
@@ -156,6 +157,9 @@ impl<R: LibraryRepository> LibraryService<R> {
     }
     pub fn new(repository: R) -> Self {
         Self { repository }
+    }
+    pub fn available_tags(&self) -> Result<Vec<String>, AppError> {
+        self.repository.available_tags()
     }
     pub fn list(&self, query: LibraryQuery) -> Result<LibrarySnapshot, AppError> {
         self.list_shelf(query, &[], "")
