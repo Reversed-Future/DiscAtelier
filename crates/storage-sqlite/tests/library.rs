@@ -371,7 +371,7 @@ fn schema_20_gains_empty_tags_without_reimporting_old_media() {
     old.create(request()).unwrap();
     drop(old);
     let db = rusqlite::Connection::open(dir.join("library.sqlite3")).unwrap();
-    db.execute_batch("DROP TABLE edition_tags; DELETE FROM schema_migrations WHERE version=21; PRAGMA user_version=20;").unwrap();
+    db.execute_batch("DROP TABLE tag_presets; DROP TABLE edition_tags; DELETE FROM schema_migrations WHERE version>=21; PRAGMA user_version=20;").unwrap();
     drop(db);
     std::fs::write(dir.join("local-files.json"), b"obsolete sidecar").unwrap();
     let service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
@@ -429,4 +429,34 @@ fn available_tags_span_categories_and_exclude_deleted_editions() {
     let deleted = service.recently_deleted().unwrap().remove(0);
     service.restore_deleted(&deleted.deletion_id).unwrap();
     assert_eq!(service.available_tags().unwrap(), ["BD", "CD", "初回"]);
+}
+
+#[test]
+fn manages_tags_across_editions_and_preserves_unused_presets_in_backups() {
+    let dir = database();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    service.manage_tag(None, Some("预设")).unwrap();
+    for category in ["music", "video"] {
+        let mut draft = request();
+        let edition = draft.edition.as_mut().unwrap();
+        edition.category_id = category.into();
+        edition.tags = vec!["旧名".into(), "另一个".into()];
+        service.create(draft).unwrap();
+    }
+    let before = service.list(query()).unwrap().copies[0].edition_revision;
+    assert!(service.manage_tag(Some("旧名"), Some("预设")).is_err());
+    assert!(service.manage_tag(None, Some(" ")).is_err());
+    service.manage_tag(Some("旧名"), Some("新名")).unwrap();
+    for category in ["music", "video"] {
+        let item = service.list(LibraryQuery {category_id:category.into(), ..query()}).unwrap().copies.remove(0);
+        assert_eq!(item.edition.tags, ["新名", "另一个"]);
+    }
+    assert_eq!(service.list(query()).unwrap().copies[0].edition_revision, before + 1);
+    service.manage_tag(Some("新名"), None).unwrap();
+    assert_eq!(service.available_tags().unwrap(), ["另一个","预设"]);
+    let backup = service.backup().unwrap();
+    service.manage_tag(Some("预设"), None).unwrap();
+    let restore = service.prepare_restore(backup).unwrap();
+    service.restore(restore.token).unwrap();
+    assert_eq!(service.available_tags().unwrap(), ["另一个","预设"]);
 }

@@ -4,7 +4,7 @@ use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
-const MIGRATIONS: [&str; 21] = [
+const MIGRATIONS: [&str; 22] = [
     include_str!("../migrations/001_library.sql"),
     include_str!("../migrations/002_edition_assets.sql"),
     include_str!("../migrations/003_sources.sql"),
@@ -26,6 +26,7 @@ const MIGRATIONS: [&str; 21] = [
     include_str!("../migrations/019_recently_deleted.sql"),
     include_str!("../migrations/020_local_media.sql"),
     include_str!("../migrations/021_edition_tags.sql"),
+    include_str!("../migrations/022_tag_presets.sql"),
 ];
 pub fn apply_staged(connection: &mut Connection) -> Result<(), AppError> {
     apply_mode(connection, None)

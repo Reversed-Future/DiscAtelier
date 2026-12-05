@@ -1,0 +1,1 @@
+CREATE TABLE tag_presets (tag TEXT NOT NULL PRIMARY KEY);

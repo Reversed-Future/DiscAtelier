@@ -13,7 +13,7 @@ import { StartupUpdateNotice } from './settings/StartupUpdateNotice';
 import { OpticalJumpPrompt } from './optical/OpticalJumpPrompt';
 import { CollectionMenu, type ToolsPage } from './ui/CollectionMenu';
 import { settleContent } from './ui/motion';
-import { shelfDefaults, shelfKey } from './collection/shelfPreferences';
+import { shelfDefaults, shelfKey, saveShelfDefaults, replaceShelfTag } from './collection/shelfPreferences';
 import { Browse } from './collection/Browse';
 import { Inspection } from './collection/Inspection';
 import { AddCopy } from './forms/AddCopy';
@@ -140,9 +140,11 @@ export function App() {
     const filter: LibraryQuery = { categoryId, status: query.status, query: '', tags: query.tags };
     const key = shelfKey(filter);
     if (snapshots.current.has(key) || prefetched.current.has(key)) return;
+    const cache = snapshots.current;
     prefetched.current.add(key);
     void library.list(filter).then(value => {
-      snapshots.current.set(key, value);
+      if (snapshots.current !== cache) return;
+      cache.set(key, value);
       if (filter.categoryId === 'video') value.copies.slice(0, 8).forEach(copy => prefetchVideoMetadata(copy.editionId, copy.editionRevision));
     }).catch(() => prefetched.current.delete(key));
   }, [snapshot?.ownedCount, query.categoryId, query.status, query.tags]);
@@ -325,6 +327,13 @@ export function App() {
       setInspected(null); setSelectedId(''); setQuery({ categoryId: 'music', status: null, query: '' }); notify('收藏已恢复');
     }}/>}
     {settingsPage && <Settings initialPage={settingsPage} libraryAvailable={!!snapshot}
+      onTagChanged={(old, next) => {
+        snapshots.current = new Map();
+        prefetched.current.clear();
+        setQuery(current => ({ ...current, tags: replaceShelfTag(current.tags ?? [], old, next) }));
+        const defaults = shelfDefaults();
+        if (old && defaults.tags.includes(old)) saveShelfDefaults({ ...defaults, tags: replaceShelfTag(defaults.tags, old, next) });
+      }}
       onRecovered={() => { snapshots.current.clear(); void refresh(query); }}
       onClose={() => setSettingsPage(null)}
       onRestore={() => { setSettingsPage(null); setRestoring(true); }}/>}

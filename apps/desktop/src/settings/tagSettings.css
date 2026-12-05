@@ -1,0 +1,14 @@
+.tag-management form, .managed-tag { display: flex; align-items: center; gap: 10px; }
+.tag-management input { flex: 1; min-width: 0; }
+.tag-name-entry { position: relative; display: flex; flex: 1; min-width: 0; }
+.tag-name-entry input { padding-inline-end: 36px; }
+.tag-name-entry > .loading-indicator { position: absolute; inset-inline-end: 10px; top: 50%; transform: translateY(-50%); }
+.managed-tag-list { position: relative; min-height: 48px; margin-top: 12px; }
+.managed-tag-list > .setting-hint { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; pointer-events: none; }
+.managed-tag-list ul { list-style: none; margin: 0; padding: 0; }
+.managed-tag-list li { overflow: clip; }
+.managed-tag { min-height: 48px; border-bottom: 1px solid var(--line); }
+.managed-tag form { width: 100%; }
+.managed-tag > span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.managed-tag small { color: var(--muted); }
+.managed-tag button { flex: none; }

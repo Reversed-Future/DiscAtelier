@@ -113,6 +113,9 @@ impl LibraryRepository for SqliteLibrary {
     fn import_copy(&mut self, request: &ImportCopy) -> Result<String, AppError> {
         imports::create(&mut self.connection, request, &self.prepared_models)
     }
+    fn manage_tag(&mut self, original: Option<&str>, replacement: Option<&str>) -> Result<Vec<String>, AppError> {
+        edition_tags::manage(&mut self.connection, original, replacement)
+    }
     fn available_tags(&self) -> Result<Vec<String>, AppError> {
         edition_tags::available(&self.connection)
     }

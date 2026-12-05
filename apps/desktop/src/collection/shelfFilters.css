@@ -27,10 +27,13 @@
 .shelf-artist-filter strong { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .shelf-artist-filter > :last-child { font-size: 16px; color: var(--muted); }
 .shelf-defaults { display: grid; gap: 10px; margin-top: 24px; border-top: 1px solid var(--line); padding-top: 20px; }
-.shelf-defaults h4 { margin: 0 0 6px; }
+.window-settings h4 { margin: 0 0 6px; }
 .window-settings .shelf-defaults > label { display: flex; }
 .startup-tags { min-width: 0; margin-top: 6px; }
 .startup-tags h5 { margin: 0 0 8px; font-size: 13px; line-height: 1.5; font-weight: 600; color: var(--ink); }
 .startup-tags .shelf-tag-options { gap: 6px; padding: 0; max-height: none; overflow: visible; }
 .startup-tags button { max-width: 100%; padding: 4px 8px; font-size: 11px; line-height: 1.5; font-weight: 400; }
 .startup-tags button[aria-pressed=true] { background: #ffffff0a; }
+
+.window-close-setting { display: grid; gap: 10px; }
+.window-close-setting .setting-hint { margin: 0; }

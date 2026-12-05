@@ -53,6 +53,10 @@ pub async fn library_move(
     .await
 }
 #[tauri::command]
+pub async fn library_manage_tag(state: tauri::State<'_, LibraryState>, original: Option<String>, replacement: Option<String>) -> Result<Vec<String>, AppError> {
+    run(state.inner().clone(), move |service| service.manage_tag(original.as_deref(), replacement.as_deref())).await
+}
+#[tauri::command]
 pub async fn library_available_tags(state: tauri::State<'_, LibraryState>) -> Result<Vec<String>, AppError> {
     run(state.inner().clone(), |service| service.available_tags()).await
 }

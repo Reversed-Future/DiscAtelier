@@ -49,6 +49,7 @@ pub trait LibraryRepository: Send {
         external_id: &str,
     ) -> Result<Option<LibraryCopy>, AppError>;
     fn import_copy(&mut self, request: &ImportCopy) -> Result<String, AppError>;
+    fn manage_tag(&mut self, original: Option<&str>, replacement: Option<&str>) -> Result<Vec<String>, AppError>;
     fn available_tags(&self) -> Result<Vec<String>, AppError>;
     fn list(&self, query: &LibraryQuery) -> Result<Vec<LibraryCopy>, AppError>;
     fn create(&mut self, request: &CreateCopy) -> Result<String, AppError>;
@@ -164,6 +165,15 @@ impl<R: LibraryRepository> LibraryService<R> {
     }
     pub fn new(repository: R) -> Self {
         Self { repository }
+    }
+    pub fn manage_tag(&mut self, original: Option<&str>, replacement: Option<&str>) -> Result<Vec<String>, AppError> {
+        if original == replacement {
+            return Err(AppError::new("validation", "请填写新的标签名称"));
+        }
+        for tag in original.into_iter().chain(replacement) {
+            discatelier_domain::validate_tag(tag).map_err(|e| AppError::new("validation", e))?;
+        }
+        self.repository.manage_tag(original, replacement)
     }
     pub fn available_tags(&self) -> Result<Vec<String>, AppError> {
         self.repository.available_tags()

@@ -6,6 +6,13 @@ fn bounded(value: &str, max: usize, field: &str) -> Result<(), String> {
     }
     Ok(())
 }
+pub fn validate_tag(tag: &str) -> Result<(), String> {
+    bounded(tag, 64, "标签")?;
+    if tag.is_empty() || tag.trim() != tag {
+        return Err("标签不能为空或以空格开头结尾".into());
+    }
+    Ok(())
+}
 pub fn validate_edition(value: &EditionDraft) -> Result<(), String> {
     if value.title.trim().is_empty() {
         return Err("请填写名称".into());
@@ -23,8 +30,8 @@ pub fn validate_edition(value: &EditionDraft) -> Result<(), String> {
     bounded(&value.catalog_number, 200, "品番")?;
     let mut seen = std::collections::HashSet::new();
     for tag in &value.tags {
-        bounded(tag, 64, "标签")?;
-        if tag.is_empty() || tag.trim() != tag || !seen.insert(tag) {
+        validate_tag(tag)?;
+        if !seen.insert(tag) {
             return Err("标签不能为空、重复或以空格开头结尾".into());
         }
     }

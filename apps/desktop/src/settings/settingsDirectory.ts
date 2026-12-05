@@ -2,6 +2,7 @@ export const settingsGroups = [
   { label: '收藏与工具', pages: [
     { id: 'data', label: '收藏数据', icon: 'archive', sections: [
       { id: 'backups', label: '存储与备份', keywords: '数据位置 目录 路径 创建 恢复 收藏 封面 模型 整库搬家 迁移包 导出 导入 媒体文件重定位 盘符' },
+      { id: 'tags', label: '自定义标签', keywords: '管理 创建 新建 重命名 删除 音乐 影片 版本' },
       { id: 'trash', label: '最近删除', keywords: '回收站 还原 恢复 清空 永久删除 30 天' },
       { id: 'logs', label: '诊断日志', keywords: '报错 复制 导出 log' },
     ] },
