@@ -42,7 +42,7 @@ export function useShelfNavigation(root: RefObject<HTMLDivElement | null>, items
       const remaining = destination - visual;
       // Ease one continuous centre position towards the latest destination.
       // Limit travel per frame to the strip of covers already mounted.
-      const travel = Math.min(1.5, Math.abs(remaining) * -Math.expm1(-elapsed / 86));
+      const travel = Math.min(1, Math.abs(remaining) * -Math.expm1(-elapsed / 48));
       visual = reduced.matches || Math.abs(remaining) < 0.006
         ? destination : visual + Math.sign(remaining) * travel;
       shelf.dataset.wheeling = 'true';
@@ -61,7 +61,7 @@ export function useShelfNavigation(root: RefObject<HTMLDivElement | null>, items
       if (!(target instanceof HTMLElement) || !(target === document.body || target === shelf || target.closest('.record-sleeve, .categories button'))) return;
       event.preventDefault();
       reset();
-      position = destination = clamp(position + (event.key === 'ArrowRight' ? 1 : -1));
+      visual = position = destination = clamp(position + (event.key === 'ArrowRight' ? 1 : -1));
       move(position, true);
     }
     function wheel(event: WheelEvent) {

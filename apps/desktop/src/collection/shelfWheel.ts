@@ -4,8 +4,6 @@ type ShelfWheelEvent = WheelEvent & {
   readonly momentum?: boolean;
 };
 
-const coversPerMouseNotch = 3;
-
 // WebView2 exposes native wheel ticks in units of 120, scaled to CSS pixels
 // and truncated to an integer. Scroll distance also depends on Windows settings.
 function wholeTicks(event: ShelfWheelEvent, delta: number, horizontal: boolean) {
@@ -33,10 +31,10 @@ export function createShelfWheelReader() {
     }
     previous = now;
     direction = sign;
-    const count = wholeTicks(event, delta, horizontal);
     if (!event.momentum && !(event.deltaX && event.deltaY) && !continuous) {
-      if (count) return sign * count * coversPerMouseNotch;
-      if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return sign * coversPerMouseNotch;
+      const notches = wholeTicks(event, delta, horizontal);
+      if (notches) return sign * notches;
+      if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return sign;
     }
     continuous = true;
     if (now - lastStep < 160) return 0;
