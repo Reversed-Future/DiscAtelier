@@ -10,7 +10,7 @@ import { Cover } from './Cover';
 import { loadStaticArtwork } from '../library/static-artwork-cache';
 import { ARTWORK_MOTION_DURATION, ARTWORK_MOTION_EASING, createArtworkMotion } from './artwork-motion';
 
-export function useCollectionArtwork(item: LibraryCopy | undefined, active: boolean, inspecting: boolean, metadata: VideoMetadata | null, partId: string, instantFlip: boolean) {
+export function useCollectionArtwork(item: LibraryCopy | undefined, active: boolean, inspecting: boolean, metadata: VideoMetadata | null, partId: string, instantFlip: boolean, covered = false) {
   const [container] = useState(() => { const node = document.createElement('div'); node.className = 'shared-artwork'; return node; });
   const [shelf, shelfRef] = useState<HTMLDivElement | null>(null);
   const [inspection, inspectionRef] = useState<HTMLDivElement | null>(null);
@@ -98,7 +98,7 @@ export function useCollectionArtwork(item: LibraryCopy | undefined, active: bool
   const coverUrl = cover && cover.assetId === item?.coverAssetId ? cover.url : '';
   const portal = active && item ? createPortal(
     metadata?.parts?.length === 2 ? <VideoPartCards item={item} metadata={metadata} activeId={partId} instant={instantFlip}/> : item.modelAssetId
-      ? <ModelView assetId={item.modelAssetId} enabled={inspecting} visible={inspecting && phase === 'inspection'} interactive={inspecting && phase === 'inspection'} onReady={ready} onBusy={setBusy} fallback={
+      ? <ModelView assetId={item.modelAssetId} enabled={inspecting} visible={inspecting && phase === 'inspection'} interactive={!covered && inspecting && phase === 'inspection'} onReady={ready} onBusy={setBusy} fallback={
         <ModelPreview assetId={item.modelAssetId} authored={!item.coverAssetId} fallback={<Cover edition={item.edition} assetId={item.coverAssetId} preloadedUrl={coverUrl}/>}/>}/>
       : <div className="physical-case"><Cover edition={item.edition} assetId={item.coverAssetId} preloadedUrl={coverUrl}/></div>,
     container,

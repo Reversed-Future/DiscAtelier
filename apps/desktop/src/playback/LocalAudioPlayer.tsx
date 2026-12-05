@@ -12,6 +12,7 @@ import { PlaybackControls } from './PlaybackControls';
 import { usePlaybackLayer } from './usePlaybackLayer';
 import type { PlaybackController } from './usePlayback';
 import { AudioContentTabs } from './AudioContentTabs';
+import { QueueHistoryPages } from './QueueHistoryPages';
 import { QueueTrackButton } from './QueueTrackButton';
 import { useLinkedLyricSong } from './useLinkedLyricSong';
 import { useSystemMediaSource } from './useSystemMediaSource';
@@ -44,15 +45,15 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   const dockRoot = useRef<HTMLDivElement>(null);
   const [repeat, setRepeat] = useState<'list' | 'one'>(() => localStorage.getItem('discatelier.local-repeat') === 'one' ? 'one' : 'list');
   useEffect(() => {
-    if (!dockOpen) return;
+    if (!dockOpen || player.confirmation.title !== null) return;
     const pointer = (event: PointerEvent) => {
       if (event.target instanceof Element && event.target.closest('.app-context-menu')) return;
       if (!dockRoot.current?.contains(event.target as Node)) setDockOpen(false);
     };
     document.addEventListener('pointerdown', pointer, true);
     return () => document.removeEventListener('pointerdown', pointer, true);
-  }, [dockOpen]);
-  const { closing, close: closePlayer } = usePlayerClose(player);
+  }, [dockOpen, player.confirmation.title]);
+  const { closing, close: closePlayer, stop } = usePlayerClose(player);
   const host = usePlaybackLayer();
   const advanced = useRef('');
   const source = player.snapshot?.source;
@@ -162,13 +163,13 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
     for (let at = start; at !== end; at += direction) if (tracks[at].binding) return at;
     return -1;
   }
-  function play(index: number, keepDock = false) {
+  function play(index: number, transportSession?: string) {
     const item = tracks[index];
-    if (item?.binding) void player.startLocal(copyId, item.binding.path, !keepDock);
+    if (item?.binding) void player.startLocal(copyId, item.binding.path, transportSession);
   }
-  function step(direction: 1 | -1, keepDock = false) {
+  function step(direction: 1 | -1) {
     const index = playable(current, direction);
-    if (index >= 0) play(index, keepDock);
+    if (index >= 0) play(index, player.snapshot?.sessionId);
   }
   const canPrevious = playable(current, -1) >= 0;
   const canNext = playable(current, 1) >= 0;
@@ -178,10 +179,10 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
     if (!snapshot || snapshot.phase !== 'ended' || advanced.current === snapshot.sessionId) return;
     advanced.current = snapshot.sessionId;
     const next = repeat === 'one' ? (tracks[current]?.binding ? current : -1) : playable(current, 1, true);
-    if (next >= 0) play(next, !player.open);
+    if (next >= 0) play(next, snapshot.sessionId);
   }, [player.snapshot?.phase, player.snapshot?.sessionId, current, tracks, copyId, player, repeat]);
 
-  useSystemMediaSource(player, { repeat, setRepeat, title: currentTitle || player.snapshot?.title || '', artist: copy?.edition.creator || '', album: copy?.edition.title || '', coverAssetId: copy?.coverAssetId || undefined, previous: canPrevious ? () => step(-1, !player.open) : undefined, next: canNext ? () => step(1, !player.open) : undefined });
+  useSystemMediaSource(player, { repeat, setRepeat, title: currentTitle || player.snapshot?.title || '', artist: copy?.edition.creator || '', album: copy?.edition.title || '', coverAssetId: copy?.coverAssetId || undefined, previous: canPrevious ? () => step(-1) : undefined, next: canNext ? () => step(1) : undefined });
 
   if (!player.snapshot || source?.mediaToken !== 'local-audio') return null;
 
@@ -192,15 +193,17 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
         <button className="icon-button" aria-label="打开播放界面" title="打开播放界面" onClick={() => { setDockOpen(false); player.show(); }}><Icon name="disc"/></button>
         <button className="icon-button" aria-label="收起播放列表" onClick={() => setDockOpen(false)}><Icon name="close"/></button>
       </div></header>
+      <QueueHistoryPages player={player} open={dockOpen} close={() => setDockOpen(false)} defaultHistory={false}>
       <div className="local-dock-album"><strong>{copy?.edition.title || '本地音乐'}</strong><span>{copy?.edition.creator}</span></div>
       <div className="music-queue-scroll">
         {tracks.map((item, index) => <QueueTrackButton key={item.order} dock number={item.number || index + 1}
-          current={index === current} title={item.title} onPlay={item.binding ? () => play(index, true) : undefined}/>)}
+          current={index === current} title={item.title} onPlay={item.binding ? () => play(index) : undefined}/>)}
         {!tracks.length && <p className="setting-hint">{contentReady ? '这个收藏还没有本地曲目' : '正在读取专辑曲目…'}</p>}
       </div>
+      </QueueHistoryPages>
       <footer className="music-dock-footer">
         <PlaybackControls player={player} showTitle={false} showVolume showEqualizer volumeLayout="vertical"
-          onPrevious={() => step(-1, true)} onNext={() => step(1, true)}
+          onPrevious={() => step(-1)} onNext={() => step(1)}
           canPrevious={canPrevious} canNext={canNext}
           repeat={repeat} onRepeat={() => setRepeat(value => value === 'list' ? 'one' : 'list')}/>
         {(error || player.error) && <p className="form-error" role="alert">{error || player.error}</p>}
@@ -233,7 +236,7 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
       </div>
     </div>
     <footer className="player-footer">
-      <PlaybackControls player={player} title={currentTitle} showVolume showEqualizer volumeLayout="vertical"
+      <PlaybackControls player={player} onStop={stop} title={currentTitle} showVolume showEqualizer volumeLayout="vertical"
         onPrevious={() => step(-1)} onNext={() => step(1)}
         canPrevious={canPrevious} canNext={canNext}
         repeat={repeat} onRepeat={() => setRepeat(value => value === 'list' ? 'one' : 'list')}/>

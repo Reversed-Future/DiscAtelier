@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 export type Phase = 'loading' | 'playing' | 'paused' | 'buffering' | 'stopping' | 'stopped' | 'ended' | 'failed' | 'interrupted';
+export interface PlaybackGuard { sessionId: string | null }
 export interface Source { mountPoint: string; mediaToken: string; playlist: string; label: string }
 export interface AudioTrack { id: number; title: string; language: string; codec: string; channels: number | null; selected: boolean }
 export interface PlaybackRecord {
@@ -7,6 +8,7 @@ export interface PlaybackRecord {
   positionSeconds: number; durationSeconds: number | null; watchedSeconds: number; completed: boolean; selectedAudio: number | null;
   dvdTitle: number | null; playbackMode: 'localAacs' | 'makeMkvFallback';
 }
+export interface HistoryEntry extends PlaybackRecord { collectionTitle?: string | null; discLabel?: string | null }
 export interface SubtitleTrack { id: number; title: string; language: string }
 export interface Snapshot extends PlaybackRecord {
   subtitleTracks?: SubtitleTrack[]; selectedSubtitle?: number | null;
@@ -17,7 +19,7 @@ export type Control = { action: 'subtitle'; id: number } | { action: 'pause'; pa
 export const isActive = (phase?: Phase) => !!phase && ['loading', 'playing', 'paused', 'buffering', 'stopping'].includes(phase);
 let viewportQueue: Promise<void> = Promise.resolve();
 export const playback = {
-  netease: (editionId: string, songId: number) => invoke<Snapshot>('netease_play', { editionId, songId }),
+  netease: (editionId: string, songId: number, guard: PlaybackGuard) => invoke<Snapshot>('netease_play', { editionId, songId, guard }),
   viewport: (viewport: { x: number; y: number; width: number; height: number; visible: boolean; clipTop?: number; clipBottom?: number; interactive?: boolean }) => {
     const update = viewportQueue.then(() => invoke<void>('playback_viewport', { viewport }));
     viewportQueue = update.catch(() => {});
@@ -30,11 +32,11 @@ export const playback = {
   snapshot: () => invoke<Snapshot | null>('playback_snapshot'),
   volume: () => invoke<number>('playback_volume_get'),
   rememberVolume: (volume: number) => invoke<number>('playback_volume_save', { volume }),
-  start: (mountPoint: string, token: string, playlist: string, resumeSeconds = 0, resumeTitle: number | null = null, resumeDuration: number | null = null) =>
-    invoke<Snapshot>('playback_start', { mountPoint, token, playlist, resumeSeconds, resumeTitle, resumeDuration }),
-  startLocal: (copyId: string, path: string) => invoke<Snapshot>('playback_start_local', { copyId, path }),
+  start: (mountPoint: string, token: string, playlist: string, resumeSeconds = 0, resumeTitle: number | null = null, resumeDuration: number | null, guard: PlaybackGuard) =>
+    invoke<Snapshot>('playback_start', { mountPoint, token, playlist, resumeSeconds, resumeTitle, resumeDuration, guard }),
+  startLocal: (copyId: string, path: string, guard: PlaybackGuard) => invoke<Snapshot>('playback_start_local', { copyId, path, guard }),
   control: (sessionId: string, control: Control) => invoke<void>('playback_control', { sessionId, control }),
-  history: () => invoke<PlaybackRecord[]>('playback_history'),
+  history: (current: PlaybackRecord | null) => invoke<HistoryEntry[]>('playback_history', { current }),
 };
 export function time(seconds: number | null) {
   if (seconds === null) return '—';

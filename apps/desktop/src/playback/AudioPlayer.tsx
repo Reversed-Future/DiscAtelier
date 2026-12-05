@@ -20,7 +20,7 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
   useSpacePause(player, player.open);
   const [tracks, setTracks] = useState<CdTrack[]>([]);
   const [error, setError] = useState('');
-  const { closing, close } = usePlayerClose(player);
+  const { closing, close, stop } = usePlayerClose(player);
   const source = player.snapshot?.source;
   const metadata = useCdMetadata(source?.mountPoint, source?.mediaToken);
   const presence = useOpticalPresence().find(value => value.mediaToken === source?.mediaToken);
@@ -65,10 +65,10 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
   const current = tracks.findIndex(t => `cd-track:${t.number}` === source?.playlist);
   const currentMetadata = metadata.tracks.find(track => track.number === tracks[current]?.number);
   const lyric = useLinkedLyricSong(linkedCopy?.editionId, tracks[current]?.number, presence?.discKey ?? null);
-  function play(index: number) {
-    if (source && tracks[index]) void player.start(source.mountPoint, source.mediaToken, `cd-track:${tracks[index].number}`, 0, null, player.open);
+  function play(index: number, transportSession?: string) {
+    if (source && tracks[index]) void player.start(source.mountPoint, source.mediaToken, `cd-track:${tracks[index].number}`, 0, null, null, transportSession);
   }
-  useSystemMediaSource(player, { title: currentMetadata?.title || player.snapshot?.title || '', artist: currentMetadata?.artist || '', album: currentMetadata?.album || '', coverAssetId: linkedCopy?.coverAssetId || undefined, previous: current > 0 ? () => play(current - 1) : undefined, next: current >= 0 && current < tracks.length - 1 ? () => play(current + 1) : undefined });
+  useSystemMediaSource(player, { title: currentMetadata?.title || player.snapshot?.title || '', artist: currentMetadata?.artist || '', album: currentMetadata?.album || '', coverAssetId: linkedCopy?.coverAssetId || undefined, previous: current > 0 ? () => play(current - 1, player.snapshot?.sessionId) : undefined, next: current >= 0 && current < tracks.length - 1 ? () => play(current + 1, player.snapshot?.sessionId) : undefined });
   if (!player.open) return null;
   return <section className="player-view audio-player" aria-label="CD 播放器" aria-busy={closing} data-closing={closing} data-enter="soft">
     <header className="player-header"><button className="text-button" onClick={() => void close()} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
@@ -94,8 +94,8 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
       </div>
     </div>
     <footer className="player-footer">
-      <PlaybackControls player={player} title={currentMetadata?.title} showVolume showEqualizer volumeLayout="vertical"
-        onPrevious={() => play(current - 1)} onNext={() => play(current + 1)}
+      <PlaybackControls player={player} onStop={stop} title={currentMetadata?.title} showVolume showEqualizer volumeLayout="vertical"
+        onPrevious={() => play(current - 1, player.snapshot?.sessionId)} onNext={() => play(current + 1, player.snapshot?.sessionId)}
         canPrevious={current > 0} canNext={current >= 0 && current < tracks.length - 1}/>
       {(error || player.error) && <p className="form-error" role="alert">{error || player.error}</p>}
     </footer>

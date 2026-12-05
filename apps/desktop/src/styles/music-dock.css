@@ -38,3 +38,11 @@
 @keyframes music-pulse { to { opacity: .3; } }
 @media (hover: hover) { .music-queue-track:hover, .music-album-tabs button:hover { color: var(--ink); } }
 @media (prefers-reduced-motion: reduce) { .music-dock-panel { transition: opacity 100ms ease, visibility 100ms; transform: none; } .music-dock-indicator[data-busy="true"] { animation: none; } .music-album-tabs button::after { transition: none; } }
+
+.queue-pages { justify-content: flex-start; }
+.queue-pages button { flex: none; }
+.queue-page-body { flex: 1; }
+.queue-page { display: flex; flex-direction: column; overflow: hidden; }
+.queue-page .playback-history { max-height: none; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.history-source { display: inline-flex; align-items: center; gap: 5px; }
+.history-source .icon { width: 14px; height: 14px; }

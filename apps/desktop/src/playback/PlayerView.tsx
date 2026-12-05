@@ -33,8 +33,9 @@ export function PlayerView({ player }: { player: PlaybackController }) {
   const live = useRef({ player, fullscreen, closing, episodesOpen: expanded });
   live.current = { player, fullscreen, closing, episodesOpen: expanded };
   const chrome = usePlayerChrome(fullscreen, expanded, !!player.snapshot?.paused);
+  const confirming = player.confirmation.title !== null;
   const menu = player.snapshot?.source.playlist === 'dvd-menu' || player.snapshot?.source.playlist === 'bd-menu';
-  const { surface, header, footer, error: surfaceError } = useVideoSurface(player.active && !closing, fullscreen, chrome.visible, menu, expanded);
+  const { surface, header, footer, error: surfaceError } = useVideoSurface(player.active && !closing && !confirming, fullscreen, chrome.visible, menu, expanded);
   useEffect(() => { if (!canEpisodes) setEpisodesOpen(false); }, [canEpisodes]);
   useEffect(() => { if (!player.active) setEpisodesOpen(false); }, [player.active]);
   function closeEpisodes() {
@@ -47,10 +48,10 @@ export function PlayerView({ player }: { player: PlaybackController }) {
     if (live.current.fullscreen) { void toggleFullscreen(); return; }
     void close();
   }
-  function playEpisode(index: number) {
+  function playEpisode(index: number, transportSession?: string) {
     const item = episodes.items[index];
     if (!item || index === episodes.currentIndex) return;
-    void player.startLocal(item.copyId, item.path);
+    void player.startLocal(item.copyId, item.path, transportSession);
   }
   function navigate(key: string) {
     const directions: Record<string, MenuDirection> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'activate' };
@@ -60,7 +61,7 @@ export function PlayerView({ player }: { player: PlaybackController }) {
     void current.control({ action: 'menu', direction: directions[key] });
     return true;
   }
-  useNativeVideoKeys(menu && player.active && !closing, key => {
+  useNativeVideoKeys(menu && player.active && !closing && !confirming, key => {
     if (key === ' ') {
       const paused = !!live.current.player.snapshot?.paused;
       // Resuming from a hidden paused state should not pop the controls open.
@@ -78,15 +79,15 @@ export function PlayerView({ player }: { player: PlaybackController }) {
     try { await playback.fullscreen(!live.current.fullscreen); setFullscreen(value => !value); if (menu) surface.current?.focus(); }
     catch (cause) { setError(errorMessage(cause)); }
   }
-  async function close() {
+  async function close(stop = false) {
     const current = live.current;
     if (current.closing || current.player.busy) return;
     setEpisodesOpen(false);
     setClosing(true);
-    if (current.player.active && current.player.snapshot?.phase !== 'loading' && !current.player.snapshot?.paused) {
-      if (!await current.player.control({ action: 'pause', paused: true })) { setClosing(false); return; }
-    } else if (current.player.snapshot?.phase === 'loading') {
+    if (stop || current.player.snapshot?.phase === 'loading') {
       if (!await current.player.control({ action: 'stop' })) { setClosing(false); return; }
+    } else if (current.player.active && !current.player.snapshot?.paused) {
+      if (!await current.player.control({ action: 'pause', paused: true })) { setClosing(false); return; }
     }
     try {
       await new Promise(resolve => setTimeout(resolve, playerExitDuration()));
@@ -96,16 +97,16 @@ export function PlayerView({ player }: { player: PlaybackController }) {
     } catch (cause) { setError(errorMessage(cause)); setClosing(false); }
   }
   useEffect(() => {
-    if (!menu || !player.active) return;
+    if (!menu || !player.active || confirming) return;
     // The native VLC surface sits above the DOM; give it keyboard focus so the
     // menu key sampler can receive arrows/Enter without an extra click.
     const timer = window.setTimeout(() => { void playback.focusVideo().catch(() => {}); }, 150);
     return () => window.clearTimeout(timer);
-  }, [menu, player.active]);
+  }, [menu, player.active, confirming]);
   useEffect(() => {
     if (menu) surface.current?.focus(); else back.current?.focus();
     const keyboard = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || document.querySelector('[popover]:popover-open')) return;
+      if (live.current.player.confirmation.title !== null || event.defaultPrevented || document.querySelector('[popover]:popover-open')) return;
       const { player: current } = live.current;
       const target = event.target as HTMLElement;
       if (event.key === 'Escape') {
@@ -147,10 +148,10 @@ export function PlayerView({ player }: { player: PlaybackController }) {
           onSelect={playEpisode} onClose={closeEpisodes}/>}
       </div>
       <div className="player-footer-inner">
-        <PlaybackControls player={player} extended showTitle={false} fullscreen={fullscreen} onToggleFullscreen={() => void toggleFullscreen()} onMenu={() => surface.current?.focus()}
+        <PlaybackControls player={player} onStop={() => void close(true)} extended showTitle={false} fullscreen={fullscreen} onToggleFullscreen={() => void toggleFullscreen()} onMenu={() => surface.current?.focus()}
           navigation="episode" episodesOpen={episodesExpanded} onToggleEpisodes={canEpisodes ? () => {setSubtitlePanel(false);setEpisodesOpen(value => !value)} : undefined}
-          onPrevious={canEpisodes ? () => playEpisode(episodes.currentIndex - 1) : undefined}
-          onNext={canEpisodes ? () => playEpisode(episodes.currentIndex + 1) : undefined}
+          onPrevious={canEpisodes ? () => playEpisode(episodes.currentIndex - 1, player.snapshot?.sessionId) : undefined}
+          onNext={canEpisodes ? () => playEpisode(episodes.currentIndex + 1, player.snapshot?.sessionId) : undefined}
           canPrevious={episodes.currentIndex > 0} canNext={episodes.currentIndex >= 0 && episodes.currentIndex < episodes.items.length - 1}/>
         {(error || surfaceError || player.error) && <p className="form-error" role="alert">{error || surfaceError || player.error}</p>}
       </div>

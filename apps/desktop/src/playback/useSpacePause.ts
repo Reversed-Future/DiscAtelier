@@ -7,7 +7,7 @@ export function useSpacePause(player: PlaybackController, enabled = true) {
   live.current = { player, enabled };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!live.current.enabled || event.code !== 'Space' || event.repeat || event.defaultPrevented
+      if (live.current.player.confirmation.title !== null || !live.current.enabled || event.code !== 'Space' || event.repeat || event.defaultPrevented
         || event.ctrlKey || event.altKey || event.metaKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable || target.closest('[role="menu"]'))) return;

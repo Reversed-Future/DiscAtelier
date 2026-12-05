@@ -1,7 +1,7 @@
 use crate::{db_error, SqliteLibrary};
 use discatelier_application::PlaybackHistoryRepository;
 use discatelier_contracts::{
-    is_bluray_playlist, is_content_bookmark, AppError, PlaybackPhase, PlaybackRecord, BD_MENU,
+    is_bluray_playlist, is_content_bookmark, AppError, PlaybackPhase, PlaybackRecord, PlaybackSource, BD_MENU,
     DVD_MENU,
 };
 
@@ -78,6 +78,20 @@ impl PlaybackHistoryRepository for SqliteLibrary {
                 .map_err(|_| AppError::new("history", "播放记录不可读取。"))
         })
         .collect()
+    }
+    fn playback_collection(&self, source: &PlaybackSource) -> Result<Option<(String, Option<String>)>, AppError> {
+        use rusqlite::OptionalExtension;
+        let sql = if source.playlist.starts_with("netease-song:") {
+            "SELECT w.title FROM editions e JOIN works w ON w.id=e.work_id WHERE e.id=?1"
+        } else if matches!(source.media_token.as_str(), "local-audio" | "local-video") {
+            "SELECT w.title FROM active_copies c JOIN editions e ON e.id=c.edition_id JOIN works w ON w.id=e.work_id WHERE c.id=?1"
+        } else {
+            return Ok(crate::optical::binding(&self.connection, &source.media_token)?
+                .map(|binding| (binding.title, binding.disc_label)));
+        };
+        self.connection.prepare_cached(sql).map_err(db_error)?
+            .query_row([&source.mount_point], |row| Ok((row.get(0)?, None)))
+            .optional().map_err(db_error)
     }
     fn assign_playback_disc(
         &mut self,

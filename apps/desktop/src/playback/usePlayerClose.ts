@@ -12,11 +12,12 @@ export function usePlayerClose(player: PlaybackController) {
     pending.current = false; setClosing(false);
     return () => { clearTimeout(timer.current); };
   }, [player.open]);
-  function close() {
+  async function leave(stop: boolean) {
     if (pending.current || player.busy || !player.open) return;
     pending.current = true;
+    if (stop && !await player.control({ action: 'stop' })) { pending.current = false; return; }
     setClosing(true);
     timer.current = setTimeout(() => player.hide(), playerExitDuration());
   }
-  return { closing, close };
+  return { closing, close: () => void leave(false), stop: () => void leave(true) };
 }

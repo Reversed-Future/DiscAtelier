@@ -1,3 +1,4 @@
+import type { PlaybackController } from '../playback/usePlayback';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -65,7 +66,7 @@ function matchRow(item: LibraryCopy, file: ScannedFile, tracks: TrackTitle[]) {
   return { number: value ? String(value) : '', title: matched?.title || '', disc: null };
 }
 
-export function LocalItemPanel({ item, onClose }: { item: LibraryCopy; onClose(): void }) {
+export function LocalItemPanel({ player, item, onClose }: { player: PlaybackController; item: LibraryCopy; onClose(): void }) {
   const [all, setAll] = useState<Binding[]>([]);
   const [tracks, setTracks] = useState<TrackTitle[]>([]);
   const [folder, setFolder] = useState('');
@@ -215,7 +216,7 @@ export function LocalItemPanel({ item, onClose }: { item: LibraryCopy; onClose()
 
   async function play(path: string) {
     setBusy(true); setError('');
-    try { await invoke('playback_start_local', { copyId: item.id, path }); onClose(); }
+    try { if (await player.startLocal(item.id, path)) onClose(); }
     catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); }
   }
@@ -226,7 +227,7 @@ export function LocalItemPanel({ item, onClose }: { item: LibraryCopy; onClose()
       <FolderPicker value={folder} onChange={setFolder} busy={busy}
         onBrowse={() => void chooseFolder()} onScan={() => void scan(folder)}/>
     </div>
-    {error && <p className="form-error" role="alert">{error}</p>}
+    {(error || player.error) && <p className="form-error" role="alert">{error || player.error}</p>}
     {!loaded && <p className="utility-copy">正在读取关联…</p>}
     {!!own.length && !files.length && <>
       <div className="local-files-summary"><span>已扫描到 {own.length} 个文件</span><button type="button" className="text-button" disabled={busy} onClick={() => {

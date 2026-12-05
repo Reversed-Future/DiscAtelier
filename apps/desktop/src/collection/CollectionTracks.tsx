@@ -46,10 +46,7 @@ export function CollectionTracks({ rows, albums, links, bindings, item, player, 
     return {
       playing,
       busy: player.busy,
-      play: () => {
-        if (playing) player.show();
-        else void player.startLocal(item.id, binding.path);
-      },
+      play: () => { void player.startLocal(item.id, binding.path); },
     };
   }
   const matches = useMemo(() => albumMatches(rows, albums, links, bindings, item.edition.media), [rows, albums, links, bindings, item.edition.media]);
@@ -66,10 +63,7 @@ export function CollectionTracks({ rows, albums, links, bindings, item, player, 
     const song = matches.get(trackKey(track));
     const selected = song && player.snapshot?.source.mountPoint === item.editionId && player.snapshot.source.playlist === `netease-song:${song.id}` && player.active;
     if (!song) return undefined;
-    return { playing: !!selected, busy: player.busy, play: () => {
-      if (selected) { if (player.snapshot?.paused) void player.control({ action: 'pause', paused: false }); }
-      else void player.startNetease(item.editionId, song.id);
-    } };
+    return { playing: !!selected, busy: player.busy, play: () => { void player.startNetease(item.editionId, song.id); } };
   }
   return pages.length ? <div className="collection-tracks">{(!physical || pages.length > 1) && <DiscTabs pages={pages} page={index} onChange={setPage}/>}<DiscTrackPanel emptyLabel={item.edition.categoryId === 'video' ? '这张碟片还没有录入内容。' : undefined} disc={pages[index]} index={index} playback={playback} localPlayback={localPlayback} positionLabel={trackLeaves(rows).length ? undefined : row => albumRowLabel(row, albums)}/></div> : <p className="utility-copy">{item.edition.categoryId === 'video' ? '暂无本版章节资料' : '暂无曲目'}</p>;
 }

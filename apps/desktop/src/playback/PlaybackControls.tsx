@@ -67,8 +67,8 @@ function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean) {
   return position;
 }
 
-export function PlaybackControls({ player, onMenu, title, extended = false, showVolume = false, showTitle = true, showEqualizer = false, fullscreen = false, onToggleFullscreen, onPrevious, onNext, canPrevious = true, canNext = true, repeat, onRepeat, navigation = 'track', onToggleEpisodes, episodesOpen = false, volumeLayout = 'horizontal' }: {
-  player: PlaybackController; onMenu?(): void; title?: string | null; extended?: boolean; showVolume?: boolean; showTitle?: boolean; showEqualizer?: boolean; fullscreen?: boolean; onToggleFullscreen?(): void;
+export function PlaybackControls({ player, onMenu, onStop, title, extended = false, showVolume = false, showTitle = true, showEqualizer = false, fullscreen = false, onToggleFullscreen, onPrevious, onNext, canPrevious = true, canNext = true, repeat, onRepeat, navigation = 'track', onToggleEpisodes, episodesOpen = false, volumeLayout = 'horizontal' }: {
+  player: PlaybackController; onStop?(): void; onMenu?(): void; title?: string | null; extended?: boolean; showVolume?: boolean; showTitle?: boolean; showEqualizer?: boolean; fullscreen?: boolean; onToggleFullscreen?(): void;
   onPrevious?(): void; onNext?(): void; canPrevious?: boolean; canNext?: boolean; repeat?: 'list' | 'one'; onRepeat?(): void;
   navigation?: 'track' | 'episode'; onToggleEpisodes?(): void; episodesOpen?: boolean;
   volumeLayout?: 'horizontal' | 'vertical';
@@ -333,7 +333,7 @@ export function PlaybackControls({ player, onMenu, title, extended = false, show
     {(music || player.active) && <div className="playback-actions" ref={actions}>
       <div className="playback-transport">
         <button type="button" className="player-icon-button" aria-label="停止" title="停止" disabled={transportUnavailable || player.busy}
-          onClick={() => void player.control({ action: 'stop' })}><Icon name="stop"/></button>
+          onClick={onStop ?? (() => void player.control({ action: 'stop' }))}><Icon name="stop"/></button>
         {onPrevious && <button type="button" className="player-icon-button" aria-label={previousLabel} title={previousLabel}
           disabled={!canPrevious || player.busy} onClick={onPrevious}><Icon name="previous"/></button>}
         <LoadingButton type="button" className="player-icon-button" loading={!music && (loading || stopping)}

@@ -305,3 +305,26 @@ fn per_disc_bookmarks_survive_restarts_menu_visits_and_unrelated_history() {
     );
     assert!(service.disc_bookmarks(&other).unwrap().is_empty());
 }
+
+#[test]
+fn history_resolves_each_sources_collection_without_an_inserted_disc() {
+    use discatelier_contracts::{LibraryQuery, PlaybackSource};
+    let dir = tempfile::tempdir().unwrap();
+    let mut service = LibraryService::new(SqliteLibrary::open(dir.path()).unwrap());
+    let copy = service.create(draft()).unwrap();
+    let item = service.list(LibraryQuery {
+        category_id: "video".into(), status: None, query: String::new(),
+    }).unwrap().copies.remove(0);
+    service.save_optical_binding("token-1", &copy, "VOLUME").unwrap();
+    for (mount, token, playlist) in [
+        (copy.as_str(), "local-video", "local:film.mkv"),
+        (item.edition_id.as_str(), "album", "netease-song:12"),
+        ("F:", "token-1", "bd-menu"),
+    ] {
+        let source = PlaybackSource {
+            mount_point: mount.into(), media_token: token.into(), playlist: playlist.into(), label: "VOLUME".into(),
+        };
+        let name = service.playback_collection(&source).unwrap().unwrap().0;
+        assert_eq!(name, item.edition.title);
+    }
+}

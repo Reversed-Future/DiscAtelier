@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePlaybackConfirmation } from './usePlaybackConfirmation';
+import { choosePlayback, type PlaybackTarget } from './playbackSelection';
 import { optical } from '../optical/gateway';
 import { desktopAvailable, errorMessage } from '../library/gateway';
-import { isActive, playback, type Control, type Snapshot } from './gateway';
+import { isActive, playback, type Control, type Snapshot, type PlaybackGuard } from './gateway';
 import { useMusicQueue } from './useMusicQueue';
 import { useSystemMedia } from './useSystemMedia';
 
@@ -24,6 +26,8 @@ export function usePlayback() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
+  const [stopAcceptedFor, setStopAcceptedFor] = useState<string | null>(null);
+  const confirmation = usePlaybackConfirmation();
   const advanced = useRef('');
   const revision = useRef(0), pending = useRef(false), alive = useRef(true);
   const preferredVolume = useRef(rememberedVolume());
@@ -86,7 +90,7 @@ export function usePlayback() {
           if (version === revision.current && !pending.current && medium && index >= 0 && index + 1 < medium.playlists.length) {
             await execute(async () => {
               revision.current++;
-              const next = await playback.start(value.source.mountPoint, value.source.mediaToken, medium.playlists[index + 1]);
+              const next = await playback.start(value.source.mountPoint, value.source.mediaToken, medium.playlists[index + 1], 0, null, null, { sessionId: value.sessionId });
               if (!stopped) setSnapshot(next);
             });
           }
@@ -104,10 +108,10 @@ export function usePlayback() {
       void playback.rememberVolume(clampVolume(value)).catch(() => {});
     }, 250);
   }
-  async function execute(action: () => Promise<void>) {
+  async function execute(action: () => Promise<void | boolean>) {
     if (pending.current) return false;
     pending.current = true; setBusy(true); setError('');
-    try { await action(); return true; }
+    try { return (await action()) !== false; }
     catch (cause) { if (alive.current) setError(errorMessage(cause)); return false; }
     finally { pending.current = false; if (alive.current) setBusy(false); }
   }
@@ -115,6 +119,8 @@ export function usePlayback() {
     if (!snapshot) return;
     revision.current++;
     await playback.control(snapshot.sessionId, command);
+    // The native worker acknowledges Stop before its last paused/playing snapshot changes.
+    if (command.action === 'stop' && alive.current) setStopAcceptedFor(snapshot.sessionId);
     if (command.action === 'volume') {
       preferredVolume.current = clampVolume(command.volume);
       rememberVolume(command.volume);
@@ -145,29 +151,47 @@ export function usePlayback() {
     };
     volumeTimer.current = setTimeout(flush, 40);
   };
-  const musicQueue = useMusicQueue({ snapshot, busy, control,
-    start: (editionId: string, songId: number) => execute(async () => {
+  function select(target: PlaybackTarget, launch: (guard: PlaybackGuard) => Promise<Snapshot>, transportSession?: string) {
+    const trigger = document.activeElement;
+    return execute(async () => {
       revision.current++;
-      const value = await playback.netease(editionId, songId);
-      if (alive.current) { setSnapshot(value); }
-    }),
+      const current = await playback.snapshot();
+      const choice = await choosePlayback(current, target, isActive(current?.phase), title => confirmation.ask(title, trigger), transportSession);
+      if (choice === 'cancel' || !alive.current) return false;
+      if (current && choice === 'resume') {
+        if (current.paused) await playback.control(current.sessionId, { action: 'pause', paused: false });
+        const resumed = current.paused ? await playback.snapshot() : current;
+        if (!alive.current || resumed?.sessionId !== current.sessionId) return false;
+        setSnapshot(resumed);
+        if (!transportSession) { musicQueue.setOpen(false); setOpen(true); }
+        return;
+      }
+      const value = await launch({ sessionId: current?.sessionId ?? null });
+      if (alive.current) {
+        setSnapshot(value);
+        if (!transportSession) {
+          musicQueue.setOpen(false);
+          setOpen(true);
+        }
+      }
+    });
+  }
+  const musicQueue = useMusicQueue({ snapshot, busy, control,
+    start: (editionId, songId, transportSession) => select({ mountPoint: editionId, playlist: `netease-song:${songId}` },
+      guard => playback.netease(editionId, songId, guard), transportSession),
   });
   const systemMedia = useSystemMedia(snapshot, busy || musicQueue.busy, control, musicQueue);
   return {
-    snapshot, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
+    confirmation, snapshot, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
+    stopAccepted: snapshot != null && stopAcceptedFor === snapshot.sessionId,
     show: () => { musicQueue.setOpen(false); setOpen(true); systemMedia.refresh(); },
     hide: () => { setOpen(false); systemMedia.refresh(); }, active: isActive(snapshot?.phase), musicQueue,
     startNetease: musicQueue.start,
-    start: (mount: string, token: string, playlist: string, resumeSeconds = 0, resumeTitle: number | null = null, open = true, resumeDuration: number | null = null) => execute(async () => {
-      revision.current++;
-      const value = await playback.start(mount, token, playlist, resumeSeconds, resumeTitle, resumeDuration);
-      if (alive.current) { setSnapshot(value); setOpen(open); }
-    }),
-    startLocal: (copyId: string, path: string, open = true) => execute(async () => {
-      revision.current++;
-      const value = await playback.startLocal(copyId, path);
-      if (alive.current) { setSnapshot(value); setOpen(open); }
-    }),
+    start: (mount: string, token: string, playlist: string, resumeSeconds = 0, resumeTitle: number | null = null, resumeDuration: number | null = null, transportSession?: string) =>
+      select({ mountPoint: mount, mediaToken: token, playlist, titleNumber: resumeTitle },
+        guard => playback.start(mount, token, playlist, resumeSeconds, resumeTitle, resumeDuration, guard), transportSession),
+    startLocal: (copyId: string, path: string, transportSession?: string) =>
+      select({ mountPoint: copyId, playlist: `local:${path}` }, guard => playback.startLocal(copyId, path, guard), transportSession),
     control, setVolume,
   };
 }

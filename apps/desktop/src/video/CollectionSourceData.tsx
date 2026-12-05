@@ -8,7 +8,7 @@ import { useSourceData, type SourceDataKind } from './useSourceData';
 
 export function CollectionSourceData({item, metadata, kind, enabled = true, onSaved, onBusy, children, sourceKeys}: {
   sourceKeys?:string[]; item:LibraryCopy; metadata:VideoMetadata; kind:SourceDataKind; enabled?:boolean;
-  onSaved():Promise<void>; onBusy(value:boolean):void; children(works:VideoWork[]):ReactNode;
+  onSaved():Promise<void>; onBusy(value:boolean):void; children(works:VideoWork[], loading:boolean):ReactNode;
 }) {
   const data = useSourceData(videoWorks(metadata).filter(w => !sourceKeys || sourceKeys.includes(workKey(w))),kind,enabled), [saving,setSaving] = useState(false), [error,setError] = useState('');
   const label = {chapters:'章节', images:'图库', characters:'角色资料'}[kind];
@@ -34,7 +34,7 @@ export function CollectionSourceData({item, metadata, kind, enabled = true, onSa
         {data.supported && <button type="button" className="text-button" disabled={data.busy || saving} onClick={() => void data.refresh()}>{data.busy ? '读取中…' : `刷新${label}`}</button>}
       </div>
     </div>
-    {children(data.works)}
+    {children(data.works, data.busy)}
     {(data.error || error) && <p className="form-error" role="alert">{data.error || error}</p>}
   </section>;
 }

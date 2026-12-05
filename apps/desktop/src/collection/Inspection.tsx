@@ -59,7 +59,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
   const works = videoWorks(view);
   const titles = isVideo ? workTitles(view?.work, item.edition.title, item.edition.creator) : { title: item.edition.title, subtitle: item.edition.creator };
   const discState = useCollectionDiscPlayback(item, editionContent.content?.tracks, player,
-    isVideo && !editionContent.busy && !hidden && !suspendDisc && !player.open && !localOpen && !confirmDelete);
+    isVideo && !editionContent.busy, !hidden && !suspendDisc && !player.open && !localOpen && !confirmDelete);
   useLayoutEffect(() => {
     waitingForDisc.current = !!discState.waiting;
     return () => { waitingForDisc.current = false; };
@@ -121,6 +121,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
               ...(!modelBusy && !chapterBusy ? [{label: '编辑购入', run: () => edit('purchase')}] : []),
             ])}><dt>{key}</dt><dd>{value}{key === '购入价格' && <ConvertedPrice amount={item.copy.amountMinor} currency={item.copy.currency} acquiredAt={item.copy.acquiredAt}/>}</dd></div>)}</dl></div>
         </div>
+        {player.error && <p className="form-error" role="alert">{player.error}</p>}
         {metadataError && <p className="form-error" role="alert">{metadataError}</p>}
         {supplement.error && <p className="form-error" role="alert">{supplement.error}</p>}
         <div className="object-actions">
@@ -133,5 +134,5 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
     </div>
   </Modal>
     {confirmDelete && <DeleteCollection item={item} onClose={() => setConfirmDelete(false)} onDeleted={onDeleted}/>}
-    {neteaseOpen && <NeteasePanel rows={editionContent.content?.tracks || []} item={item} onClose={() => setNeteaseOpen(false)} onSaved={onSaved}/>} {localOpen && <LocalItemPanel item={item} onClose={() => setLocalOpen(false)}/>}</>;
+    {neteaseOpen && <NeteasePanel rows={editionContent.content?.tracks || []} item={item} onClose={() => setNeteaseOpen(false)} onSaved={onSaved}/>} {localOpen && <LocalItemPanel player={player} item={item} onClose={() => setLocalOpen(false)}/>}</>;
 }

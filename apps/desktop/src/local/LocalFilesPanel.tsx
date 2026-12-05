@@ -1,3 +1,4 @@
+import type { PlaybackController } from '../playback/usePlayback';
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -35,7 +36,7 @@ interface Row {
   matched: boolean;
 }
 
-export function LocalFilesPanel({ onClose }: { onClose(): void }) {
+export function LocalFilesPanel({ player, onClose }: { player: PlaybackController; onClose(): void }) {
   const [items, setItems] = useState<LibraryCopy[]>([]);
   const [trackTitles, setTrackTitles] = useState<Map<string, TrackTitle[]>>(new Map());
   const [bindings, setBindings] = useState<Binding[]>([]);
@@ -197,8 +198,7 @@ export function LocalFilesPanel({ onClose }: { onClose(): void }) {
     setBusy(true); setError('');
     try {
       await save();
-      await invoke('playback_start_local', { copyId: row.copyId, path: row.file.path });
-      onClose();
+      if (await player.startLocal(row.copyId, row.file.path)) onClose();
     } catch (cause) {
       setError(errorMessage(cause));
     } finally { setBusy(false); }
@@ -283,7 +283,7 @@ export function LocalFilesPanel({ onClose }: { onClose(): void }) {
         <button type="button" className="text-button" disabled={busy} onClick={forget}>清除全部关联</button>
       </div>}
     </div>
-    {error && <p className="form-error" role="alert">{error}</p>}
+    {(error || player.error) && <p className="form-error" role="alert">{error || player.error}</p>}
     {!loaded && <p className="utility-copy">正在读取收藏…</p>}
     {!!files.length && <>
       <div className="local-files-summary">

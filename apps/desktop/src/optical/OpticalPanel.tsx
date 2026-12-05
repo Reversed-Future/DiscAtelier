@@ -338,7 +338,7 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
         {medium?.kind === 'audioCd' && medium.playlists.length > 0 && <CdDriveControls key={selectionKey} mount={drive.mountPoint} medium={medium} playlist={playlist}
           busy={busy} player={player} onSelect={value => setSelected(current => ({ ...current, [selectionKey]: value }))}/>}
         {medium?.kind === 'dvdVideo' && <div className="optical-actions">
-          <button className="solid-button" disabled={recognizing || busy || player.active || player.busy} onClick={() => void player.start(drive.mountPoint, medium.token, 'dvd-menu')}>播放</button>
+          <button className="solid-button" disabled={recognizing || busy || player.busy} onClick={() => void player.start(drive.mountPoint, medium.token, 'dvd-menu')}>播放</button>
           <button className="text-button" disabled={busy || recognizing || player.active || player.busy} onClick={() => void recognizeMenu(drive, medium)}>{recognizeLabel}</button>
         </div>}
         {medium?.kind === 'bluray' && <>
@@ -352,10 +352,10 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
             <div><dt>BD-J</dt><dd title="BD-J 菜单需要可用的 Java 运行时">{medium.javaDirectory ? '检测到' : '未检测到'}</dd></div>
           </dl>
           <div className="optical-actions">
-            <button className="solid-button" disabled={capturing || busy || player.active || player.busy} onClick={() => void player.start(drive.mountPoint, medium.token, 'bd-menu')}>菜单播放</button>
-            <Select label="播放列表" value={playlist} options={playlistOptions} disabled={busy || player.active || player.busy}
+            <button className="solid-button" disabled={capturing || busy || player.busy} onClick={() => void player.start(drive.mountPoint, medium.token, 'bd-menu')}>菜单播放</button>
+            <Select label="播放列表" value={playlist} options={playlistOptions} disabled={busy || player.busy}
               onChange={value => { setSelected(current => ({ ...current, [selectionKey]: value })); setDetails(false); }}/>
-            <button type="button" className="text-button" disabled={!playlist || capturing || busy || player.active || player.busy}
+            <button type="button" className="text-button" disabled={!playlist || capturing || busy || player.busy}
               onClick={() => void player.start(drive.mountPoint, medium.token, playlist)}>直接播放</button>
             <button className="text-button" disabled={busy || recognizing || player.active || player.busy} onClick={() => void recognizeMenu(drive, medium)}>{recognizeLabel}</button>
             <button className="text-button" disabled={recognizing || busy || !playlist || player.active || player.busy} onClick={() => void probe(drive, playlist)}>检查播放</button>

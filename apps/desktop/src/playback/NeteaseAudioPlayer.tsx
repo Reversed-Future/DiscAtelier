@@ -12,7 +12,7 @@ import { useSpacePause } from './useSpacePause';
 
 export function NeteaseAudioPlayer({ player }: { player: PlaybackController }) {
   useSpacePause(player);
-  const { closing, close } = usePlayerClose(player);
+  const { closing, close, stop } = usePlayerClose(player);
   const queue = player.musicQueue, album = queue.current;
   const [cover, setCover] = useState<{ editionId: string; id: string | null } | null>(null);
   useEffect(() => {
@@ -38,6 +38,6 @@ export function NeteaseAudioPlayer({ player }: { player: PlaybackController }) {
         </AudioContentTabs>
       </div>
     </div>
-    <footer className="player-footer"><PlaybackControls player={player} showVolume showEqualizer volumeLayout="vertical" onPrevious={() => queue.step(-1)} onNext={() => queue.step(1)} canPrevious={!!album} canNext={!!album} repeat={queue.mode} onRepeat={() => queue.setMode(queue.mode === 'list' ? 'one' : 'list')}/>{player.error && <p className="form-error" role="alert">{player.error}</p>}</footer>
+    <footer className="player-footer"><PlaybackControls player={player} onStop={stop} showVolume showEqualizer volumeLayout="vertical" onPrevious={() => queue.step(-1)} onNext={() => queue.step(1)} canPrevious={!!album} canNext={!!album} repeat={queue.mode} onRepeat={() => queue.setMode(queue.mode === 'list' ? 'one' : 'list')}/>{player.error && <p className="form-error" role="alert">{player.error}</p>}</footer>
   </section>;
 }

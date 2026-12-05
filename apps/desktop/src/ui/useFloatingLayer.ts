@@ -9,7 +9,7 @@ export function useFloatingLayer(preferredSelector?: string) {
       const preferred = preferredSelector
         ? document.querySelector<HTMLDialogElement>(preferredSelector)
         : null;
-      const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')];
+      const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]:not(:has(> .confirm-dialog))')];
       setHost(preferred || dialogs.at(-1) || document.body);
     };
     update();

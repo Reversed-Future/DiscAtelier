@@ -9,6 +9,22 @@ use tauri::Manager;
 
 use crate::playback_backend::PlaybackSession;
 pub type PlaybackState = Arc<Mutex<Option<PlaybackSession>>>;
+/// The session the user agreed to replace (None means the player was idle).
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackGuard {
+    session_id: Option<String>,
+}
+impl PlaybackGuard {
+    pub fn verify(&self, current: Option<&PlaybackSession>) -> Result<(), AppError> {
+        if let Some(snapshot) = current.map(PlaybackSession::snapshot).transpose()? {
+            if snapshot.phase.active() && Some(snapshot.session_id.as_str()) != self.session_id.as_deref() {
+                return Err(AppError::new("player", "当前播放已改变，请重新选择播放内容。"));
+            }
+        }
+        Ok(())
+    }
+}
 pub fn active(state: &PlaybackState) -> Result<bool, AppError> {
     state
         .lock()
@@ -32,6 +48,7 @@ pub async fn playback_start(
     resume_seconds: f64,
     resume_title: Option<i32>,
     resume_duration: Option<f64>,
+    guard: Option<PlaybackGuard>,
 ) -> Result<PlaybackSnapshot, AppError> {
     if window
         .state::<crate::playback_exit::PlaybackExit>()
@@ -106,6 +123,7 @@ pub async fn playback_start(
         };
         // VLC's video inputs need a visible native surface before the input
         // starts; the normal player viewport follows right after.
+        if let Some(guard) = guard { guard.verify(current.as_ref())?; }
         if vlc_video {
             crate::video_surface::prepare(&resources)?;
         }
@@ -172,6 +190,7 @@ pub async fn playback_start_local(
     window: tauri::WebviewWindow,
     copy_id: String,
     path: String,
+    guard: Option<PlaybackGuard>,
 ) -> Result<PlaybackSnapshot, AppError> {
     if window
         .state::<crate::playback_exit::PlaybackExit>()
@@ -189,8 +208,6 @@ pub async fn playback_start_local(
     let mut current = player
         .lock()
         .map_err(|_| AppError::new("player", "播放服务不可用。"))?;
-    // Switching tracks or sources replaces the current session atomically.
-    drop(current.take());
     let mut settings = crate::playback_settings::read(&directory)?;
     if settings.vlc_library.trim().is_empty() {
         if let Some(value) = crate::bundled_runtime::vlc_library(window.app_handle()) {
@@ -218,6 +235,8 @@ pub async fn playback_start_local(
             .map_err(|error| error.clone())?
             .save_playback(&record)
     });
+    if let Some(guard) = guard { guard.verify(current.as_ref())?; }
+    drop(current.take());
     let session = discatelier_player_vlc::VlcSession::start_local(
         vlc,
         if audio { 0 } else { video_window },
@@ -273,12 +292,31 @@ pub async fn playback_control(
     .await
     .map_err(|_| AppError::new("player", "播放操作未完成。"))?
 }
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry {
+    #[serde(flatten)]
+    record: PlaybackRecord,
+    collection_title: Option<String>,
+    disc_label: Option<String>,
+}
+
 #[tauri::command]
 pub async fn playback_history(
     library: tauri::State<'_, LibraryState>,
-) -> Result<Vec<PlaybackRecord>, AppError> {
-    crate::commands::run(library.inner().clone(), |service| {
-        service.playback_history()
+    current: Option<PlaybackRecord>,
+) -> Result<Vec<HistoryEntry>, AppError> {
+    crate::commands::run(library.inner().clone(), move |service| {
+        let mut rows = service.playback_history()?;
+        if let Some(current) = current {
+            rows.retain(|row| row.session_id != current.session_id);
+            rows.insert(0, current);
+        }
+        rows.into_iter().map(|record| {
+            let (collection_title, disc_label) = service.playback_collection(&record.source)?
+                .map(|(title, disc)| (Some(title), disc)).unwrap_or_default();
+            Ok(HistoryEntry { record, collection_title, disc_label })
+        }).collect()
     })
     .await
 }

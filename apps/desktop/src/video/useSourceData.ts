@@ -33,6 +33,7 @@ export function useSourceData(works: VideoWork[], kind: SourceDataKind, enabled:
   }
   const identity = works.map(workKey).join('|');
   useEffect(() => {if (enabled && works.length && !attempted.current) {attempted.current = true; void load(true);}}, [enabled, identity]);
-  return {works:works.map(work => drafts.get(workKey(work)) || work), drafts:[...drafts.values()], busy, error,
+  const waiting = busy || (enabled && !attempted.current && works.some(work => supported(work, kind) && missing(work, kind)));
+  return {works:works.map(work => drafts.get(workKey(work)) || work), drafts:[...drafts.values()], busy:waiting, error,
     refresh:() => load(), reset:() => setDrafts(new Map()), supported:works.some(work => supported(work, kind))};
 }

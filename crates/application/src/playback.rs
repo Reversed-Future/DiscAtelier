@@ -1,9 +1,10 @@
 use crate::{LibraryRepository, LibraryService};
-use discatelier_contracts::{AppError, DiscPlaybackBinding, PlaybackRecord};
+use discatelier_contracts::{AppError, DiscPlaybackBinding, PlaybackRecord, PlaybackSource};
 
 pub trait PlaybackHistoryRepository: Send {
     fn save_playback(&mut self, record: &PlaybackRecord) -> Result<(), AppError>;
     fn playback_history(&self) -> Result<Vec<PlaybackRecord>, AppError>;
+    fn playback_collection(&self, source: &PlaybackSource) -> Result<Option<(String, Option<String>)>, AppError>;
     fn assign_playback_disc(
         &mut self,
         token: &str,
@@ -20,6 +21,9 @@ impl<R: LibraryRepository + PlaybackHistoryRepository> LibraryService<R> {
     }
     pub fn playback_history(&self) -> Result<Vec<PlaybackRecord>, AppError> {
         self.repository.playback_history()
+    }
+    pub fn playback_collection(&self, source: &PlaybackSource) -> Result<Option<(String, Option<String>)>, AppError> {
+        self.repository.playback_collection(source)
     }
     pub fn assign_playback_disc(
         &mut self,

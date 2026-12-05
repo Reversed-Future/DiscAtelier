@@ -1,14 +1,14 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { enter, leave } from './motion';
 import { Icon } from './Icon';
 import { LoadingIndicator } from './LoadingIndicator';
 
 export function Modal({ title, children, onClose, busy = false, loading = busy, wide = false, inspection = false, className = '', beforeClose, shared = false, hidden = false }: {
-  title: string; children: ReactNode; onClose(): void; busy?: boolean; loading?: boolean; wide?: boolean; inspection?: boolean; className?: string; beforeClose?(): Promise<void>; shared?: boolean; hidden?: boolean;
+  title: string; children: ReactNode | ((close: (afterClose?: () => void) => Promise<void>) => ReactNode); onClose(): void; busy?: boolean; loading?: boolean; wide?: boolean; inspection?: boolean; className?: string; beforeClose?(): Promise<void>; shared?: boolean; hidden?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const closing = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const dialog = ref.current;
     dialog?.showModal(); if (!shared) enter(dialog, inspection ? 0 : 6);
@@ -28,7 +28,7 @@ export function Modal({ title, children, onClose, busy = false, loading = busy, 
       dialog.showModal();
     }
   }, [hidden]);
-  async function close() {
+  async function close(afterClose = onClose) {
     if (busy || closing.current) return;
     closing.current = true;
     // Fade the inspection chrome immediately, even while the model reassembles.
@@ -40,8 +40,9 @@ export function Modal({ title, children, onClose, busy = false, loading = busy, 
     ref.current?.setAttribute('data-closing', 'true');
     if (!shared) await leave(ref.current);
     if (!shared) ref.current?.close();
-    onClose();
+    afterClose();
   }
+  const content = typeof children === 'function' ? children(close) : children;
   return <dialog ref={ref} aria-label={title} data-loading={busy || loading || undefined} className={inspection ? `inspection-dialog ${className}` : 'window-modal'}
     onKeyDown={event => {
       if (event.key !== 'Tab') return;
@@ -60,10 +61,10 @@ export function Modal({ title, children, onClose, busy = false, loading = busy, 
     }}>
     {inspection ? <>
       <button type="button" className="return-button" onClick={() => void close()} disabled={busy}><Icon name="back"/><span className="loading-anchor">放回<LoadingIndicator active={loading}/></span></button>
-      {children}
+      {content}
     </> : <section className={`panel-dialog${wide ? ' wide-panel' : ''} ${className}`}>
       <div className="panel-heading" data-window-drag="true"><h2><span className="loading-anchor">{title}<LoadingIndicator active={loading}/></span></h2><button type="button" className="icon-button" aria-label="关闭" disabled={busy} onClick={() => void close()}><Icon name="close"/></button></div>
-      <div className="panel-body">{children}</div>
+      <div className="panel-body">{content}</div>
     </section>}
   </dialog>;
 }

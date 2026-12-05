@@ -32,6 +32,8 @@ import { SwitchPane } from './ui/SwitchPane';
 import { AnimatePresence } from 'motion/react';
 import { useOpticalInserted, useOpticalPresence } from './optical/useOpticalPresence';
 import type { OpticalPresence } from './optical/gateway';
+import { PlaybackSwitchDialog } from './playback/PlaybackSwitchDialog';
+import { PlaybackStatus } from './playback/PlaybackStatus';
 import { usePlayback } from './playback/usePlayback';
 import { AssistantDock } from './assistant/AssistantDock';
 import { useFadePresence } from './ui/useFadePresence';
@@ -224,8 +226,8 @@ export function App() {
     setQuery(next);
   }
   // Overlay dialogs can suspend the shelf, but the visible detail owns its cover until it closes.
-  const artworkActive = modelActive || (!!inspected && !player.open);
-  const artwork = useCollectionArtwork(current, artworkActive, !!inspected, currentVideo.value, partId, instantFlip);
+  const artworkActive = modelActive || !!inspected;
+  const artwork = useCollectionArtwork(current, artworkActive, !!inspected, currentVideo.value, partId, instantFlip, player.open);
   const activePlaylist = player.snapshot?.source.playlist || '';
   const opticalVideoActive = activePlaylist === 'bd-menu' || activePlaylist === 'dvd-menu' || activePlaylist.endsWith('.mpls');
   const opticalPresent = opticalInserted || opticalPresence.length > 0;
@@ -303,9 +305,7 @@ export function App() {
     </PlayerLayer>}
     {!player.open && player.snapshot?.source.mediaToken === 'local-audio' && <LocalAudioPlayer player={player}/>}
     {!player.open && player.snapshot?.source.playlist.startsWith('cd-track:') && <AudioPlayer player={player}/>}
-    {player.active && !opticalVideoActive && !activePlaylist.startsWith('netease-song:') && !opticalOpen && !player.open && <button className="playback-return" onClick={player.show} aria-label="打开播放器">
-      {player.snapshot?.paused ? '已暂停' : player.snapshot?.phase === 'loading' ? '读取中' : '播放中'} · {player.snapshot?.title}
-    </button>}
+    <PlaybackStatus player={player} inspectionId={inspected?.id} visible={!opticalOpen && !settingsPage && !editing && !opticalPrompt}/>
     {driveShortcut.mounted && <button className="video-disc-return" ref={driveShortcut.ref}
       data-shown={driveShortcut.shown} inert={driveShortcut.inert} aria-hidden={driveShortcut.inert}
       onClick={() => { if (player.active && opticalVideoActive) player.show(); else setOpticalOpen(true); }}
@@ -341,7 +341,8 @@ export function App() {
     <div className={`toast${notice ? ' visible' : ''}`} role="status">{notice}</div>
     <MusicDock player={player}/>
     {player.snapshot?.source.playlist.startsWith('netease-song:') && <NeteaseMediaSource player={player}/>}
-    <AssistantDock open={assistantOpen} hidden={player.open}
+    <PlaybackSwitchDialog confirmation={player.confirmation}/>
+    <AssistantDock open={assistantOpen} hidden={player.open || player.confirmation.title !== null}
       copyId={assistantCopyId}
       onOpen={value => { if (value) player.musicQueue.setOpen(false); setAssistantOpen(value); }}
       onChanged={() => { snapshots.current.clear(); void refresh(latestQuery.current); }}/>

@@ -86,8 +86,9 @@
 .video-cover-choice { margin: 18px 0 24px; }
 .video-chapters { display: flex; flex-direction: column; min-height: 0; }
 .collection-video-chapters { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 16px; }
-.chapter-source-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.chapter-source-body > .video-chapters { flex: 1; }
+.chapter-source-body { flex: 1; }
+.chapter-source-page { display: flex; flex-direction: column; overflow: auto; }
+.chapter-source-page > .video-chapters { flex: 1; }
 .video-chapters > :not(.video-chapter-scroll) { flex-shrink: 0; }
 .video-chapters .setting-hint { margin: 0 0 10px; }
 .video-chapter-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; }
@@ -189,3 +190,6 @@
 .unified-gallery .still img, .unified-gallery .still .video-picture-missing { aspect-ratio: 16 / 9; }
 .video-linked-work { padding: 0 0 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
 .video-linked-work:has(+ .video-parts-editor) { padding-bottom: 0; border-bottom: 0; }
+
+.introduction-summaries { position: relative; }
+.introduction-summaries > div[inert] { position: absolute; inset: 0 0 auto; pointer-events: none; }

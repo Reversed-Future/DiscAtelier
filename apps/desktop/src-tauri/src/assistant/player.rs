@@ -37,7 +37,7 @@ pub fn execute(host: &ToolHost, name: &str, arguments: &str) -> Result<Value, Ap
             let args: PlayMusic = parse(arguments)?;
             let edition = with_library(&host.library, |s| Ok(find(s, &args.id)?.edition_id))?;
             Ok(public(Some(tauri::async_runtime::block_on(
-                crate::netease_playback::netease_play(host.window.clone(), edition, args.song_id),
+                crate::netease_playback::netease_play(host.window.clone(), edition, args.song_id, None),
             )?)))
         }
         "control_playback" => {
@@ -67,6 +67,7 @@ pub fn execute(host: &ToolHost, name: &str, arguments: &str) -> Result<Value, Ap
                         host.window.clone(),
                         current.source.mount_point,
                         next,
+                        None,
                     ),
                 )?)));
             }

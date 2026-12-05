@@ -21,6 +21,7 @@ pub async fn netease_play(
     window: tauri::WebviewWindow,
     edition_id: String,
     song_id: u64,
+    guard: Option<crate::playback::PlaybackGuard>,
 ) -> Result<PlaybackSnapshot, AppError> {
     let library = window.state::<LibraryState>().inner().clone();
     let directory = window.state::<DataLocation>().0.clone();
@@ -79,7 +80,9 @@ pub async fn netease_play(
         let mut current = player
             .lock()
             .map_err(|_| AppError::new("player", "播放服务不可用。"))?;
-        if current.as_ref().is_some_and(|s| {
+        if let Some(guard) = guard {
+            guard.verify(current.as_ref())?;
+        } else if current.as_ref().is_some_and(|s| {
             s.snapshot()
                 .is_ok_and(|s| requires_stop(&s.phase, &s.source))
         }) {

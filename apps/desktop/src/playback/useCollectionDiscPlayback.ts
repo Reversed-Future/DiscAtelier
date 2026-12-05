@@ -18,7 +18,8 @@ function nextScan(signal: AbortSignal) {
   });
 }
 
-export function useCollectionDiscPlayback(item: LibraryCopy, tracks: ReleaseTrack[] | undefined, player: PlaybackController, enabled: boolean) {
+export function useCollectionDiscPlayback(item: LibraryCopy, tracks: ReleaseTrack[] | undefined, player: PlaybackController, available: boolean, interactive: boolean) {
+  const enabled = available && interactive;
   const [bindings, setBindings] = useState<DiscBinding[]>([]);
   const [ready, setReady] = useState(false);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
@@ -36,20 +37,28 @@ export function useCollectionDiscPlayback(item: LibraryCopy, tracks: ReleaseTrac
   useLayoutEffect(() => {
     cancel();
     return () => { request.current?.abort(); };
-  }, [enabled, item.id, item.editionRevision, player.active, cancel]);
+  }, [enabled, item.id, item.editionRevision, cancel]);
+  const token = player.snapshot?.source.mediaToken;
+  const playingBoundDisc = player.active && bindings.some(binding => binding.mediaToken === token);
   useEffect(() => {
-    if (!enabled) return;
+    if (!available) return;
     const version = ++readVersion.current;
     let live = true;
-    setReady(false); setError('');
+    setError('');
     collectionDisc.bookmarks(item.id).then(result => {
       if (live && version === readVersion.current) { setBindings(result); setReady(true); }
     }).catch(cause => { if (live && version === readVersion.current) setError(errorMessage(cause)); });
     return () => { live = false; };
-  }, [item.id, item.editionRevision, player.active, player.open, enabled, retry]);
+  }, [item.id, item.editionRevision, playingBoundDisc, available, retry]);
 
   async function begin(target: PlaybackDisc, claim?: InsertedDisc) {
-    if (!enabled || latest.current.busy || latest.current.active) return;
+    if (!enabled || latest.current.busy) return;
+    const current = latest.current.snapshot;
+    if (latest.current.active && current && bindings.some(b => b.discKey === target.key && b.mediaToken === current.source.mediaToken)) {
+      const { mountPoint, mediaToken, playlist } = current.source;
+      await latest.current.start(mountPoint, mediaToken, playlist);
+      return;
+    }
     cancel();
     const pending = new AbortController();
     const signal = pending.signal;
@@ -78,10 +87,9 @@ export function useCollectionDiscPlayback(item: LibraryCopy, tracks: ReleaseTrac
           const action = resolveDisc(item.id, disc, fresh, inserted);
           if (action.type === 'unavailable') throw Error('光盘里找不到上次播放的内容，请在光驱中选择播放列表。');
           if (action.type === 'play') {
-            if (latest.current.active || latest.current.busy) throw Error('播放器正忙，请稍后再试。');
+            if (latest.current.busy) throw Error('播放器正忙，请稍后再试。');
             setWaiting(null);
-            const ok = await latest.current.start(action.mount, action.token, action.playlist, action.seconds, action.title, true, disc.bookmark?.durationSeconds ?? null);
-            if (!ok && !signal.aborted) setError(latest.current.error || '无法开始播放，请检查光盘后重试。');
+            await latest.current.start(action.mount, action.token, action.playlist, action.seconds, action.title, disc.bookmark?.durationSeconds ?? null);
             return;
           }
           setWaiting({ key: target.key, label: target.label, choices: action.choices, inserted: action.inserted, scanning: false });
@@ -95,7 +103,7 @@ export function useCollectionDiscPlayback(item: LibraryCopy, tracks: ReleaseTrac
       if (request.current === pending) { request.current = null; setWaiting(null); }
     }
   }
-  return { discs, preferred: latestDisc(discs), waiting, error, ready, disabled: !ready || !enabled || player.active || player.busy,
+  return { discs, preferred: latestDisc(discs), waiting, error, ready, disabled: !ready || !enabled || player.busy,
     begin, cancel, reload: () => setRetry(n => n + 1) };
 }
 

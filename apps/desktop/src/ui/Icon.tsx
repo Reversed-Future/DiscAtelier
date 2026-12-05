@@ -1,4 +1,9 @@
 const paths = {
+  cloudMusic: <><path d="M7 17H6a4 4 0 0 1-.5-8A6.5 6.5 0 0 1 18 8a4.5 4.5 0 0 1 1.5 8.7"/><path d="M15 19V10l4 1"/><ellipse cx="12.8" cy="19" rx="2.2" ry="1.7"/></>,
+  musicFile: <><path d="M5 3h9l5 5v13H5zM14 3v6h5M13 16v-5l3 1"/><ellipse cx="11" cy="17" rx="2" ry="1.5"/></>,
+  videoFile: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></>,
+  dvd: <><ellipse cx="12" cy="14" rx="9" ry="5"/><ellipse cx="12" cy="14" rx="2" ry="1"/><path d="m7 5 5 4 5-4"/></>,
+  bluray: <><path d="m8 3-3 11c-1 4 3 6 8 5s8-4 7-7-6-4-11-2"/><ellipse cx="12" cy="14" rx="3" ry="2"/></>,
   swap: <><path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4"/></>,
   chat: <><path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-10a9 9 0 0 1 18 0Z"/><path d="M7 9h8M7 13h5"/></>,
   disc: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12a6 6 0 0 1 6-6"/></>,
