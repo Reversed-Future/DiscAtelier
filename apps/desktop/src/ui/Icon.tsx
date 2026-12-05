@@ -1,4 +1,7 @@
 const paths = {
+  tag: <><path d="M3.5 4h8l9 9-7.5 7.5-9.5-9.5z"/><circle cx="8" cy="8" r="1"/></>,
+  artist: <><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></>,
+  chevronRight: <path d="m9 6 6 6-6 6"/>,
   cloudMusic: <><path d="M7 17H6a4 4 0 0 1-.5-8A6.5 6.5 0 0 1 18 8a4.5 4.5 0 0 1 1.5 8.7"/><path d="M15 19V10l4 1"/><ellipse cx="12.8" cy="19" rx="2.2" ry="1.7"/></>,
   musicFile: <><path d="M5 3h9l5 5v13H5zM14 3v6h5M13 16v-5l3 1"/><ellipse cx="11" cy="17" rx="2" ry="1.5"/></>,
   videoFile: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></>,

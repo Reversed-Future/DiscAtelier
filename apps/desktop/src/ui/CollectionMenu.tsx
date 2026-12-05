@@ -52,12 +52,12 @@ export function CollectionMenu({ page, onPage, query, snapshot, organize, onQuer
     </div>
     <div className="shelf-filter-controls">
       <ShelfTagFilter options={snapshot?.tagOptions ?? []} value={query.tags ?? []} onChange={changeTags}/>
-      {query.categoryId === 'music' && <button ref={artistButton} type="button" className="shelf-artist-filter" aria-label="按歌手展示" onClick={() => onPage('artists')}>
-        <span>歌手</span><strong>{query.artist || '全部歌手'}</strong><span aria-hidden="true">›</span></button>}
+      {query.categoryId === 'music' && <button ref={artistButton} type="button" className="collection-menu-row shelf-artist-filter" aria-label="按歌手展示" onClick={() => onPage('artists')}>
+        <Icon name="artist"/><span>歌手</span><strong>{query.artist || '全部歌手'}</strong><Icon name="chevronRight"/></button>}
     </div>
-    <button onClick={() => choose(onOrganize)}><Icon name="list"/><span>{organize ? '返回陈列' : '整理收藏'}</span><span className="menu-arrow">›</span></button>
-    <button onClick={() => choose(onOptical)}><Icon name="disc"/><span>光驱</span><span className="menu-arrow">›</span></button>
-    <button onClick={() => choose(onSettings)}><Icon name="settings"/><span>设置</span><span className="menu-arrow">›</span></button>
+    <button className="collection-menu-row" onClick={() => choose(onOrganize)}><Icon name="list"/><span>{organize ? '返回陈列' : '整理收藏'}</span><Icon name="chevronRight"/></button>
+    <button className="collection-menu-row" onClick={() => choose(onOptical)}><Icon name="disc"/><span>光驱</span><Icon name="chevronRight"/></button>
+    <button className="collection-menu-row" onClick={() => choose(onSettings)}><Icon name="settings"/><span>设置</span><Icon name="chevronRight"/></button>
     <div className="menu-summary" aria-label="收藏统计">
       <div><span>{snapshot?.copies.length || 0} 套</span><span>{snapshot?.mediumCount || 0} 张</span></div>
       <div>{Object.entries(snapshot?.amounts || {}).map(([currency, amount]) => <span key={currency}>{formatPrice(amount, currency)}</span>)}</div>

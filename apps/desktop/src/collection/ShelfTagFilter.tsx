@@ -1,4 +1,5 @@
 import type { TagMatchMode } from '../library/types';
+import { Icon } from '../ui/Icon';
 import '../ui/segmentedPair.css';
 import './shelfFilters.css';
 
@@ -24,7 +25,7 @@ export function TagMatchControl({ mode, onModeChange, label = '标签匹配方�
 export function ShelfTagFilter({ options, value, onChange }: TagChoicesProps) {
   const selection = value.length === 0 ? '全部标签' : value.length === 1 ? value[0] : '已选 ' + value.length + ' 项';
   return <details className="shelf-tag-filter">
-    <summary><span>自定义标签</span><strong>{selection}</strong></summary>
+    <summary className="collection-menu-row"><Icon name="tag"/><span>自定义标签</span><strong>{selection}</strong><Icon name="chevronRight"/></summary>
     <ShelfTagChoices options={options} value={value} onChange={onChange}/>
   </details>;
 }
