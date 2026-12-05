@@ -31,8 +31,6 @@ export function ExistingEditionTags({ selected, onToggle }: {
     {options.length > 12 && <input aria-label="筛选已有标签" placeholder="筛选已有标签" value={search}
       onChange={event => setSearch(event.target.value)}
       onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) event.preventDefault(); }}/>}
-    {visible.length
-      ? <EditionTagChoices options={visible} selected={selected} onToggle={onToggle}/>
-      : <small className="edition-tag-note" role="status">没有匹配的标签</small>}
+    <EditionTagChoices options={visible} selected={selected} onToggle={onToggle}/>
   </div>;
 }

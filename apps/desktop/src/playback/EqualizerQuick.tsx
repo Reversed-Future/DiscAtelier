@@ -9,15 +9,19 @@ export function EqualizerQuick({ onEdit }: { onEdit(): void }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const openedByClick = useRef(false);
   const [open, setOpen] = useState(false);
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
   function close(focus = false) {
+    openedByClick.current = false;
+    clearTimeout(closeTimer.current);
     list.current?.hidePopover();
     setOpen(false);
-    if (focus) trigger.current?.focus();
+    if (focus) trigger.current?.focus({ preventScroll: true });
   }
   function show() {
     if (closeTimer.current) clearTimeout(closeTimer.current);
-    if (open || !state || !list.current || !trigger.current) return;
+    if (!state || !list.current || !trigger.current || list.current.matches(':popover-open')) return;
     const rect = trigger.current.getBoundingClientRect();
     const width = Math.max(300, rect.width);
     list.current.style.width = `${width}px`;
@@ -48,8 +52,11 @@ export function EqualizerQuick({ onEdit }: { onEdit(): void }) {
   const active = state.enabled ? allProfiles(state).find(profile => profile.id === state.activeProfile) : null;
   return <span className="equalizer-quick" ref={wrapper} onMouseEnter={show} onMouseLeave={scheduleClose}>
     <button ref={trigger} type="button" className="player-icon-button equalizer-trigger" aria-label="均衡器" title="均衡器"
-      aria-expanded={open} onFocus={show} onClick={show}><span>EQ</span></button>
-    <div ref={list} popover="manual" className="equalizer-quick-popover" role="dialog" aria-label="均衡器快速切换">
+      aria-expanded={open} onFocus={() => { if (!open) show(); }} onClick={() => {
+        if (openedByClick.current) close();
+        else { openedByClick.current = true; show(); }
+      }}><span>EQ</span></button>
+    <div ref={list} inert={!open} popover="manual" className="equalizer-quick-popover" role="dialog" aria-label="均衡器快速切换">
       <header><strong>均衡器</strong><span className="equalizer-quick-actions">
         <button type="button" className="player-icon-button" title="独立窗口" aria-label="在独立窗口调节 EQ"
           onClick={() => { close(); void invoke('equalizer_window_open').catch(() => {}); }}><Icon name="window"/></button>

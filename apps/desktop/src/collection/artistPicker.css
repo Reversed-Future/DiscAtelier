@@ -16,7 +16,9 @@
 .artist-filter-chip { max-width: clamp(82px, 12vw, 175px); min-width: 0; border: 1px solid var(--line); border-radius: 3px; padding: 2px; }
 .artist-filter-chip button:first-child { min-width: 0; padding: 4px 6px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .artist-filter-chip .icon { width: 13px; height: 13px; }
+
+.collection-menu-pages { position: relative; overflow: clip; }
+.collection-menu-pages > div { display: flow-root; width: 100%; }
 @media (prefers-reduced-motion: no-preference) {
-  .artist-picker { animation: artist-picker-enter 150ms var(--ease); }
-  @keyframes artist-picker-enter { from { opacity: 0; transform: translateX(5px); } }
+  .collection-menu-pages { transition: height 220ms var(--ease); }
 }

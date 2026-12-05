@@ -28,7 +28,8 @@ export function AssistantPanel({ controller, open, composer, onClose }: {
   useEffect(() => {
     if (open && output.current) {
       output.current.scrollTop = output.current.scrollHeight;
-      enter(output.current.lastElementChild as HTMLElement, 2);
+      const last = output.current.lastElementChild as HTMLElement | null;
+      if (!last?.classList.contains('assistant-starters')) enter(last, 2);
     }
   }, [open, view, session?.messages.length]);
   const label = (s: string) => statuses.find(v => v.id === s)?.label || s;
@@ -49,8 +50,8 @@ export function AssistantPanel({ controller, open, composer, onClose }: {
       if (id === session?.id || await run(() => assistant.resume(id))) navigate('chat');
     }}/> : view === 'logs' ? <div className="assistant-log" data-long-scroll>{session?.events.map((e,i) => <p key={i}>{e}</p>)}{!session?.events.length && <p className="setting-hint">暂无操作记录</p>}</div> : <div className="assistant-messages" ref={output} onScroll={e => { const node = e.currentTarget; stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 50; }} role="log" aria-label="对话消息" aria-live={open && !running ? 'polite' : 'off'}>
       {!session && !error && !running && <p className="setting-hint" role="status">正在读取会话</p>}
-      {session && !visible.length && !running && !confirming && !text && !error && !session.error &&
-        <div className="assistant-starters" role="group" aria-labelledby="assistant-examples-label">
+      {session && !visible.length && !running && !confirming && !error && !session.error &&
+        <div className="assistant-starters" inert={!!text} aria-hidden={!!text} role="group" aria-labelledby="assistant-examples-label">
           <p id="assistant-examples-label">试着问</p>
           {exampleQuestions.map(question => <button key={question} type="button" onClick={() => {
             setText(question);

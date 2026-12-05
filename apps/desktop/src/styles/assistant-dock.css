@@ -105,3 +105,10 @@
   .assistant-dock-heading .assistant-close { margin-left: 1px; }
 }
 @media (prefers-reduced-motion: reduce) { .assistant-dock-panel { transition: opacity 100ms ease, visibility 100ms; transform: none; } .assistant-dock-indicator[data-running="true"], .assistant-confirm { animation: none; } }
+
+.assistant-starters[inert] { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .assistant-starters { transition: opacity 150ms var(--ease), translate 180ms var(--ease), visibility 180ms; }
+  .assistant-starters[inert] { translate: 0 4px; }
+  @starting-style { .assistant-starters:not([inert]) { opacity: 0; translate: 0 4px; } }
+}

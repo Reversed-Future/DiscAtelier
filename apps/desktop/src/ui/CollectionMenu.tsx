@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CollectionMenuPages } from './CollectionMenuPages';
 import { ArtistPicker } from '../collection/ArtistPicker';
 import { ShelfTagFilter } from '../collection/ShelfTagFilter';
 import { statuses, type LibraryQuery, type LibrarySnapshot } from '../library/types';
@@ -17,10 +18,11 @@ export function CollectionMenu({ page, onPage, query, snapshot, organize, onQuer
   const [opening, setOpening] = useState(0);
   const artistButton = useRef<HTMLButtonElement>(null);
   const returning = useRef(false);
+  const menu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    if (page !== 'menu') menu.current?.querySelector<HTMLInputElement>('.artist-search input')?.focus({ preventScroll: true });
     if (page === 'menu' && returning.current) { returning.current = false; artistButton.current?.focus(); }
   }, [page]);
-  const menu = useRef<HTMLDivElement>(null);
   function choose(action: () => void) { menu.current?.hidePopover(); action(); }
   function back() {
     if (page === 'artistShortcut') { menu.current?.hidePopover(); return; }
@@ -31,15 +33,15 @@ export function CollectionMenu({ page, onPage, query, snapshot, organize, onQuer
     onBeforeToggle={event => { if (event.newState === 'open') setOpening(value => value + 1); }}
     onToggle={event => {
     if (event.newState === 'open') {
-      if (page === 'menu') menu.current?.querySelector<HTMLButtonElement>('button')?.focus();
+      if (page === 'menu') menu.current?.querySelector<HTMLButtonElement>('.collection-menu-main button')?.focus();
       else menu.current?.querySelector<HTMLInputElement>('.artist-search input')?.focus();
     }
   }}>
-    {page !== 'menu' ? <ArtistPicker key={opening} artists={artists} selected={query.artist ?? ''} shortcut={page === 'artistShortcut'} onBack={back}
+    <CollectionMenuPages showArtist={page !== 'menu'} artist={<ArtistPicker key={opening} artists={artists} selected={query.artist ?? ''} shortcut={page === 'artistShortcut'} onBack={back}
       onSelect={artist => choose(() => {
         onQuery({ ...query, artist });
         if (page === 'artists' || !artist) document.getElementById('tools-toggle')?.focus();
-      })}/> : <>
+      })}/>}>
     <div className="menu-filter" aria-label="收藏范围">
       {[{ id: 'all', label: '全部' }, ...statuses].map(item => <button key={item.id} aria-pressed={(query.status || 'all') === item.id}
         onClick={() => choose(() => onQuery({ ...query, status: item.id === 'all' ? null : item.id }))}>{item.label}</button>)}
@@ -57,6 +59,6 @@ export function CollectionMenu({ page, onPage, query, snapshot, organize, onQuer
       <div>{Object.entries(snapshot?.amounts || {}).map(([currency, amount]) => <span key={currency}>{formatPrice(amount, currency)}</span>)}</div>
       <ConvertedTotal snapshot={snapshot}/>
       {!!snapshot?.unpricedCount && <small>{snapshot.unpricedCount} 套未填价格</small>}
-    </div></>}
+    </div></CollectionMenuPages>
   </div>;
 }

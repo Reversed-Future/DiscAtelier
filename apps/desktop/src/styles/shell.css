@@ -54,7 +54,7 @@ button:active { transform: scale(.98); }
 #tools-toggle { position: relative; }
 #tools-toggle.filtered::after { content: ""; width: 3px; height: 3px; border-radius: 50%; background: var(--ink); position: absolute; bottom: 3px; }
 #tools-popover { position: fixed; inset: 78px 56px auto auto; margin: 0; width: 220px; padding: 10px; color: var(--ink); background: #1d1d1d; border: 1px solid #ffffff1a; border-radius: 6px; box-shadow: 0 15px 55px #0007; }
-#tools-popover > button { display: flex; align-items: center; gap: 13px; width: 100%; padding: 11px 10px; text-align: left; font-size: 12px; border-radius: 3px; }
+#tools-popover .collection-menu-main > button { display: flex; align-items: center; gap: 13px; width: 100%; padding: 11px 10px; text-align: left; font-size: 12px; border-radius: 3px; }
 #tools-popover .icon { width: 17px; height: 17px; color: #999; }
 .scope-field { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 15px; margin-bottom: 3px; border-bottom: 1px solid var(--line); font-size: 12px; color: #999; }
 .scope-field select { color: var(--ink); border: 0; background: #1d1d1d; padding: 4px; font-size: 12px; }
@@ -106,7 +106,7 @@ button:active { transform: scale(.98); }
 @media (prefers-reduced-motion: reduce) { .fade-notice { transition: opacity 125ms var(--ease) !important; } }
 .toast { position: fixed; z-index: 50; bottom: 35px; left: 50%; transform: translate(-50%, 12px); background: var(--ink); color: var(--surface); padding: 11px 20px; border-radius: 6px; opacity: 0; pointer-events: none; font-size: 12px; transition: opacity 180ms ease, transform 180ms var(--ease); }
 .toast.visible { opacity: 1; transform: translate(-50%, 0); }
-@media (hover: hover) and (pointer: fine) { #tools-popover > button:hover { background: #ffffff0a; } .top-actions button:hover { color: #fff; } }
+@media (hover: hover) and (pointer: fine) { #tools-popover .collection-menu-main > button:hover { background: #ffffff0a; } .top-actions button:hover { color: #fff; } }
 @media (max-width: 950px) {
   .topbar { margin-left: 28px; margin-right: 28px; }
   .wordmark { font-size: 21px; } .categories { gap: 20px; } .top-actions { gap: 7px; }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useFloatingLayer } from './useFloatingLayer';
 import { errorMessage } from '../library/gateway';
@@ -10,6 +10,11 @@ export function ContextMenu({ actions, onError }: { actions?(target: Element): C
   const host = useFloatingLayer(), menu = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<{ x: number; y: number; items: ContextAction[]; focus: HTMLElement | null; target: Element } | null>(null);
   const latest = useRef(actions); latest.current = actions;
+  // Keep the last menu painted while its native popover leaves the top layer.
+  const painted = useRef<Pick<ContextAction, 'label' | 'separator'>[]>([]);
+  useLayoutEffect(() => {
+    if (state) painted.current = state.items.map(({ label, separator }) => ({ label, separator }));
+  }, [state]);
   function close(restore = false) {
     menu.current?.hidePopover();
     if (restore && state?.focus?.isConnected) state.focus.focus({ preventScroll: true });
@@ -32,7 +37,7 @@ export function ContextMenu({ actions, onError }: { actions?(target: Element): C
     document.addEventListener('contextmenu', open);
     return () => document.removeEventListener('contextmenu', open);
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = menu.current;
     if (!state || !element) return;
     element.showPopover();
@@ -48,14 +53,15 @@ export function ContextMenu({ actions, onError }: { actions?(target: Element): C
     window.addEventListener('resize', resize);
     return () => { document.removeEventListener('pointerdown', dismiss, true); window.removeEventListener('keydown', escape, true); window.removeEventListener('resize', resize); };
   }, [state]);
-  return createPortal(<div ref={menu} className="app-context-menu" role="menu" aria-label="快捷操作" popover="manual" onKeyDown={event => {
+  return createPortal(<div ref={menu} inert={!state} className="app-context-menu" role="menu" aria-label="快捷操作" popover="manual" onKeyDown={event => {
     const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')];
     const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
     const next: Record<string, number> = { ArrowDown: (index + 1) % buttons.length, ArrowUp: (index - 1 + buttons.length) % buttons.length, Home: 0, End: buttons.length - 1 };
     if (event.key in next) { event.preventDefault(); event.stopPropagation(); buttons[next[event.key]]?.focus(); }
     if (event.key === 'Tab') { event.preventDefault(); close(true); }
-  }}>{state?.items.map((item, index) => <button type="button" role="menuitem" tabIndex={-1} key={index} data-separator={item.separator} onClick={() => {
+  }}>{(state?.items ?? painted.current).map((item, index) => <button type="button" role="menuitem" tabIndex={-1} key={index} data-separator={item.separator} onClick={() => {
+    if (!state) return;
     close(true);
-    if (state.target.isConnected) void Promise.resolve().then(() => item.run()).catch(cause => onError(errorMessage(cause)));
+    if (state.target.isConnected) void Promise.resolve().then(() => state.items[index].run()).catch(cause => onError(errorMessage(cause)));
   }}>{item.label}</button>)}</div>, host);
 }
