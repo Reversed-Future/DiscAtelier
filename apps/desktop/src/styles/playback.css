@@ -21,8 +21,7 @@ input.playback-seek:focus, input.playback-seek:focus-visible { border: 0; outlin
 .player-icon-button:hover, .player-icon-button:focus-visible { color: var(--ink); background: #ffffff0f; outline: none; }
 .player-icon-button[aria-pressed="true"] { color: var(--ink); background: #ffffff14; }
 .equalizer-quick { position: relative; }
-.equalizer-quick-actions { display: flex; align-items: center; gap: 8px; }
-.equalizer-window-link { margin: -8px 0 12px; }
+.equalizer-quick-actions, .equalizer-enable-actions { display: flex; align-items: center; gap: 8px; }
 body[data-window="equalizer"] { min-width: 0; overflow: auto; background: #0d0d0d; color: var(--ink); }
 .equalizer-window { width: min(100%, 820px); margin: 0 auto; padding: 46px 26px 24px; }
 body[data-window="equalizer"] .equalizer-bands { grid-template-columns: repeat(10, minmax(0, 1fr)); }

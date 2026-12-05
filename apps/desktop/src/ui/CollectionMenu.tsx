@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CollectionMenuPages } from './CollectionMenuPages';
 import { ArtistPicker } from '../collection/ArtistPicker';
 import { ShelfTagFilter } from '../collection/ShelfTagFilter';
+import { shelfDefaults } from '../collection/shelfPreferences';
 import { statuses, type LibraryQuery, type LibrarySnapshot } from '../library/types';
 import { formatPrice } from '../library/money';
 import { ConvertedTotal } from '../exchange/ConvertedPrice';
@@ -24,6 +25,9 @@ export function CollectionMenu({ page, onPage, query, snapshot, organize, onQuer
     if (page === 'menu' && returning.current) { returning.current = false; artistButton.current?.focus(); }
   }, [page]);
   function choose(action: () => void) { menu.current?.hidePopover(); action(); }
+  function changeTags(tags: string[]) {
+    onQuery({ ...query, tags, tagMatchMode: shelfDefaults().tagMatchMode });
+  }
   function back() {
     if (page === 'artistShortcut') { menu.current?.hidePopover(); return; }
     returning.current = true;
@@ -47,8 +51,7 @@ export function CollectionMenu({ page, onPage, query, snapshot, organize, onQuer
         onClick={() => choose(() => onQuery({ ...query, status: item.id === 'all' ? null : item.id }))}>{item.label}</button>)}
     </div>
     <div className="shelf-filter-controls">
-      <ShelfTagFilter options={snapshot?.tagOptions ?? []} value={query.tags ?? []}
-        mode={query.tagMatchMode ?? 'any'} onModeChange={tagMatchMode => onQuery({ ...query, tagMatchMode })} onChange={tags => onQuery({ ...query, tags })}/>
+      <ShelfTagFilter options={snapshot?.tagOptions ?? []} value={query.tags ?? []} onChange={changeTags}/>
       {query.categoryId === 'music' && <button ref={artistButton} type="button" className="shelf-artist-filter" aria-label="按歌手展示" onClick={() => onPage('artists')}>
         <span>歌手</span><strong>{query.artist || '全部歌手'}</strong><span aria-hidden="true">›</span></button>}
     </div>

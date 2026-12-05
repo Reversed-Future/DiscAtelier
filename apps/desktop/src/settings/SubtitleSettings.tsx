@@ -16,6 +16,11 @@ const parameters: Record<string, string> = { tiny: '3900 万', base: '7400 万',
 const languages = [{ id: 'ja', label: '日语' }, { id: 'en', label: '英语' }, { id: 'zh', label: '中文' }, { id: 'auto', label: '自动检测' }];
 
 export type SubtitleSection = 'appearance' | 'speech' | 'models';
+const introductions: Record<SubtitleSection, string> = {
+  appearance: '在播放器的字幕菜单选择原片字幕、外挂文件或 AI 听译。使用应用样式时，字幕会按下方预览显示。',
+  speech: '在视频播放器的字幕菜单中开启 AI 听译。首次使用请先在「Whisper 模型」中下载或导入模型。',
+  models: 'Whisper 在本机识别对白。模型越大，需要的内存和处理时间通常越多。',
+};
 
 export function SubtitleSettings({ section, onAssistant, onBusy }: {
   section: SubtitleSection; onAssistant(): void; onBusy(value: boolean): void;
@@ -80,10 +85,12 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
   const busy = saving || progress !== null;
   function change(update: Partial<Preferences>) { setDraft(p => p && ({ ...p, ...update })); setMessage(''); setError(''); }
   return <section>
-    <LoadingIndicator active={!status && !error} label="正在读取字幕设置"/>
+    <div className="subtitle-settings-intro">
+      <p className="setting-intro">{introductions[section]}</p>
+      <LoadingIndicator active={!status && !error} label="正在读取字幕设置"/>
+    </div>
     {status && draft && <>
       {section === 'models' && <>
-      <p className="setting-intro">Whisper 在本机识别对白。模型越大，需要的内存和处理时间通常越多。</p>
       <div className="setting-row"><span>Whisper 模型</span><Select label="Whisper 模型" value={draft.model} disabled={busy} onChange={model => change({ model })}
         options={status.models.map(m => ({ id: m.id, label: `${labels[m.id]} · ${Math.round(m.bytes / 1048576)} MiB${status.installed.includes(m.id) ? ' · 已下载' : ''}` }))}/></div>
       <p className="setting-hint">{labels[draft.model]} 有 {parameters[draft.model]} 个参数。{draft.model === 'base' ? '建议从 Base 开始试听。' : draft.model === 'tiny' ? '适合优先考虑识别速度。' : '请根据这台电脑的实际识别速度选择。'}</p>
@@ -99,7 +106,6 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
       </div>
       </>}
       {section === 'speech' && <>
-      <p className="setting-intro">在视频播放器的字幕菜单中开启 AI 听译。首次使用请先在「Whisper 模型」中下载或导入模型。</p>
       <div className="setting-row"><span>对白语言</span><Select label="对白语言" value={draft.language} options={languages} disabled={busy} onChange={language => change({ language })}/></div>
       <div className="setting-row"><span>字幕内容</span><Select label="字幕内容" value={draft.bilingual ? 'both' : 'original'} disabled={busy}
         options={[{ id: 'both', label: '原文＋简体中文' }, { id: 'original', label: '仅原文' }]} onChange={v => change({ bilingual: v === 'both' })}/></div>
@@ -107,7 +113,6 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
       {draft.bilingual && <button type="button" className="text-button settings-related" disabled={saving} onClick={onAssistant}>配置 AI 翻译服务 →</button>}
       </>}
       {section === 'appearance' && <>
-      <p className="setting-intro">在播放器的字幕菜单选择原片字幕、外挂文件或 AI 听译。使用应用样式时，字幕会按下方预览显示。</p>
       <CaptionAppearanceSettings value={draft.appearance} bilingual={draft.bilingual} disabled={busy} onChange={appearance => change({ appearance })}/>
       </>}
       <footer className="settings-actions">

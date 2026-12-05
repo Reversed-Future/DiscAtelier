@@ -323,6 +323,8 @@ export function App() {
       setInspected(null); setSelectedId(''); setQuery({ categoryId: 'music', status: null, query: '' }); notify('收藏已恢复');
     }}/>}
     {settingsPage && <Settings initialPage={settingsPage} libraryAvailable={!!snapshot}
+      onTagMatchModeChange={tagMatchMode => setQuery(current =>
+        (current.tags?.length ?? 0) >= 2 && current.tagMatchMode !== tagMatchMode ? { ...current, tagMatchMode } : current)}
       onTagChanged={(old, next) => {
         snapshots.current = new Map();
         prefetched.current.clear();

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { errorMessage, library } from '../library/gateway';
 import { LoadingIndicator } from '../ui/LoadingIndicator';
+import { TagMatchControl } from '../collection/ShelfTagFilter';
+import { saveShelfDefaults, shelfDefaults } from '../collection/shelfPreferences';
+import type { TagMatchMode } from '../library/types';
 import './tagSettings.css';
 
 type Edit = { tag: string; mode: 'rename' | 'remove' };
@@ -41,7 +44,9 @@ function TagRow({ tag, mode, busy, onEdit, onSave }: {
   </motion.li>;
 }
 
-export function TagSettings({ onBusy, onChanged }: { onBusy(busy: boolean): void; onChanged: Change }) {
+export function TagSettings({ onBusy, onChanged, onModeChange }: {
+  onBusy(busy: boolean): void; onChanged: Change; onModeChange(mode: TagMatchMode): void;
+}) {
   const reduced = useReducedMotion();
   const [tags, setTags] = useState<string[] | null>(null);
   const [name, setName] = useState('');
@@ -51,6 +56,16 @@ export function TagSettings({ onBusy, onChanged }: { onBusy(busy: boolean): void
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [mode, setMode] = useState(() => shelfDefaults().tagMatchMode);
+  const [preferenceError, setPreferenceError] = useState('');
+  function saveMode(tagMatchMode: TagMatchMode) {
+    try {
+      saveShelfDefaults({ ...shelfDefaults(), tagMatchMode });
+      setMode(tagMatchMode);
+      onModeChange(tagMatchMode);
+      setPreferenceError('');
+    } catch (cause) { setPreferenceError(errorMessage(cause)); }
+  }
   useEffect(() => {
     let live = true;
     library.availableTags().then(result => { if (live) setTags(result); })
@@ -70,6 +85,10 @@ export function TagSettings({ onBusy, onChanged }: { onBusy(busy: boolean): void
     finally { pending.current = false; setBusy(false); onBusy(false); }
   }
   return <section className="tag-management" aria-label="管理自定义标签">
+    <div className="tag-management-mode"><span>多标签默认匹配方式</span>
+      <TagMatchControl label="多标签默认匹配方式" mode={mode} onModeChange={saveMode}/>
+    </div>
+    {preferenceError && <p className="form-error" role="alert">{preferenceError}</p>}
     <form onSubmit={e => { e.preventDefault(); if (name.trim()) void save(null, name.trim()); }}>
       <div className="tag-name-entry">
         <input ref={input} aria-label="新标签名称" placeholder="新标签名称" value={name} disabled={busy || !tags} onChange={e => setName(e.target.value)}/>

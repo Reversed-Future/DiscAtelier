@@ -1,3 +1,4 @@
+.tag-management-mode { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
 .tag-management form, .managed-tag { display: flex; align-items: center; gap: 10px; }
 .tag-management input { flex: 1; min-width: 0; }
 .tag-name-entry { position: relative; display: flex; flex: 1; min-width: 0; }

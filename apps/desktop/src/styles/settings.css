@@ -45,6 +45,8 @@
 .settings-content { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 32px 28px; }
 .settings-content [hidden] { display: none !important; }
 .setting-intro { margin: 0 0 14px; font-size: 12px; color: var(--muted); line-height: 1.8; }
+.subtitle-settings-intro { position: relative; padding-inline-end: 26px; }
+.subtitle-settings-intro > .loading-indicator { position: absolute; inset-inline-end: 0; top: 3px; }
 .settings-related { font-size: 12px; }
 .settings-panel, .settings-panel * { scrollbar-width: none; }
 .settings-panel::-webkit-scrollbar, .settings-panel *::-webkit-scrollbar { display: none; }

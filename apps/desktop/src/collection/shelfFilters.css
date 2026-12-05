@@ -37,5 +37,3 @@
 
 .window-close-setting { display: grid; gap: 10px; }
 .window-close-setting .setting-hint { margin: 0; }
-
-.tag-match-disclosure .segmented-pair { margin: 4px 0 6px; vertical-align: top; }

@@ -8,6 +8,7 @@ import { IntegrationSettings } from '../integrations/IntegrationSettings';
 import { ExchangeSettings } from '../exchange/ExchangeSettings';
 import { EqualizerSettings } from '../playback/EqualizerSettings';
 import { TagSettings } from './TagSettings';
+import type { TagMatchMode } from '../library/types';
 import { RecentlyDeleted } from './RecentlyDeleted';
 import { DataSettings } from './DataSettings';
 import { MusicSettings } from './MusicSettings';
@@ -18,7 +19,8 @@ import { settingsPages, type SectionId } from './settingsDirectory';
 
 const entryPoints = { home: 'backups', discogs: 'discogs', about: 'app', audio: 'equalizer' } as const;
 
-export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered, onTagChanged, onClose }: {
+export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered, onTagChanged, onTagMatchModeChange, onClose }: {
+  onTagMatchModeChange(mode: TagMatchMode): void;
   initialPage: keyof typeof entryPoints; libraryAvailable: boolean; onRestore(): void; onRecovered(): void; onTagChanged(original: string | null, replacement: string | null): void; onClose(): void;
 }) {
   const [section, setSection] = useState<SectionId>(entryPoints[initialPage]);
@@ -40,7 +42,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
 
   function controls() {
     switch (section) {
-      case 'tags': return <TagSettings onBusy={setBusy} onChanged={onTagChanged}/>;
+      case 'tags': return <TagSettings onBusy={setBusy} onChanged={onTagChanged} onModeChange={onTagMatchModeChange}/>;
       case 'trash': return <RecentlyDeleted onBusy={setBusy} onRecovered={onRecovered}/>;
       case 'window': return <WindowSettings/>;
       case 'backups': case 'logs': return <DataSettings section={section} libraryAvailable={libraryAvailable} onRestore={onRestore} onBusy={setBusy}/>;

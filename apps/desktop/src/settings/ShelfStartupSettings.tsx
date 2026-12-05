@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { library, errorMessage } from '../library/gateway';
 import { statuses } from '../library/types';
-import { ShelfTagFilter } from '../collection/ShelfTagFilter';
+import { ShelfTagChoices } from '../collection/ShelfTagFilter';
 import { saveShelfDefaults, shelfDefaults, type ShelfDefaults } from '../collection/shelfPreferences';
 import { Select } from '../ui/Select';
 
@@ -28,8 +28,9 @@ export function ShelfStartupSettings() {
       onChange={categoryId => save({ ...value, categoryId, tags: [] })}/></label>
     <label>购入状态<Select label="开屏默认购入状态" value={value.status ?? ''} options={[{ id: '', label: '全部状态' }, ...statuses]}
       onChange={status => save({ ...value, status: status || null })}/></label>
-    <ShelfTagFilter appearance="setting" options={options} value={value.tags}
-      mode={value.tagMatchMode} onModeChange={tagMatchMode => save({ ...value, tagMatchMode })} onChange={tags => save({ ...value, tags })}/>
+    <div className="startup-tags"><h5>自定义标签</h5>
+      <ShelfTagChoices options={options} value={value.tags} onChange={tags => save({ ...value, tags })}/>
+    </div>
     {error && <p className="form-error" role="alert">{error}</p>}
   </section>;
 }
