@@ -25,12 +25,15 @@
 .settings-search .icon, .settings-page-link .icon { flex: none; width: 15px; height: 15px; }
 .settings-search input { flex: 1; min-width: 0; height: 34px; margin: 0; padding: 0; border: 0; background: transparent; font-size: 12px; outline: 0; }
 .settings-search button { display: grid; place-items: center; padding: 3px; }
+.settings-directory-stack { flex: 1; }
+.settings-result-list { position: relative; }
+.settings-page-link { position: relative; isolation: isolate; }
 .settings-directory { min-height: 0; padding: 2px 12px 16px; overflow-y: auto; overscroll-behavior: contain; }
 .settings-group + .settings-group { margin-top: 12px; }
 .settings-group-label { margin: 7px 10px 4px; color: var(--muted); font-size: 11px; }
 .settings-page-link, .settings-result { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 33px; padding: 6px 10px; border-radius: 2px; text-align: left; color: var(--ink); font-size: 13px; }
 .settings-page-link .icon { color: var(--muted); }
-.settings-page-link[aria-current="page"] { background: #ffffff0e; box-shadow: inset 2px 0 var(--ink); }
+.settings-current-highlight { position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; background: #ffffff0e; box-shadow: inset 2px 0 var(--ink); }
 .settings-page-link[aria-current="page"] .icon { color: var(--ink); }
 .settings-result { align-items: flex-start; flex-direction: column; gap: 3px; }
 .settings-result small { font-size: 10px; color: var(--muted); }

@@ -102,7 +102,7 @@ input.playback-volume-range:focus, input.playback-volume-range:focus-visible { b
 .playback-history-meta { display: flex; gap: 16px; margin-top: 10px; }
 .playback-history-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 7px; }
 .playback-return { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #191919; border: 1px solid var(--line); padding: 10px 18px; border-radius: 3px; max-width: 65vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; z-index: 5; }
-.playback-controls, .playback-history, .playback-return { opacity: 1; transition: opacity 180ms cubic-bezier(.23,1,.32,1); @starting-style { opacity: 0; } }
+.playback-controls, .playback-return { opacity: 1; transition: opacity 180ms cubic-bezier(.23,1,.32,1); @starting-style { opacity: 0; } }
 .playback-return:active { transform: translateX(-50%) scale(.98); }
 .video-disc-return { position: fixed; right: 146px; bottom: 24px; z-index: 120; display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid var(--line); border-radius: 50%; color: var(--ink); background: #1b1b1b; box-shadow: 0 5px 20px #0004; }
 .video-disc-return { opacity: 0; transition: opacity 180ms ease-out, transform 140ms ease-out; }

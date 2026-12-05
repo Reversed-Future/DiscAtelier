@@ -12,7 +12,7 @@ import { WindowChrome } from './ui/WindowChrome';
 import { StartupUpdateNotice } from './settings/StartupUpdateNotice';
 import { OpticalJumpPrompt } from './optical/OpticalJumpPrompt';
 import { CollectionMenu, type ToolsPage } from './ui/CollectionMenu';
-import { enter } from './ui/motion';
+import { settleContent } from './ui/motion';
 import { shelfDefaults, shelfKey } from './collection/shelfPreferences';
 import { Browse } from './collection/Browse';
 import { Inspection } from './collection/Inspection';
@@ -26,7 +26,10 @@ import { Settings } from './settings/Settings';
 import { useCollectionArtwork } from './collection/useCollectionArtwork';
 import { prefetchVideoMetadata } from './video/useVideoMetadata';
 import { OpticalPanel } from './optical/OpticalPanel';
-import { CdTrackSearch } from './optical/CdTrackSearch';
+import { CollectionList } from './collection/CollectionList';
+import { ArtistFilterChip } from './collection/ArtistFilterChip';
+import { SwitchPane } from './ui/SwitchPane';
+import { AnimatePresence } from 'motion/react';
 import { useOpticalInserted, useOpticalPresence } from './optical/useOpticalPresence';
 import type { OpticalPresence } from './optical/gateway';
 import { usePlayback } from './playback/usePlayback';
@@ -49,7 +52,8 @@ export function App() {
   const snapshots = useRef(new Map<string, LibrarySnapshot>());
   const prefetched = useRef(new Set<string>());
   const [query, setQuery] = useState<LibraryQuery>(() => ({ ...shelfDefaults(), query: '' }));
-  const [snapshot, setSnapshot] = useState<LibrarySnapshot | null>(null);
+  const [loaded, setLoaded] = useState<{ filter: LibraryQuery; snapshot: LibrarySnapshot } | null>(null);
+  const snapshot = loaded?.snapshot ?? null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const marking = useRef(new Set<string>());
@@ -124,7 +128,7 @@ export function App() {
       const result = await library.list(filter);
       if (version !== generation.current) return;
       snapshots.current.set(shelfKey(filter), result);
-      setSnapshot(result); setError('');
+      setLoaded({ filter, snapshot: result }); setError('');
       setInspected(previous => previous ? result.copies.find(item => item.id === previous.id) || null : null);
     } catch (cause) { if (version === generation.current) setError(errorMessage(cause)); }
     finally { if (version === generation.current) setLoading(false); }
@@ -145,11 +149,16 @@ export function App() {
   useEffect(() => { if (player.error) notify(player.error); }, [player.error]);
   useEffect(() => { if (player.open) setOpticalOpen(false); }, [player.open]);
   useEffect(() => { if (player.open || player.musicQueue.open) setAssistantOpen(false); }, [player.open, player.musicQueue.open]);
-  useEffect(() => { enter(scene.current, 0); }, [organize]);
+  const displayedFilter = loaded?.filter ?? query;
+  const displayedCategory = displayedFilter.categoryId;
+  useEffect(() => {
+    if (organize) scene.current?.scrollTo(0, 0);
+    else settleContent(scene.current);
+  }, [organize, displayedCategory]);
   function switchCategory(categoryId: string) {
     const next = { ...query, categoryId, query: '', artist: categoryId === 'music' ? query.artist : undefined };
     const cached = snapshots.current.get(shelfKey(next));
-    if (cached) { setSnapshot(cached); setSelectedId(''); }
+    if (cached) { setLoaded({ filter: next, snapshot: cached }); setSelectedId(''); }
     setQuery(next);
   }
   useEffect(() => {
@@ -209,7 +218,7 @@ export function App() {
     setOrganize(false);
     const next = { categoryId: copy.edition.categoryId, status: null, query: '' };
     const cached = snapshots.current.get(shelfKey(next));
-    if (cached) setSnapshot(cached);
+    if (cached) setLoaded({ filter: next, snapshot: cached });
     setQuery(next);
   }
   // Overlay dialogs can suspend the shelf, but the visible detail owns its cover until it closes.
@@ -219,6 +228,11 @@ export function App() {
   const opticalVideoActive = activePlaylist === 'bd-menu' || activePlaylist === 'dvd-menu' || activePlaylist.endsWith('.mpls');
   const opticalPresent = opticalInserted || opticalPresence.length > 0;
   const driveShortcut = useFadePresence<HTMLButtonElement>(opticalPresent && !opticalOpen && !player.open);
+  const emptyFiltered = !!(displayedFilter.query || displayedFilter.status || displayedFilter.tags?.length || displayedFilter.artist);
+  const emptyCollection = <div className="empty-state"><span className="disc-mark"/>
+    <p>{emptyFiltered ? '没有匹配的收藏' : displayedCategory === 'music' ? '还没有音乐收藏' : '还没有影像收藏'}</p>
+    <button onClick={() => emptyFiltered ? setQuery({ categoryId: query.categoryId, query: '', status: null }) : openAdd()}>{emptyFiltered ? '清除筛选' : '添加收藏'}</button>
+  </div>;
   return <div className="workspace" data-list={organize}>
     <WindowChrome playerOpen={player.open}/>
     <DesktopShell player={player} onSettings={() => setSettingsPage('home')}/>
@@ -248,19 +262,14 @@ export function App() {
         <button key={category.id} className={query.categoryId === category.id ? 'active' : ''} onClick={() => switchCategory(category.id)}>{category.label}</button>
       )}</nav>
       <div className="top-actions">
-        {query.artist && <div className="artist-filter-chip">
-          <button type="button" title={query.artist} aria-label={'更换歌手：' + query.artist}
-            popoverTarget="tools-popover" popoverTargetAction="show" onClick={() => setToolsPage('artistShortcut')}>{query.artist}</button>
-          <button type="button" aria-label="清除歌手筛选" onClick={() => {
-            setQuery({ ...query, artist: undefined }); search.current?.focus();
-          }}><Icon name="close"/></button>
-        </div>}
+        <ArtistFilterChip artist={query.artist} onChoose={() => setToolsPage('artistShortcut')} onClear={() => {
+          setQuery({ ...query, artist: undefined }); search.current?.focus();
+        }}/>
         <div className="search-control">
           <button ref={searchTrigger} className="icon-button" aria-label="搜索收藏" data-tooltip="搜索" onClick={() => search.current?.focus()}><Icon name="search"/></button>
           <input ref={search} type="search" aria-label="搜索关键词" placeholder="搜索" value={query.query}
             onChange={event => setQuery({ ...query, query: event.target.value })}
             onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setQuery({ ...query, query: '' }); search.current?.focus(); } }}/>
-          <CdTrackSearch query={query.query} player={player}/>
         </div>
         <button className="icon-button" aria-label="添加收藏" data-tooltip="添加" disabled={!snapshot} onClick={openAdd}><Icon name="plus"/></button>
         <button className={`icon-button${filtered || organize ? ' filtered' : ''}`} id="tools-toggle" onClick={() => setToolsPage('menu')} popoverTarget="tools-popover" aria-label="更多" data-tooltip="更多"><Icon name="more"/></button>
@@ -272,9 +281,14 @@ export function App() {
     <main id="scene" ref={scene} aria-label="收藏展示" aria-busy={loading} inert={player.open}>
       {error ? <div className="empty-state"><span className="disc-mark"/><p role="alert">{error}</p>{desktopAvailable() && <button disabled={loading} onClick={() => void refresh(query, true)}>重试</button>}</div> :
         !snapshot ? <div className="empty-state"><span className="disc-mark"/><p>正在打开收藏库</p></div> :
-        items.length ? <Browse move={async (id,beforeId) => {await library.move(id,beforeId);await refresh(query);}} items={items} selectedId={selectedId} select={setSelectedId} inspect={setInspected} organize={organize} modelActive={artworkActive} takenId={inspected?.id} artworkSlot={artwork.shelfRef} onOptical={() => setOpticalOpen(true)}/> :
-        <div className="empty-state"><span className="disc-mark"/><p>{filtered ? '没有匹配的收藏' : query.categoryId === 'music' ? '还没有音乐收藏' : '还没有影像收藏'}</p>
-          <button onClick={() => filtered ? setQuery({ categoryId: query.categoryId, query: '', status: null }) : openAdd()}>{filtered ? '清除筛选' : '添加收藏'}</button></div>}
+        organize ? <div className="collection-list-pages"><AnimatePresence initial={false}>
+          <SwitchPane key={displayedCategory + (items.length ? '-list' : '-empty')} className="collection-list-page">{items.length
+            ? <CollectionList items={items} inspect={setInspected} move={async (id, beforeId) => { await library.move(id, beforeId); await refresh(latestQuery.current); }}/>
+            : emptyCollection}</SwitchPane>
+        </AnimatePresence></div> : items.length
+          ? <Browse items={items} selectedId={selectedId} select={setSelectedId} inspect={setInspected} modelActive={artworkActive}
+              takenId={inspected?.id} artworkSlot={artwork.shelfRef} onOptical={() => setOpticalOpen(true)}/>
+          : emptyCollection}
     </main>
     {artwork.portal}
     {opticalOpen && !player.open && <OpticalPanel onPurchased={titles => {

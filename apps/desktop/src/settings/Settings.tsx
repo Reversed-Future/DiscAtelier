@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { WindowSettings } from '../shell/WindowSettings';
 import { VideoSettings } from '../video/VideoSettings';
 import { Modal } from '../ui/Modal';
-import { enter } from '../ui/motion';
+import { usePaneTransition } from '../ui/usePaneTransition';
 import { PlaybackSettings } from '../optical/PlaybackSettings';
 import { IntegrationSettings } from '../integrations/IntegrationSettings';
 import { ExchangeSettings } from '../exchange/ExchangeSettings';
@@ -26,13 +26,15 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
   const page = settingsPages.find(item => item.sections.some(tab => tab.id === section))!;
   const content = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const switchPane = usePaneTransition(content);
   function navigate(id: SectionId) {
     if (busy) return;
-    if (id === 'appearance' || id === 'speech' || id === 'models') setSubtitleSection(id);
-    setSection(id);
+    switchPane(id !== section, () => {
+      if (id === 'appearance' || id === 'speech' || id === 'models') setSubtitleSection(id);
+      setSection(id);
+    });
   }
   useEffect(() => { if (content.current) content.current.scrollTop = 0; }, [section]);
-  useEffect(() => { enter(content.current, 3); }, [page.id]);
 
   function controls() {
     switch (section) {

@@ -1,3 +1,5 @@
+import { SwitchPane } from '../ui/SwitchPane';
+import { AnimatePresence } from 'motion/react';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { statuses } from '../library/types';
 import { enter } from '../ui/motion';
@@ -20,6 +22,7 @@ export function AssistantPanel({ controller, open, composer, onClose }: {
   const { session, text, setText, sending, running, error, view, setView, cancelling, run, send, retry, cancel } = controller;
   const output = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const previousSession = useRef({ id: session?.id, count: session?.messages.length ?? 0 });
   const lastContent = session?.messages.at(-1)?.content;
   const replyCards = useMemo(() => cardsByReply(session?.messages || []), [session?.messages]);
   useEffect(() => {
@@ -29,9 +32,10 @@ export function AssistantPanel({ controller, open, composer, onClose }: {
     if (open && output.current) {
       output.current.scrollTop = output.current.scrollHeight;
       const last = output.current.lastElementChild as HTMLElement | null;
-      if (!last?.classList.contains('assistant-starters')) enter(last, 2);
+      if (view === 'chat' && session && session.id === previousSession.current.id && session.messages.length > previousSession.current.count) enter(last, 2);
     }
-  }, [open, view, session?.messages.length]);
+    previousSession.current = { id: session?.id, count: session?.messages.length ?? 0 };
+  }, [open, view, session?.id, session?.messages.length]);
   const label = (s: string) => statuses.find(v => v.id === s)?.label || s;
   const change = session?.pending;
   const action = session?.action;
@@ -46,6 +50,7 @@ export function AssistantPanel({ controller, open, composer, onClose }: {
   return <>
     <AssistantHeader loading={running || (!session && !error)} view={view} navigate={navigate} disableNew={running || confirming || !session}
       onNew={async () => { if (await run(assistant.newSession)) navigate('chat'); }} onClose={onClose}/>
+    <div className="assistant-page-stack pane-stack"><AnimatePresence initial={false}><SwitchPane key={view} className="assistant-page">
     {view === 'history' ? <SessionHistory activeId={session?.id} disabled={running || confirming} onSelect={async id => {
       if (id === session?.id || await run(() => assistant.resume(id))) navigate('chat');
     }}/> : view === 'logs' ? <div className="assistant-log" data-long-scroll>{session?.events.map((e,i) => <p key={i}>{e}</p>)}{!session?.events.length && <p className="setting-hint">暂无操作记录</p>}</div> : <div className="assistant-messages" ref={output} onScroll={e => { const node = e.currentTarget; stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 50; }} role="log" aria-label="对话消息" aria-live={open && !running ? 'polite' : 'off'}>
@@ -68,6 +73,7 @@ export function AssistantPanel({ controller, open, composer, onClose }: {
           </article>)}
       {running && <p className="setting-hint" role="status">{cancelling ? '正在停止' : lastContent && session?.messages.at(-1)?.role === 'assistant' ? '正在回复…' : '正在想…'}</p>}
     </div>}
+    </SwitchPane></AnimatePresence></div>
     {change && session && <div className="assistant-confirm"><strong>{change.title}</strong><span>{label(change.before.status)} → {label(change.request.copy.status)}</span><div><button className="text-button" disabled={running} onClick={() => void run(() => assistant.decide(session.id, change.request.requestId, false))}>取消</button><button className="solid-button" disabled={running} onClick={() => void run(() => assistant.decide(session.id, change.request.requestId, true), true)}>确认修改</button></div></div>}
     {action && session && <ActionConfirmation action={action} busy={running} decide={approve => void run(() => assistant.decide(session.id, action.id, approve), approve)}/>}
     {!confirming && session?.undo && <button className="text-button assistant-undo" disabled={running} onClick={() => void run(() => assistant.decide(session.id, session.undo!.request.requestId, true, true), true)}>撤销上次状态修改</button>}

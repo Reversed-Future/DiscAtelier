@@ -10,7 +10,7 @@ import { CollectionVideoGallery } from '../video/CollectionVideoGallery';
 import type { VideoMetadata } from '../video/gateway';
 import { partView } from '../video/parts';
 import { portraitCover } from '../library/coverShape';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { Descriptor, LibraryCopy } from '../library/types';
 import { mediumLabel } from '../library/mediumLabel';
 import { statuses } from '../library/types';
@@ -19,7 +19,7 @@ import { ConvertedPrice } from '../exchange/ConvertedPrice';
 import { formatPrice } from '../library/money';
 import { Modal } from '../ui/Modal';
 import { Icon } from '../ui/Icon';
-import { enter } from '../ui/motion';
+import '../ui/paneSwitch.css';
 import { copyAction, setContextActions } from '../ui/contextActions';
 import { EditionContents } from './EditionContents';
 import { useEditionContent } from './useEditionContent';
@@ -73,7 +73,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
     preferredKey: discState.preferred?.key, show: setChapterDisc,
   } : undefined} state={editionContent} albums={supplement.value} links={supplement.links} bindings={supplement.bindings} item={item} player={player}/>;
   const content = useRef<HTMLDivElement>(null);
-  useEffect(() => { content.current?.scrollTo(0, 0); enter(content.current, 0); }, [tab, part?.id]);
+  useLayoutEffect(() => { content.current?.querySelector(':scope > :not([inert])')?.scrollTo(0, 0); }, [tab, part?.id]);
   const fields = [
     ['版本', item.edition.editionLabel],
     ['自定义标签', item.edition.tags?.join('、') ?? ''],
@@ -106,16 +106,16 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
           {isVideo && <button className={tab === 'gallery' ? 'active' : ''} onClick={() => setTab('gallery')}>图库</button>}
           <button className={tab === 'purchase' ? 'active' : ''} onClick={() => setTab('purchase')}>购入</button>
         </nav>
-        <div ref={content} className="inspection-tab-content" data-tab={tab}>
-          <div hidden={tab !== 'metadata'}>{isVideo && <VideoIntroduction key={part?.id || 'merged'} works={works}/>}<dl className="metadata">{fields.map(([key, value]) =>
+        <div ref={content} className="inspection-tab-content pane-stack persistent-pages" data-tab={tab}>
+          <div inert={tab !== 'metadata'}>{isVideo && <VideoIntroduction key={part?.id || 'merged'} works={works}/>}<dl className="metadata">{fields.map(([key, value]) =>
             <div key={key} onContextMenu={event => setContextActions(event, [
               copyAction(`复制${key}`, value),
               ...(!modelBusy && !chapterBusy ? [{label: '编辑版本', run: () => edit('edition')}] : []),
             ])}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>{item.edition.categoryId === 'video' && <VideoDetails value={view}/>}<EditionContents section="metadata" state={editionContent} albums={supplement.value} links={supplement.links} bindings={supplement.bindings} item={item} player={player}/></div>
-          <div className="inspection-tracks-page" hidden={tab !== 'tracks'}>{isVideo ? <CollectionVideoChapters key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} enabled={tab === 'tracks'} physical={trackContent} hasPhysical={discState.discs.length > 0 || item.edition.media.length > 1 || !!editionContent.content?.tracks.length} onSaved={onSaved} onBusy={setChapterBusy} player={player}/> : trackContent}</div>
-          {isVideo && <div hidden={tab !== 'characters'}><CollectionVideoCharacters key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} onSaved={onSaved} onBusy={setChapterBusy}/></div>}
-          {isVideo && <div hidden={tab !== 'gallery'}><CollectionVideoGallery key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} enabled={tab === 'gallery'} onSaved={onSaved} onBusy={setChapterBusy}/></div>}
-          <div hidden={tab !== 'purchase'}><dl className="metadata">{purchaseFields.map(([key, value]) =>
+          <div className="inspection-tracks-page" inert={tab !== 'tracks'}>{isVideo ? <CollectionVideoChapters key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} enabled={tab === 'tracks'} physical={trackContent} hasPhysical={discState.discs.length > 0 || item.edition.media.length > 1 || !!editionContent.content?.tracks.length} onSaved={onSaved} onBusy={setChapterBusy} player={player}/> : trackContent}</div>
+          {isVideo && <div inert={tab !== 'characters'}><CollectionVideoCharacters key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} onSaved={onSaved} onBusy={setChapterBusy}/></div>}
+          {isVideo && <div inert={tab !== 'gallery'}><CollectionVideoGallery key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} enabled={tab === 'gallery'} onSaved={onSaved} onBusy={setChapterBusy}/></div>}
+          <div inert={tab !== 'purchase'}><dl className="metadata">{purchaseFields.map(([key, value]) =>
             <div key={key} onContextMenu={event => setContextActions(event, [
               copyAction(`复制${key}`, value || ''),
               ...(!modelBusy && !chapterBusy ? [{label: '编辑购入', run: () => edit('purchase')}] : []),

@@ -1,3 +1,4 @@
+import { usePaneChange } from '../ui/usePaneChange';
 import { useState } from 'react';
 import type { Descriptor, EditionDraft, MediumDraft } from '../library/types';
 import type { EditionContent } from '../metadata/gateway';
@@ -22,6 +23,7 @@ export function VideoDiscEditor({ edition, carriers, content, onEdition, onConte
   const medium = number ? edition.media[number - 1] : null;
   const page = pages.find(page => (page.number ?? null) === number);
   const entries = page?.entries;
+  const body = usePaneChange<HTMLDivElement>(number);
   function renameDisc(label: string) {
     if (!number) return;
     if (page?.titleEntry) {
@@ -46,6 +48,7 @@ export function VideoDiscEditor({ edition, carriers, content, onEdition, onConte
     <nav className="disc-tabs" aria-label="选择实体碟片" role="tablist">{pages.map(page => <button type="button" key={page.key}
       role="tab" aria-selected={number === (page.number ?? null)}
       onClick={() => setActive(page.number ?? null)}>{page.number ? `Disc ${page.number} · ${page.name}` : '未分盘'}</button>)}</nav>
+    <div ref={body}>
     {medium && number && <>
       <button type="button" className="text-button" onClick={() => setImporting(true)}>从光驱导入</button>
       {importing && <OpticalDiscImporter target={`Disc ${number} · ${page?.name || medium.label}`} occupied={!!entries?.length} onClose={() => setImporting(false)} onApply={(source, mode) => {
@@ -66,5 +69,6 @@ export function VideoDiscEditor({ edition, carriers, content, onEdition, onConte
     </>}
     <MusicTrackEditor tracks={content.tracks} title={edition.title} media={edition.media} discNumber={number}
       onChange={(rows, sameRows) => onContent(changeContentTracks(content, rows, edition.title, edition.media, sameRows))}/>
+    </div>
   </section>;
 }

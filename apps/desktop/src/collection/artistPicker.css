@@ -13,7 +13,9 @@
 .artist-list button[data-active=true], .artist-list button:hover { background: #ffffff0e; }
 .artist-group { margin: 8px 10px 3px; color: var(--muted); font-size: 10px; }
 .artist-empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; margin: 0; font-size: 12px; color: var(--muted); }
-.artist-filter-chip { max-width: clamp(82px, 12vw, 175px); min-width: 0; border: 1px solid var(--line); border-radius: 3px; padding: 2px; }
+.artist-chip-slot { display: flex; justify-content: flex-end; overflow: clip; }
+.artist-chip-slot button:focus-visible { outline-offset: -2px; }
+.artist-filter-chip { flex: none; width: max-content; max-width: clamp(82px, 12vw, 175px); min-width: 0; border: 1px solid var(--line); border-radius: 3px; padding: 2px; }
 .artist-filter-chip button:first-child { min-width: 0; padding: 4px 6px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .artist-filter-chip .icon { width: 13px; height: 13px; }
 

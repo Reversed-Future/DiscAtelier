@@ -10,6 +10,14 @@ export function enter(node: HTMLElement | null, distance = 6) {
   entering.set(node, animation);
   return animation;
 }
+// Replacing text in an already visible view should keep its contrast.
+const settling = new WeakMap<HTMLElement, Animation>();
+export function settleContent(node: HTMLElement | null) {
+  if (!node || reduced() || !node.getClientRects().length) return;
+  if (settling.get(node)?.playState === 'running') return;
+  settling.set(node, node.animate([{ opacity: .9 }, { opacity: 1 }], { duration: 120, easing: ease }));
+}
+
 export async function leave(node: HTMLElement | null) {
   node = modalPanel(node);
   if (!node || reduced()) return;

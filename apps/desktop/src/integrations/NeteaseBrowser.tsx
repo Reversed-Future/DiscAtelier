@@ -3,9 +3,11 @@ import { errorMessage } from '../library/gateway';
 import { useCatalogLookup } from '../ui/useCatalogLookup';
 import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { Modal } from '../ui/Modal';
-import { enter } from '../ui/motion';
+import { settleContent } from '../ui/motion';
 import { time } from '../playback/gateway';
 import { netease, type MusicSupplement, type AlbumSearchPage, type AlbumResult } from './gateway';
+import { AnimatePresence } from 'motion/react';
+import { SwitchPane } from '../ui/SwitchPane';
 import { NeteaseCover } from './NeteaseCover';
 import { parseNeteaseShare } from './shareLink';
 
@@ -33,13 +35,13 @@ export function NeteaseBrowser({ initialQuery, initialAlbum = null, loading = fa
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { setAlbum(initialAlbum); setCover(null); setStored(!!initialAlbum); setDisc(initialAlbum?.tracks[0]?.disc || ''); }, [initialAlbum]);
   useEffect(() => { if (autoSearch && !searched.current) { searched.current = true; void search(initialQuery); } }, [autoSearch, initialQuery]);
-  useEffect(() => { enter(body.current, 0); }, [album?.albumId, disc, results]);
+  useEffect(() => { settleContent(body.current); }, [album?.albumId, results]);
   useEffect(() => { list.current?.scrollTo(0, 0); }, [results]);
   async function run(action: () => Promise<void>) { if (busy || loading) return; setSaving(true); setError(''); try { await action(); } catch (e) { setError(errorMessage(e)); } finally { setSaving(false); } }
   function showAlbum(value: MusicSupplement, coverUrl: string | null) {
     setAlbum(value); setCover(coverUrl); setStored(savedIds?.includes(value.albumId) ?? false); setDisc(value.tracks[0]?.disc || '');
   }
-  async function search(text: string, offset = 0) {
+  async function search(text: string, offset?: number) {
     if (saving || loading) return;
     let reference;
     try { reference = parseNeteaseShare(text); }
@@ -48,9 +50,9 @@ export function NeteaseBrowser({ initialQuery, initialAlbum = null, loading = fa
       await lookup.run(id => reference.kind === 'album' ? netease.album(reference.id, id) : netease.songAlbum(reference.id, id),
         value => showAlbum(value, null));
     } else {
-      await lookup.run(id => netease.search(text, offset, id), page => {
+      await lookup.run(id => netease.search(text, offset ?? 0, id), page => {
         setResults(page); setSubmitted(text); setAlbum(null); setCover(null); setStored(false);
-      });
+      }, offset === undefined ? 'lookup' : 'page');
     }
   }
   function open(row: AlbumResult) {
@@ -65,9 +67,9 @@ export function NeteaseBrowser({ initialQuery, initialAlbum = null, loading = fa
     </form>
     <div className="supplement-body lookup-results" ref={body} aria-busy={lookup.pending}>
       <LoadingIndicator active={lookup.pending} label="正在查找专辑"/>
-      {lookup.pending ? null : album ? <><section className="supplement-description">{cover && <NeteaseCover url={cover} large/>}<h3>{album.title}</h3><p>{album.artists.join(' / ')}</p><p className="setting-hint">{album.company} {album.publishedAt ? new Date(album.publishedAt).toLocaleDateString('zh-CN') : ''}</p><p className="album-description">{album.description}</p></section>
+      {lookup.pending && !lookup.paging ? null : album ? <><section className="supplement-description">{cover && <NeteaseCover url={cover} large/>}<h3>{album.title}</h3><p>{album.artists.join(' / ')}</p><p className="setting-hint">{album.company} {album.publishedAt ? new Date(album.publishedAt).toLocaleDateString('zh-CN') : ''}</p><p className="album-description">{album.description}</p></section>
         <section className="supplement-tracks"><nav className="detail-tabs" aria-label="分盘">{discs.map(d => <button key={d} className={d === disc ? 'active' : ''} onClick={() => setDisc(d)}>Disc {d}</button>)}</nav>
-          <div className="supplement-track-scroll">{album.tracks.filter(t => t.disc === disc).map(t => <div className="supplement-track" key={t.id}><span>{t.number}</span><strong>{t.title}</strong><time>{time(t.durationMs / 1000)}</time></div>)}</div>
+          <div className="supplement-disc-pages pane-stack"><AnimatePresence initial={false}><SwitchPane key={disc} className="supplement-track-scroll">{album.tracks.filter(t => t.disc === disc).map(t => <div className="supplement-track" key={t.id}><span>{t.number}</span><strong>{t.title}</strong><time>{time(t.durationMs / 1000)}</time></div>)}</SwitchPane></AnimatePresence></div>
         </section></> : <div className="integration-results" ref={list} role="region" aria-label="专辑搜索结果" tabIndex={0} aria-busy={busy}>
           {results?.items.map(row => <button key={row.id} disabled={busy || loading} onClick={() => void open(row)}>
             <NeteaseCover url={row.coverUrl}/><span className="netease-result-text"><strong>{row.title}</strong><span>{row.artists.join(' / ')}</span></span>

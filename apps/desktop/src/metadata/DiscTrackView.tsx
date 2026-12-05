@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef } from 'react';
+import { AnimatePresence } from 'motion/react';
 import type { ReleaseTrack } from './gateway';
 import { ReleaseDetails } from './ReleaseDetails';
 import { TrackRow, type TrackPlayback } from './TrackRow';
 import type { DiscPage } from './discTracks';
-import { enter } from '../ui/motion';
+import { SwitchPane } from '../ui/SwitchPane';
 
 export function discTitle(disc: DiscPage, index: number) {
   return disc.numbered ? `Disc ${disc.number ?? index + 1}. ${disc.name}` : disc.name;
@@ -19,18 +19,17 @@ export function DiscTabs({ pages, page, onChange }: { pages: DiscPage[]; page: n
       }}>{discTitle(disc, index)}</button>)}</nav>;
 }
 export function DiscTrackPanel({ disc, index, playback, localPlayback, positionLabel, emptyLabel = '暂无曲目' }: { disc?: DiscPage; index: number; playback?(track: ReleaseTrack): TrackPlayback | undefined; localPlayback?(track: ReleaseTrack): TrackPlayback | undefined; positionLabel?(track: ReleaseTrack): string; emptyLabel?: string }) {
-  const panel = useRef<HTMLDivElement>(null);
-  const id = useId();
-  useEffect(() => { panel.current?.scrollTo(0, 0); enter(panel.current, 0); }, [disc?.key]);
   const rows = disc?.titleEntry && !disc.titleEntry.source.extraartists?.length
     ? disc.tracks.filter(row => row !== disc.titleEntry!.source)
     : disc?.tracks[0]?.type_ === 'heading' && disc.tracks[0].title === disc.name && disc.tracks[0].heading_kind !== 'section' && !disc.tracks[0].extraartists?.length ? disc.tracks.slice(1) : disc?.tracks;
-  return <div ref={panel} id={id} className="release-track-scroll" role="tabpanel" aria-label={disc ? discTitle(disc, index) : '曲目'} tabIndex={0}>
+  return <div className="release-track-stack pane-stack"><AnimatePresence initial={false}>
+    <SwitchPane key={disc?.key} className="release-track-scroll" role="tabpanel" aria-label={disc ? discTitle(disc, index) : '曲目'} tabIndex={0}>
     {rows?.length ? <ol className="track-list">{rows.map((track, index) => {
       const action = track.type_ === 'heading' ? undefined : playback?.(track);
       const local = track.type_ === 'heading' ? undefined : localPlayback?.(track);
       return <li key={index} className={track.type_ === 'heading' ? 'track-heading' : undefined}>
       {track.type_ === 'heading' ? <><h4>{track.title}</h4>{!!track.extraartists?.length && <ReleaseDetails credits={track.extraartists}/>}</> : <TrackRow track={track} playback={action} localPlayback={local} positionLabel={positionLabel?.(track)}/>}
     </li>; })}</ol> : <p className="utility-copy">{emptyLabel}</p>}
-  </div>;
+    </SwitchPane>
+  </AnimatePresence></div>;
 }

@@ -1,3 +1,4 @@
+import { usePaneChange } from '../ui/usePaneChange';
 import { LoadingButton } from '../ui/LoadingIndicator';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
@@ -53,6 +54,7 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [details, setDetails] = useState(false);
   const [history, setHistory] = useState(false);
+  const historyBody = usePaneChange<HTMLDivElement>(history);
   const [playlistRows, setPlaylistRows] = useState<Record<string, BlurayPlaylist[]>>({});
   const [aiReady, setAiReady] = useState(false);
   const [autoRecognize, setAutoRecognize] = useState(true);
@@ -280,7 +282,7 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
         {!history && <LoadingButton className="text-button" loading={refreshing} disabled={busy || recognizing} onClick={refreshAndRetry}>刷新</LoadingButton>}
       </div>
     </div>
-    {history ? <PlaybackHistory drives={drives} player={player} onResume={() => setHistory(false)}/> : <>
+    <div ref={historyBody}>{history ? <PlaybackHistory drives={drives} player={player} onResume={() => setHistory(false)}/> : <>
     {loaded && !drives.length && <p className="optical-empty">未连接光驱</p>}
     {drives.map(drive => {
       const medium = drive.medium;
@@ -374,7 +376,7 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
         </div>}
       </section>;
     })}
-    </>}
+    </>}</div>
     {player.error && <p className="form-error" role="alert">{player.error}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {associate && <OpticalAssociationEditor medium={associate.medium} label={associate.label}

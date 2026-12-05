@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../ui/Icon';
-import { enter } from '../ui/motion';
+import { settleContent } from '../ui/motion';
 import { PlaybackControls } from './PlaybackControls';
 import { time } from './gateway';
 import type { PlaybackController } from './usePlayback';
@@ -19,7 +19,7 @@ export function MusicDock({ player }: { player: PlaybackController }) {
   const online = !!player.snapshot?.source.playlist.startsWith('netease-song:');
   const local = player.snapshot?.source.mediaToken === 'local-audio';
   useEffect(() => { if (queue.current) setSelected(queue.current.editionId); }, [queue.current?.editionId]);
-  useEffect(() => { list.current?.scrollTo(0, 0); enter(list.current, 0); }, [album?.editionId, host]);
+  useEffect(() => { list.current?.scrollTo(0, 0); settleContent(list.current); }, [album?.editionId, host]);
   useEffect(() => {
     if (!queue.open) return;
     const pointer = (event: PointerEvent) => {

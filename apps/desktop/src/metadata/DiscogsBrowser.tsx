@@ -6,7 +6,7 @@ import { Select } from '../ui/Select';
 import { errorMessage } from '../library/gateway';
 import { discogs, type ImportPreview, type MetadataRelease, type MetadataResults, type MetadataSearch } from './gateway';
 import { ReleasePreview } from './ReleasePreview';
-import { enter } from '../ui/motion';
+import { settleContent } from '../ui/motion';
 import { SourceLink } from './SourceLink';
 import { SearchCover } from './SearchCover';
 import { MobileReceive } from '../mobile/MobileReceive';
@@ -44,7 +44,7 @@ export function DiscogsBrowser({ categoryId, replacing, onClose, onSettings, onS
     mounted.current = true;
     return () => { mounted.current = false; clearTimeout(expiry.current); clearTimeout(releaseExpiry.current); };
   }, []);
-  useEffect(() => { enter(content.current, 0); }, [release, results]);
+  useEffect(() => { settleContent(content.current); }, [release, results]);
   useEffect(() => { resultList.current?.scrollTo(0, 0); }, [results]);
   function fresh(scope: 'results' | 'release') {
     if (!mounted.current) return;
@@ -60,10 +60,10 @@ export function DiscogsBrowser({ categoryId, replacing, onClose, onSettings, onS
   function load(id: number) {
     return lookup.run(key => discogs.release(id, key), value => { setRelease(value); fresh('release'); });
   }
-  function search(request: MetadataSearch) {
+  function search(request: MetadataSearch, kind: 'lookup' | 'page' = 'lookup') {
     return lookup.run(key => discogs.search(request, key), value => {
       setResults(value); setSubmitted(request); fresh('results');
-    });
+    }, kind);
   }
   return <><Modal title="Discogs" onClose={onClose} wide busy={importing} loading={false} className="metadata-browser-panel">
     <div className="metadata-toolbar">
@@ -97,7 +97,7 @@ export function DiscogsBrowser({ categoryId, replacing, onClose, onSettings, onS
           try { const preview = await discogs.prepareImport(release.id, categoryId, replacing); onSelect(preview, release); }
           catch (cause) { setError(errorMessage(cause)); } finally { setImporting(false); }
         }}>选择此版本</LoadingButton></footer>
-      </> : !lookup.pending && results && <>
+      </> : (!lookup.pending || lookup.paging) && results && <>
         <div className="metadata-results" ref={resultList} role="region" aria-label="搜索结果" tabIndex={0}>{results.results.map(item =>
           <article key={item.id}>
             <button type="button" disabled={busy} onClick={() => void load(item.id)}>
@@ -107,9 +107,9 @@ export function DiscogsBrowser({ categoryId, replacing, onClose, onSettings, onS
           </article>)}</div>
         {!results.results.length && <p className="utility-copy">没有匹配的发行</p>}
         {results.pagination.pages > 1 && <div className="metadata-pagination">
-          <button type="button" disabled={busy || results.pagination.page <= 1} onClick={() => submitted && void search({ ...submitted, page: results.pagination.page - 1 })}>上一页</button>
+          <button type="button" disabled={busy || results.pagination.page <= 1} onClick={() => submitted && void search({ ...submitted, page: results.pagination.page - 1 }, 'page')}>上一页</button>
           <span>{results.pagination.page} / {Math.max(1, results.pagination.pages)}</span>
-          <button type="button" disabled={busy || results.pagination.page >= Math.min(100, results.pagination.pages)} onClick={() => submitted && void search({ ...submitted, page: results.pagination.page + 1 })}>下一页</button>
+          <button type="button" disabled={busy || results.pagination.page >= Math.min(100, results.pagination.pages)} onClick={() => submitted && void search({ ...submitted, page: results.pagination.page + 1 }, 'page')}>下一页</button>
         </div>}
       </>}</div>
     </>

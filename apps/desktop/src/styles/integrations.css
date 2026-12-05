@@ -11,6 +11,7 @@
 .album-description { font-size: 13px; line-height: 1.9; white-space: pre-wrap; }
 .supplement-tracks { display: flex; flex-direction: column; min-height: 0; min-width: 0; gap: 16px; }
 .supplement-tracks .detail-tabs { margin: 0; overflow: auto; flex-shrink: 0; }
+.supplement-disc-pages { flex: 1; }
 .supplement-track-scroll { min-height: 0; overflow: auto; }
 .supplement-track { display: flex; align-items: baseline; gap: 18px; padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
 .supplement-track strong { font-weight: 400; }

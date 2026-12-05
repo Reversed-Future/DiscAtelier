@@ -155,9 +155,9 @@
 .object-title-width[data-video] h1 { font-size: min(var(--inspection-title-size), max(24px, 10.8cqi)); }
 .object-info .object-creator { margin-bottom: 28px; }
 .object-info > .detail-tabs { margin-bottom: 16px; }
-.inspection-tab-content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.inspection-tab-content[data-tab="tracks"] { overflow: hidden; }
-.inspection-tracks-page { height: 100%; min-height: 0; }
+.inspection-tab-content { flex: 1; }
+.inspection-tab-content > div { overflow: auto; overscroll-behavior: contain; }
+.inspection-tab-content > .inspection-tracks-page { overflow: hidden; }
 .edition-contents[data-section="tracks"] { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 /* Preserve the same footer height and divider position across every detail tab. */
 .object-info .object-actions { margin-top: 22px; padding-top: 18px; min-height: 36px; }
@@ -177,10 +177,10 @@
 .disc-tabs { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: stretch; gap: 12px 24px; min-height: 32px; flex-shrink: 0; border-bottom: 1px solid var(--line); }
 .disc-tabs button { position: relative; padding: 0 0 13px; max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.65; color: var(--muted); font-size: 12px; transition: color 160ms ease; }
 .disc-tabs button[aria-selected="true"] { color: var(--ink); background: transparent; }
-.disc-tabs button::after { content: ''; position: absolute; inset: auto 0 0; height: 1px; background: currentColor; transform: scaleX(0); transition: transform 180ms var(--ease); }
-.disc-tabs button[aria-selected="true"]::after { transform: scaleX(1); }
+.disc-tabs button::after { content: ''; position: absolute; inset: auto 0 0; height: 1px; background: currentColor; opacity: 0; transform: scaleX(.9); transform-origin: left; transition: opacity 135ms linear, transform 150ms var(--ease); }
+.disc-tabs button[aria-selected="true"]::after { opacity: 1; transform: scaleX(1); }
 .disc-tabs button:focus-visible { outline: none; color: var(--ink); }
-.disc-tabs button:focus-visible::after { transform: scaleX(1); }
+.disc-tabs button:focus-visible::after { opacity: 1; transform: scaleX(1); }
 .cover-retry-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .cover-retry-note .text-button { color: var(--ink); }
 .release-footer { gap: 14px; align-items: center; position: relative; }
@@ -190,7 +190,8 @@
 .collection-tracks { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 16px; }
 .complete-content { margin-top: 16px; padding-left: 0; color: var(--muted); }
 .object-info .metadata dd { overflow-wrap: anywhere; white-space: pre-wrap; }
-.release-track-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-top: 0; }
+.release-track-stack { flex: 1; }
+.release-track-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-top: 0; }
 .release-tracks .track-list > li:first-child > div { padding-top: 0; }
 .release-track-scroll:focus-visible { outline: none; }
 .release-track-scroll .track-list { margin-top: 0; }

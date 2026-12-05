@@ -1,3 +1,4 @@
+import { usePaneChange } from '../ui/usePaneChange';
 import { LoadingIndicator, LoadingButton } from '../ui/LoadingIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -81,13 +82,14 @@ function DiscContents({ drive, occupied, onApply, target }: {drive: LoadedDrive;
       const available = result.filter(p => p.entries.length);
       setPrograms(available); setSelected(available.length ? [available[0].id] : []);
       if (!available.length) setError('光盘上没有读到可导入的内容。');
-    }).catch(e => { if (live) setError(errorMessage(e)); }).finally(() => { if (live) setLoading(false); });
+    }).catch(e => { if (live) { setError(errorMessage(e)); setPrograms([]); setSelected([]); } }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [carrier, mountPoint, medium, dvdTitle]);
+  const preview = usePaneChange<HTMLDivElement>(selected);
   const chosen = programs.filter(p => selected.includes(p.id));
   const count = chosen.reduce((n, p) => n + p.entries.length, 0);
   async function apply() {
-    if (!mode || !count || checking) return;
+    if (!mode || !count || checking || loading) return;
     setChecking(true); setError('');
     try {
       const current = await optical.list();
@@ -100,7 +102,7 @@ function DiscContents({ drive, occupied, onApply, target }: {drive: LoadedDrive;
   return <>
     {dvdCount > 1 && <label>DVD 标题<Select label="DVD 标题" value={String(dvdTitle)} disabled={checking}
       options={Array.from({length: dvdCount}, (_, i) => ({id: String(i + 1), label: `标题 ${i + 1}`}))}
-      onChange={id => { if (Number(id) !== dvdTitle) { setDvdTitle(Number(id)); setPrograms([]); setSelected([]); setLoading(true); setError(''); } }}/></label>}
+      onChange={id => { if (Number(id) !== dvdTitle) { setDvdTitle(Number(id)); setLoading(true); setError(''); } }}/></label>}
     <LoadingIndicator active={loading} label="正在读取盘片目录"/>
     {error && <p className="form-error" role="alert">{error}</p>}
     {!!programs.length && <>
@@ -117,7 +119,7 @@ function DiscContents({ drive, occupied, onApply, target }: {drive: LoadedDrive;
         </section>}
         <section aria-label="导入预览"><header><h3>{carrier === 'cd' ? '音轨预览' : '章节预览'}</h3>
           <small>{count} 项 · {formatDuration(chosen.reduce((n, p) => n + p.duration, 0))}</small></header>
-          <div className="optical-import-rows optical-import-preview">
+          <div ref={preview} aria-busy={loading} className="optical-import-rows optical-import-preview">
             {!count && <p>选择播放列表后查看章节。</p>}
             {chosen.map(p => <div key={p.id}>
               {chosen.length > 1 && <h4>{p.id}</h4>}
@@ -132,7 +134,7 @@ function DiscContents({ drive, occupied, onApply, target }: {drive: LoadedDrive;
           {(['append', 'replace'] as const).map(value => <button type="button" key={value} disabled={checking}
             aria-pressed={mode === value} onClick={() => setMode(value)}>{value === 'append' ? '追加内容' : '替换内容'}</button>)}
         </div>}
-        <LoadingButton type="button" className="solid-button" onClick={() => void apply()} loading={checking} disabled={!count || !mode}>带入编辑器</LoadingButton>
+        <LoadingButton type="button" className="solid-button" onClick={() => void apply()} loading={checking} disabled={loading || !count || !mode}>带入编辑器</LoadingButton>
       </footer>
     </>}
   </>;

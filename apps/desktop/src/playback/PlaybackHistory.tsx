@@ -16,6 +16,7 @@ export function PlaybackHistory({ drives, player, onResume }: { drives: OpticalD
     return () => { active = false; };
   }, [player.snapshot?.phase]);
   return <div className="playback-history">
+    {!loaded && !error && <p role="status" className="setting-hint">正在读取播放历史…</p>}
     {loaded && !rows.length && <p className="optical-empty">暂无记录</p>}
     {rows.map(row => {
       const cd = row.source.playlist.startsWith('cd-track:');

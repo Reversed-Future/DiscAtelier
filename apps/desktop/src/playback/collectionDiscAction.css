@@ -24,8 +24,18 @@
 .disc-drive-name > span { flex: none; color: var(--muted); font-size: 12px; }
 .disc-bind-action { padding: 5px 10px; border-radius: 3px; background: var(--ink); color: var(--surface); }
 .disc-bind-action:hover { opacity: .87; }
-.chapter-source-switch { display: flex; align-self: flex-start; flex: none; padding: 3px; border-radius: 4px; background: #ffffff09; }
-.chapter-source-switch button { min-height: 27px; padding: 3px 10px; border-radius: 2px; font-size: 12px; line-height: 1.5; color: var(--muted); }
-.chapter-source-switch button[aria-pressed="true"] { background: #ffffff12; color: var(--ink); }
+.chapter-source-switch { display: inline-grid; grid-template-columns: repeat(2, 1fr); align-self: flex-start; flex: none; isolation: isolate; padding: 3px; border-radius: 4px; background: #ffffff09; }
+.chapter-source-switch::before {
+  content: ""; grid-area: 1 / 1; pointer-events: none; border-radius: 2px; background: #ffffff12;
+  transform: translateX(0);
+}
+.chapter-source-switch:has(> button:last-child[aria-pressed="true"])::before { transform: translateX(100%); }
+.chapter-source-switch button:first-child { grid-area: 1 / 1; }
+.chapter-source-switch button:last-child { grid-area: 1 / 2; }
+@media (prefers-reduced-motion: no-preference) {
+  .chapter-source-switch::before { transition: transform 180ms var(--ease); }
+}
+.chapter-source-switch button { z-index: 1; min-height: 27px; padding: 3px 10px; border-radius: 2px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.chapter-source-switch button[aria-pressed="true"] { color: var(--ink); }
 .chapter-source-switch button:hover { color: var(--ink); }
 .collection-video-chapters > .edition-contents[data-section="tracks"] { flex: 1; height: auto; }

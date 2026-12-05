@@ -1,4 +1,3 @@
-import { CollectionList } from './CollectionList';
 import { VideoCollectionCover } from '../video/VideoCollectionCover';
 import { useVideoMetadata } from '../video/useVideoMetadata';
 import { workTitles } from '../video/titles';
@@ -7,10 +6,10 @@ import { useOpticalPresence } from '../optical/useOpticalPresence';
 import { OpticalTitleBadge } from '../optical/OpticalTitleBadge';
 import type { LibraryCopy } from '../library/types';
 import { portraitCover } from '../library/coverShape';
-import { enter } from '../ui/motion';
+import { settleContent } from '../ui/motion';
 
-export function Browse({ items, selectedId, select, inspect, organize, modelActive, takenId, artworkSlot, move, onOptical }: {
-  move(id:string,beforeId:string|null):Promise<void>; items: LibraryCopy[]; selectedId: string; select(id: string): void; inspect(item: LibraryCopy): void; organize: boolean; modelActive: boolean; takenId?: string; artworkSlot(node: HTMLDivElement | null): void; onOptical(): void;
+export function Browse({ items, selectedId, select, inspect, modelActive, takenId, artworkSlot, onOptical }: {
+  items: LibraryCopy[]; selectedId: string; select(id: string): void; inspect(item: LibraryCopy): void; modelActive: boolean; takenId?: string; artworkSlot(node: HTMLDivElement | null): void; onOptical(): void;
 }) {
   const index = Math.max(0, items.findIndex(item => item.id === selectedId));
   const selected = items[index];
@@ -22,10 +21,8 @@ export function Browse({ items, selectedId, select, inspect, organize, modelActi
   const startX = useRef<number | undefined>(undefined);
   const dragged = useRef(false);
   const [keyNavigation, setKeyNavigation] = useState(false);
-  useEffect(() => { enter(caption.current); }, [items[index]?.id]);
-  useEffect(() => { enter(root.current, 0); }, [organize]);
+  useEffect(() => { settleContent(caption.current); }, [items[index]?.id]);
   useEffect(() => { if (keyNavigation) root.current?.querySelector<HTMLButtonElement>('[data-current="true"]')?.focus(); }, [index, keyNavigation]);
-  if (organize) return <CollectionList items={items} inspect={inspect} move={move}/>;
   return <div className="record-store" ref={root} onKeyDown={event => {
     if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     event.preventDefault(); setKeyNavigation(true);

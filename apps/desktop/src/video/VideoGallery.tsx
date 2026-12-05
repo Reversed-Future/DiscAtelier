@@ -1,3 +1,4 @@
+import { usePaneChange } from '../ui/usePaneChange';
 import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../library/gateway';
@@ -24,6 +25,7 @@ export function VideoGallery({ work, enabled = true, onChange, onSave }: { work:
   for (const chapter of work.chapters || []) if (chapter.imageUrl) pictures.push({key: `episode:${chapter.id}`, kind: 'episode', url: chapter.imageUrl, previewUrl: chapter.imageUrl, label: `${chapter.group} · ${chapter.number} · ${chapter.originalTitle || chapter.title}`});
   const kinds = [{id:'poster', label:'海报'}, {id:'backdrop', label:'剧照'}, {id:'episode', label:'分集图片'}].filter(k => pictures.some(p => p.kind === k.id));
   const active = kinds.some(k => k.id === filter) ? filter : kinds[0]?.id;
+  const body = usePaneChange<HTMLDivElement>(active);
   async function save() {
     if (!onSave || !rows || saving) return;
     setSaving(true); setError('');
@@ -41,7 +43,7 @@ export function VideoGallery({ work, enabled = true, onChange, onSave }: { work:
       </div>
     </div>
     <nav className="disc-tabs" aria-label="图片分类">{kinds.map(kind => <button type="button" key={kind.id} aria-selected={active === kind.id} onClick={() => setFilter(kind.id)}>{kind.label} · {pictures.filter(p => p.kind === kind.id).length}</button>)}</nav>
-    <div className={`video-gallery-grid ${active === 'poster' ? 'posters' : ''}`}>{pictures.filter(p => p.kind === active).map(picture => <button type="button" key={picture.key} onClick={() => setViewing(picture)} aria-label={`查看${picture.label}`}><VideoPicture key={picture.previewUrl} src={picture.previewUrl} alt={picture.label}/><small>{picture.label}</small></button>)}</div>
+    <div ref={body} className={`video-gallery-grid ${active === 'poster' ? 'posters' : ''}`}>{pictures.filter(p => p.kind === active).map(picture => <button type="button" key={picture.key} onClick={() => setViewing(picture)} aria-label={`查看${picture.label}`}><VideoPicture key={picture.previewUrl} src={picture.previewUrl} alt={picture.label}/><small>{picture.label}</small></button>)}</div>
     {!pictures.length && !busy && <p className="utility-copy">此来源暂无图片。</p>}
     {work.source === 'tmdbTv' && !work.chapters && <p className="setting-hint">在章节页获取分集后，可同时浏览分集图片。</p>}
     {error && <p className="form-error" role="alert">{error}</p>}

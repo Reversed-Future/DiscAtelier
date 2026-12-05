@@ -1,3 +1,4 @@
+import { usePaneChange } from '../ui/usePaneChange';
 import { useState } from 'react';
 import { AlbumTabs } from '../integrations/AlbumTabs';
 import { useCatalogLookup } from '../ui/useCatalogLookup';
@@ -21,6 +22,7 @@ export function TrackLinkPicker({ track, positionLabel, albums, current, onClose
   const busy = saving || lookup.pending;
   const [query, setQuery] = useState('');
   const [preview, setPreview] = useState<NeteaseSong | null>(null);
+  const body = usePaneChange<HTMLDivElement>(album?.albumId);
   async function read() {
     if (busy) return;
     let reference;
@@ -45,7 +47,7 @@ export function TrackLinkPicker({ track, positionLabel, albums, current, onClose
     {!lookup.pending && preview && <section className="song-link-preview" aria-live="polite"><div><strong>{preview.title}</strong><small>{preview.artists.join(' / ')} · {time(preview.durationMs / 1000)}</small></div><button className="solid-button" disabled={busy} onClick={() => void select(preview)}>关联这首歌</button></section>}
     {!!album?.tracks.length && <p className="setting-hint">也可从已关联专辑中选择</p>}
     {albums.length > 1 && <AlbumTabs albums={albums} selected={album?.albumId} onChange={setSelected} disabled={busy}/>}
-    <div className="track-link-list lookup-results" aria-busy={lookup.pending}><LoadingIndicator active={lookup.pending} label="正在读取歌曲"/>{!lookup.pending && album?.tracks.map(t => <button key={t.id} disabled={busy} aria-pressed={current?.id === t.id} onClick={() => void select(t)}><span>{t.disc} · {t.number}</span><strong>{t.title}</strong><time>{time(t.durationMs / 1000)}</time></button>)}</div>
+    <div ref={body} className="track-link-list lookup-results" aria-busy={lookup.pending}><LoadingIndicator active={lookup.pending} label="正在读取歌曲"/>{!lookup.pending && album?.tracks.map(t => <button key={t.id} disabled={busy} aria-pressed={current?.id === t.id} onClick={() => void select(t)}><span>{t.disc} · {t.number}</span><strong>{t.title}</strong><time>{time(t.durationMs / 1000)}</time></button>)}</div>
     <footer><button className="text-button" disabled={busy} onClick={() => void select(null)}>{album ? '恢复自动匹配' : '解除关联'}</button></footer>
     <p className="form-error" role="alert">{error}</p>
   </Modal>;

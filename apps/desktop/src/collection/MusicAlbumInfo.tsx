@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LinkedMusicAlbum } from '../integrations/gateway';
 import { AlbumTabs } from '../integrations/AlbumTabs';
-import { enter } from '../ui/motion';
+import { settleContent } from '../ui/motion';
 
 export function MusicAlbumInfo({ albums, title }: { albums: LinkedMusicAlbum[]; title: string }) {
   const [selected, setSelected] = useState<number>();
   const album = (albums.find(a => a.album.albumId === selected) || albums[0])?.album;
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => { enter(body.current, 0); }, [album?.albumId]);
+  useEffect(() => { settleContent(body.current); }, [album?.albumId]);
   if (!album) return null;
   return <section className="linked-album-info">
     {albums.length > 1 && <AlbumTabs albums={albums} selected={album.albumId} onChange={setSelected}/>}

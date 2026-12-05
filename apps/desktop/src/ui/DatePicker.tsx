@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { dateValue, localDate, monthDays, moveMonth, readDate } from './calendar';
-import { enter } from './motion';
+import { settleContent } from './motion';
 
 export function DatePicker({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
   const id = useId();
@@ -38,7 +38,7 @@ export function DatePicker({ label, value, onChange }: { label: string; value: s
     const selected = mode === 'days' ? `[data-date="${cursorValue}"]` : '[aria-pressed="true"]';
     (grid.current?.querySelector<HTMLButtonElement>(selected) || grid.current?.querySelector<HTMLButtonElement>('button'))?.focus({ preventScroll: true });
   }, [open, cursorValue, mode]);
-  useEffect(() => { if (open) enter(grid.current, 0); }, [open, year, month, mode, yearStart]);
+  useEffect(() => { if (open) settleContent(grid.current); }, [open, year, month, mode, yearStart]);
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) close(); };

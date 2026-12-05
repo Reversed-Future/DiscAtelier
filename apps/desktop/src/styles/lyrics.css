@@ -16,7 +16,7 @@
 .audio-player .audio-cd-content { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; }
 .audio-cd-content > .local-audio-meta { flex-shrink: 0; min-width: 0; max-height: 120px; overflow: auto; padding: 0; margin-bottom: 24px; }
 .audio-cd-content > .audio-content-tabs { margin: 0 0 18px; }
-.audio-cd-content > .audio-content-pane { min-width: 0; }
+.audio-content-stack { flex: 1; }
 .audio-content-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .audio-content-pane .audio-track-list { min-height: 0; max-height: none; flex: 1; margin-top: 0; }
 .audio-content-pane .cd-metadata-status { flex-shrink: 0; }

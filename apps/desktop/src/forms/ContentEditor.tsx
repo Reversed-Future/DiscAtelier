@@ -1,3 +1,4 @@
+import { usePaneChange } from '../ui/usePaneChange';
 import { useId, useRef, useState } from 'react';
 import type { EditionContent, ReleaseCompany, ReleaseCredit } from '../metadata/gateway';
 import { errorMessage } from '../library/gateway';
@@ -63,6 +64,7 @@ export function VideoEditor({ metadata, setMetadata, onBusy, initialWork = 0 }: 
   const works = videoWorks(metadata);
   const selected = requested < works.length ? requested : 0;
   const work = works[selected];
+  const sourceBody = usePaneChange<HTMLDivElement>(selected);
   if (!work) return null;
   const updateWork = (patch: Partial<VideoWork>) => {
     const next = works.map((row, index) => index === selected ? { ...row, ...patch } : row);
@@ -89,7 +91,7 @@ export function VideoEditor({ metadata, setMetadata, onBusy, initialWork = 0 }: 
   }).filter(fact => fact.label || fact.values.length);
   const chapter = (index: number, value: Partial<VideoChapter>) => updateWork({ chapters: chapters.map((row, i) => i === index ? { ...row, ...value } : row) });
   return <section className="content-editor">
-    <div className="content-editor-scroll">
+    <div className="content-editor-scroll" ref={sourceBody}>
       {works.length > 1 && <div className="content-editor-source-tabs" role="tablist" aria-label="作品来源">
         {works.map((row, index) => <button type="button" key={`${row.source}:${row.externalId}`} role="tab" aria-selected={index === selected}
           onClick={() => setSelected(index)}>{sourceLabel(row.source)} · {row.title}</button>)}

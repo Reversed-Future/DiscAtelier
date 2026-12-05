@@ -37,7 +37,7 @@ export function CollectionMenu({ page, onPage, query, snapshot, organize, onQuer
       else menu.current?.querySelector<HTMLInputElement>('.artist-search input')?.focus();
     }
   }}>
-    <CollectionMenuPages showArtist={page !== 'menu'} artist={<ArtistPicker key={opening} artists={artists} selected={query.artist ?? ''} shortcut={page === 'artistShortcut'} onBack={back}
+    <CollectionMenuPages key={opening} showArtist={page !== 'menu'} artist={<ArtistPicker artists={artists} selected={query.artist ?? ''} shortcut={page === 'artistShortcut'} onBack={back}
       onSelect={artist => choose(() => {
         onQuery({ ...query, artist });
         if (page === 'artists' || !artist) document.getElementById('tools-toggle')?.focus();

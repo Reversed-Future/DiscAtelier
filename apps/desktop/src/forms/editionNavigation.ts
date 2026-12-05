@@ -1,3 +1,4 @@
+import { usePaneTransition } from '../ui/usePaneTransition';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Descriptor, EditionDraft } from '../library/types';
 import type { VideoMetadata } from '../video/gateway';
@@ -26,6 +27,7 @@ export function useEditionNavigation(initial: EditorPage = 'edition') {
   const [issue, setIssue] = useState<FieldIssue | null>(null);
   const [target, setTarget] = useState<Pick<FieldIssue, 'disc' | 'work'>>({});
   const form = useRef<HTMLFormElement>(null);
+  const switchPane = usePaneTransition(form);
   useLayoutEffect(() => {
     const element = form.current;
     if (!issue || !element) return;
@@ -44,7 +46,7 @@ export function useEditionNavigation(initial: EditorPage = 'edition') {
     focus();
     return () => { observer.disconnect(); field?.removeAttribute('aria-invalid'); field?.removeAttribute('aria-describedby'); };
   }, [issue]);
-  function navigate(next: EditorPage) { setIssue(null); setTarget({}); setPage(next); }
-  function report(problem: FieldIssue) { setPage(problem.page); setTarget(problem); setIssue(problem); }
+  function navigate(next: EditorPage) { switchPane(next !== page, () => { setIssue(null); setTarget({}); setPage(next); }); }
+  function report(problem: FieldIssue) { switchPane(problem.page !== page, () => { setPage(problem.page); setTarget(problem); setIssue(problem); }); }
   return { page, form, issue, target, navigate, report, clear: () => setIssue(null) };
 }

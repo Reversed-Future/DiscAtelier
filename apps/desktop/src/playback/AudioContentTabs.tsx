@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { SwitchPane } from '../ui/SwitchPane';
 import { LyricsPanel } from './LyricsPanel';
 import type { PlaybackController } from './usePlayback';
 
@@ -8,7 +10,7 @@ export function AudioContentTabs({ children, player, songId, resolving = false }
   const followed = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (tab !== 'tracks') { followed.current = null; return; }
-    const active = pane.current?.querySelector<HTMLElement>('.audio-track-list [aria-current="true"]');
+    const active = pane.current?.querySelector<HTMLElement>(':scope > :not([inert]) .audio-track-list [aria-current="true"]');
     const list = active?.closest<HTMLElement>('.audio-track-list');
     if (!active || !list) return;
     if (followed.current === active) return;
@@ -19,5 +21,5 @@ export function AudioContentTabs({ children, player, songId, resolving = false }
   return <><nav className="detail-tabs audio-content-tabs" aria-label="播放内容">
     <button className={tab === 'tracks' ? 'active' : ''} onClick={() => setTab('tracks')}>曲目</button>
     <button className={tab === 'lyrics' ? 'active' : ''} onClick={() => setTab('lyrics')}>歌词</button>
-  </nav><div ref={pane} className="audio-content-pane" key={tab}>{tab === 'tracks' ? children : <LyricsPanel player={player} songId={songId} resolving={resolving}/>}</div></>;
+  </nav><div ref={pane} className="audio-content-stack pane-stack"><AnimatePresence initial={false}><SwitchPane key={tab} className="audio-content-pane">{tab === 'tracks' ? children : <LyricsPanel player={player} songId={songId} resolving={resolving}/>}</SwitchPane></AnimatePresence></div></>;
 }

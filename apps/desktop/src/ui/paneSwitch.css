@@ -1,0 +1,12 @@
+/* Only the body changes. Both pages use the same viewport throughout the handoff. */
+.pane-stack {
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0; min-height: 0; overflow: clip; isolation: isolate;
+}
+.pane-stack > div { grid-area: 1 / 1; min-width: 0; min-height: 0; }
+.persistent-pages > div[inert] { display: none; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .persistent-pages > div { transition: opacity 135ms var(--ease), display 135ms allow-discrete; }
+  .persistent-pages > div[inert] { transition: opacity 105ms linear, display 105ms allow-discrete; }
+  @starting-style { .persistent-pages > div:not([inert]) { opacity: 0; } }
+}

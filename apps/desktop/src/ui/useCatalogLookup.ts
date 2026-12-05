@@ -4,19 +4,19 @@ import { errorMessage } from '../library/gateway';
 
 export function useCatalogLookup(onError: (message: string) => void) {
   const current = useRef<{ id?: string } | null>(null);
-  const [pending, setPending] = useState(false);
+  const [operation, setOperation] = useState<'lookup' | 'page' | null>(null);
   function release() {
     const request = current.current;
     current.current = null;
     if (request?.id) void invoke('catalog_lookup_end', { id: request.id }).catch(() => {});
   }
   useEffect(() => release, []);
-  function stop() { release(); setPending(false); }
-  async function run<T>(read: (id: string) => Promise<T>, apply: (result: T) => void) {
+  function stop() { release(); setOperation(null); }
+  async function run<T>(read: (id: string) => Promise<T>, apply: (result: T) => void, kind: 'lookup' | 'page' = 'lookup') {
     if (current.current) return;
     const request: { id?: string } = {};
     current.current = request;
-    setPending(true);
+    setOperation(kind);
     onError('');
     try {
       const id = await invoke<string>('catalog_lookup_begin');
@@ -33,5 +33,5 @@ export function useCatalogLookup(onError: (message: string) => void) {
       if (current.current === request) stop();
     }
   }
-  return { pending, run, stop };
+  return { pending: operation !== null, paging: operation === 'page', run, stop };
 }

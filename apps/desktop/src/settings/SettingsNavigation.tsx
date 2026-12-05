@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState, type Ref } from 'react';
+import { AnimatePresence, LayoutGroup, motion, useIsPresent, useReducedMotion } from 'motion/react';
+import { SwitchPane } from '../ui/SwitchPane';
 import { Icon } from '../ui/Icon';
 import { findSettings, settingsGroups, type SectionId, type SettingsPage } from './settingsDirectory';
 
@@ -8,7 +10,21 @@ interface Props {
   onSelect(section: SectionId): void;
 }
 
+function SettingsSearchResult({ label, group, disabled, select, ref }: {
+  label: string; group: string; disabled: boolean; select(): void; ref?: Ref<HTMLButtonElement>;
+}) {
+  const present = useIsPresent();
+  const reduced = useReducedMotion();
+  return <motion.button ref={ref} type="button" className="settings-result" layout="position"
+    inert={!present} disabled={disabled} onClick={select} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+    exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .14 }}>
+    <span>{label}</span>{label !== group && <small>{group}</small>}
+  </motion.button>;
+}
+
 export function SettingsNavigation({ page, busy, onSelect }: Props) {
+  const groupId = useId();
+  const reduced = useReducedMotion();
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const filtering = Boolean(query.trim());
@@ -31,22 +47,26 @@ export function SettingsNavigation({ page, busy, onSelect }: Props) {
         }}/>
       {query && <button aria-label="清除搜索" type="button" disabled={busy} onClick={() => { setQuery(''); search.current?.focus(); }}><Icon name="close"/></button>}
     </div>
-    <div className="settings-directory" data-long-scroll>
+    <div className="settings-directory-stack pane-stack"><AnimatePresence initial={false}>
+      <SwitchPane key={filtering ? 'results' : 'directory'} className="settings-directory">
       {filtering ? <>
         <p className="settings-group-label" role="status">{results.length ? '搜索结果' : '没有找到相关设置'}</p>
-        {results.map(({ page: found, section }) => <button type="button" className="settings-result" disabled={busy}
-          key={section.id} onClick={() => select(section.id)}>
-          <span>{section.label}</span>{section.label !== found.label && <small>{found.label}</small>}
-        </button>)}
-      </> : settingsGroups.map(group => <div className="settings-group" key={group.label}>
+        <div className="settings-result-list"><AnimatePresence initial={false} mode="popLayout">
+        {results.map(({ page: found, section }) => <SettingsSearchResult key={section.id} label={section.label}
+          group={found.label} disabled={busy} select={() => select(section.id)}/>)}
+        </AnimatePresence></div>
+      </> : <LayoutGroup id={groupId}>{settingsGroups.map(group => <div className="settings-group" key={group.label}>
         <p className="settings-group-label">{group.label}</p>
         {group.pages.map(item => <button type="button" className="settings-page-link" key={item.id}
           aria-current={page.id === item.id ? 'page' : undefined} disabled={busy}
           onClick={() => { if (page.id !== item.id) select(item.sections[0].id); }}>
+          {page.id === item.id && <motion.span aria-hidden="true" className="settings-current-highlight" layoutId="current-page"
+            transition={{ duration: reduced ? 0 : .19, ease: [0.23, 1, 0.32, 1] }}/>}
           <Icon name={item.icon}/>{item.label}
         </button>)}
-      </div>)}
-    </div>
+      </div>)}</LayoutGroup>}
+      </SwitchPane>
+    </AnimatePresence></div>
   </nav>;
 }
 
