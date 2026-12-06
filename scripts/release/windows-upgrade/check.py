@@ -1,0 +1,89 @@
+"""Exercise unmodified Windows installers only on disposable GitHub-hosted runners."""
+import hashlib
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import time
+import winreg
+
+if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" or os.environ.get("GITHUB_ACTIONS") != "true":
+    raise SystemExit("Requires a fresh GitHub-hosted Windows runner")
+
+temp = Path(os.environ["RUNNER_TEMP"])
+library = Path(os.environ["LOCALAPPDATA"]) / "DiscAtelier" / "library.sqlite3"
+key = r"Software\Reversed-Future\DiscAtelier"
+target = os.environ["TARGET"]
+origins = os.environ["ORIGIN"].split("-to-")
+package = os.environ["PACKAGE"]
+if library.exists():
+    raise RuntimeError("Expected a clean Windows profile")
+
+
+def install(version, kind):
+    installer = temp / f"DiscAtelier_{version}_x64-{kind}.exe"
+    args = ["/P", "/UPDATE"] if kind == "update" else ["/S"]
+    subprocess.run([installer, *args], check=True, timeout=240)
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as reg:
+        path = Path(winreg.QueryValue(reg, None)) / "discatelier-desktop.exe"
+    installed = subprocess.check_output([
+        "pwsh", "-NoProfile", "-Command",
+        "(Get-Item -LiteralPath $env:APP_EXE).VersionInfo.ProductVersion"
+    ], env={**os.environ, "APP_EXE": str(path)}, text=True).strip()
+    assert version == installed, (installed, version)
+    print("Installed", version, kind, hashlib.sha256(path.read_bytes()).hexdigest(), flush=True)
+    return path
+
+
+def launch(path, expected):
+    env = {**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--remote-debugging-port=9327"}
+    proc = subprocess.Popen([path], cwd=path.parent, env=env)
+    try:
+        subprocess.run(["node", Path(__file__).with_name("screen.mjs"), expected],
+                       check=True, timeout=95)
+        assert proc.poll() is None
+    finally:
+        # Only terminate the process started on this disposable VM, never a process by name.
+        proc.terminate()
+        proc.wait(timeout=15)
+        time.sleep(3)
+
+
+def snapshot():
+    with sqlite3.connect(library.as_uri() + "?mode=ro", uri=True) as db:
+        assert db.execute("pragma integrity_check").fetchall() == [("ok",)]
+        assert not db.execute("pragma foreign_key_check").fetchall()
+        return [db.execute("select * from " + name + " order by 1").fetchall()
+                for name in ("schema_migrations", "works", "editions", "media",
+                             "copies", "purchases", "edition_tags", "tag_presets")]
+
+
+app = install(origins[0], "setup")
+launch(app, "home")
+assert library.exists()
+with sqlite3.connect(library) as db:
+    db.executescript("""
+        INSERT INTO works VALUES ('w','music','UpgradeSample','Artist');
+        INSERT INTO editions(id,work_id,edition_label,barcode,catalog_number)
+          VALUES ('e','w','Sample','','');
+        INSERT INTO media VALUES ('m','e',1,'cd','CD');
+        INSERT INTO copies VALUES ('c','e','owned','2026-01-01T00:00:00Z','','','',1);
+        INSERT INTO purchases VALUES ('c','100','CNY','','');
+        INSERT INTO edition_tags VALUES ('e',0,'SampleTag');
+        INSERT INTO tag_presets VALUES ('SampleTag');
+    """)
+db.close()
+before = snapshot()
+assert len(before[0]) == 22
+print("Original migration 22:", before[0][-1], flush=True)
+launch(app, "collection")
+if len(origins) == 2:
+    assert install(origins[1], "setup") == app
+    launch(app, "migration-error")
+    assert snapshot() == before
+if target:
+    assert install(target, package) == app
+    for _ in range(2):
+        launch(app, "collection")
+        assert snapshot() == before
+    print("Upgrade and restart passed. Migration history, collection, tags and purchase unchanged.")
