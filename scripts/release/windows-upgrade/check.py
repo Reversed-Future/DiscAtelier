@@ -36,12 +36,27 @@ def install(version, kind):
 
 
 def launch(path, expected):
-    env = {**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--remote-debugging-port=9327"}
+    env = {**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS":
+           "--remote-debugging-port=9327 --disable-gpu --force-renderer-accessibility"}
     proc = subprocess.Popen([path], cwd=path.parent, env=env)
     try:
+        time.sleep(7)
+        print("Process", proc.pid, "exit", proc.poll(), "database exists", library.exists(), flush=True)
+        if proc.poll() is not None:
+            raise RuntimeError(f"Early exit: {proc.returncode:#x}")
         subprocess.run(["node", Path(__file__).with_name("screen.mjs"), expected],
                        check=True, timeout=95)
         assert proc.poll() is None
+    except Exception:
+        subprocess.run(["pwsh", "-NoProfile", "-Command", """
+            Get-Process discatelier-desktop,msedgewebview2 -ErrorAction SilentlyContinue |
+                Select-Object Id,MainWindowTitle,Responding
+            Get-WinEvent -FilterHashtable @{LogName='Application';Level=2;StartTime=(Get-Date).AddMinutes(-3)} -MaxEvents 4 -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty Message | Select-Object -First 12
+            Get-ChildItem "$env:LOCALAPPDATA/DiscAtelier/logs" -File -ErrorAction SilentlyContinue |
+                ForEach-Object { Get-Content $_.FullName -Tail 6 }
+        """])
+        raise
     finally:
         # Only terminate the process started on this disposable VM, never a process by name.
         proc.terminate()
