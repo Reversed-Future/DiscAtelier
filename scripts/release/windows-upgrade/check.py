@@ -11,12 +11,13 @@ if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" or os.environ.get("GI
     raise SystemExit("Requires a fresh GitHub-hosted Windows runner")
 
 temp = Path(os.environ["RUNNER_TEMP"])
-library = Path(os.environ["LOCALAPPDATA"]) / "DiscAtelier" / "library.sqlite3"
+libraries = [Path(os.environ["LOCALAPPDATA"]) / name / "library.sqlite3"
+             for name in ("DiscAtelier", "com.reversedfuture.discatelier")]
 key = r"Software\Reversed-Future\DiscAtelier"
 target = os.environ["TARGET"]
 origins = os.environ["ORIGIN"].split("-to-")
 package = os.environ["PACKAGE"]
-if library.exists():
+if any(path.exists() for path in libraries):
     raise RuntimeError("Expected a clean Windows profile")
 
 
@@ -37,15 +38,16 @@ def install(version, kind):
 
 def launch(path, expected):
     env = {**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS":
-           "--remote-debugging-port=9327 --disable-gpu --force-renderer-accessibility"}
+           "--force-renderer-accessibility"}
     proc = subprocess.Popen([path], cwd=path.parent, env=env)
     try:
         time.sleep(7)
-        print("Process", proc.pid, "exit", proc.poll(), "database exists", library.exists(), flush=True)
+        print("Process", proc.pid, "exit", proc.poll(), "database locations",
+              [p.parent.name for p in libraries if p.exists()], flush=True)
         if proc.poll() is not None:
             raise RuntimeError(f"Early exit: {proc.returncode:#x}")
-        subprocess.run(["node", Path(__file__).with_name("screen.mjs"), expected],
-                       check=True, timeout=95)
+        subprocess.run(["pwsh", "-NoProfile", "-File", Path(__file__).with_name("window.ps1"),
+                        str(proc.pid), expected], check=True, timeout=65)
         assert proc.poll() is None
     except Exception:
         subprocess.run(["pwsh", "-NoProfile", "-Command", """
@@ -75,7 +77,7 @@ def snapshot():
 
 app = install(origins[0], "setup")
 launch(app, "home")
-assert library.exists()
+library, = [path for path in libraries if path.exists()]
 with sqlite3.connect(library) as db:
     db.executescript("""
         INSERT INTO works VALUES ('w','music','UpgradeSample','Artist');
