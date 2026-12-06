@@ -28,6 +28,19 @@ const MIGRATIONS: [&str; 22] = [
     include_str!("../migrations/021_edition_tags.sql"),
     include_str!("../migrations/022_tag_presets.sql"),
 ];
+// 0.6.6 embedded migration 22 with CRLF, 0.7.0 with LF. Only accept the
+// historical digest if the embedded script still matches the released SQL.
+const TAG_PRESETS_LF: &str = "7948c5a88e295a436e83a80b6c9299ee268cd755384492637bf3994d2c4bedf9";
+const TAG_PRESETS_CRLF: &str = "8fd53b178b635bbf7c51ff76bd5c69faf60c02410b71889514d481365134c36a";
+
+fn migration_checksum(number: i64, sql: &str) -> String {
+    let hash = format!("{:x}", Sha256::digest(sql.as_bytes()));
+    if number == 22 && hash == TAG_PRESETS_CRLF {
+        return TAG_PRESETS_LF.to_owned();
+    }
+    hash
+}
+
 pub fn apply_staged(connection: &mut Connection) -> Result<(), AppError> {
     apply_mode(connection, None)
 }
@@ -58,9 +71,10 @@ fn apply_mode(connection: &mut Connection, live: Option<&Path>) -> Result<(), Ap
             return Err(AppError::new("schema", "数据库迁移记录缺失。"));
         }
         for (index, (number, checksum)) in applied.iter().enumerate() {
-            if *number != index as i64 + 1
-                || *checksum != format!("{:x}", Sha256::digest(MIGRATIONS[index].as_bytes()))
-            {
+            let expected = migration_checksum(*number, MIGRATIONS[index]);
+            let legacy =
+                *number == 22 && expected == TAG_PRESETS_LF && checksum == TAG_PRESETS_CRLF;
+            if *number != index as i64 + 1 || (*checksum != expected && !legacy) {
                 return Err(AppError::new("schema", "数据库迁移校验失败，已停止打开。"));
             }
         }
@@ -72,9 +86,14 @@ fn apply_mode(connection: &mut Connection, live: Option<&Path>) -> Result<(), Ap
         let backups = directory.join("backups");
         let name = format!("before-schema-{version}-{}", uuid::Uuid::new_v4());
         crate::update_backup::checked_snapshot(connection, &backups, &name).map_err(|cause| {
-            AppError::new("migration_backup", format!(
-                "升级前未能保存收藏备份，数据库升级尚未开始。请确认可以写入 {} 后重试。{}", backups.display(), cause.message
-            ))
+            AppError::new(
+                "migration_backup",
+                format!(
+                    "升级前未能保存收藏备份，数据库升级尚未开始。请确认可以写入 {} 后重试。{}",
+                    backups.display(),
+                    cause.message
+                ),
+            )
         })?;
     }
     // Rebuilding a referenced table (cover assets) needs foreign-key checks
@@ -95,7 +114,7 @@ fn migrate(connection: &mut Connection, version: i64, live: Option<&Path>) -> Re
     for (index, sql) in MIGRATIONS.iter().enumerate().skip(version as usize) {
         let number = index as i64 + 1;
         transaction.execute_batch(sql).map_err(db_error)?;
-        let checksum = format!("{:x}", Sha256::digest(sql.as_bytes()));
+        let checksum = migration_checksum(number, sql);
         transaction
             .execute(
                 "INSERT INTO schema_migrations VALUES (?1,?2)",
@@ -121,4 +140,63 @@ fn migrate(connection: &mut Connection, version: i64, live: Option<&Path>) -> Re
         return Err(AppError::new("schema", "数据库外键校验失败，迁移已回滚。"));
     }
     transaction.commit().map_err(db_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_tag_preset_checksums_preserve_history_and_tags() {
+        let mut db = Connection::open_in_memory().unwrap();
+        apply_staged(&mut db).unwrap();
+        let stored = |db: &Connection| {
+            db.query_row(
+                "SELECT checksum FROM schema_migrations WHERE version=22",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap()
+        };
+        let lf = MIGRATIONS[21].replace("\r\n", "\n");
+        let crlf = lf.replace('\n', "\r\n");
+        assert_eq!(format!("{:x}", Sha256::digest(&lf)), TAG_PRESETS_LF);
+        assert_eq!(format!("{:x}", Sha256::digest(&crlf)), TAG_PRESETS_CRLF);
+        assert_eq!(stored(&db), TAG_PRESETS_LF);
+        db.execute("INSERT INTO tag_presets(tag) VALUES ('test')", [])
+            .unwrap();
+        for checksum in [TAG_PRESETS_CRLF, TAG_PRESETS_LF] {
+            db.execute(
+                "UPDATE schema_migrations SET checksum=? WHERE version=22",
+                [checksum],
+            )
+            .unwrap();
+            apply_live(&mut db, Path::new(".")).unwrap();
+            apply_staged(&mut db).unwrap();
+            assert_eq!(stored(&db), checksum);
+            let tag: String = db
+                .query_row("SELECT tag FROM tag_presets", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(tag, "test");
+        }
+    }
+
+    #[test]
+    fn legacy_checksum_is_scoped_to_the_original_tag_migration() {
+        let mut db = Connection::open_in_memory().unwrap();
+        apply_staged(&mut db).unwrap();
+        db.execute(
+            "UPDATE schema_migrations SET checksum='modified' WHERE version=22",
+            [],
+        )
+        .unwrap();
+        assert!(apply_staged(&mut db).is_err());
+        db.execute(
+            "UPDATE schema_migrations SET checksum=? WHERE version IN (21,22)",
+            [TAG_PRESETS_CRLF],
+        )
+        .unwrap();
+        assert!(apply_staged(&mut db).is_err());
+        assert_ne!(migration_checksum(22, "SELECT 1;"), TAG_PRESETS_LF);
+    }
 }
