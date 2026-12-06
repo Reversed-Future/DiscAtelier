@@ -14,9 +14,9 @@ while ($timer.Elapsed.TotalSeconds -lt 45) {
         $names = @($nodes | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
         $text = $names -join ' '
         $failed = $text.Contains('数据库迁移校验失败')
-        $home = $text.Contains('音乐') -and $text.Contains('影像')
-        if (($Expected -eq 'home' -and $home -and !$failed) -or
-            ($Expected -eq 'collection' -and $home -and !$failed -and $text.Contains('UpgradeSample')) -or
+        $homeVisible = $text.Contains('音乐') -and $text.Contains('影像')
+        if (($Expected -eq 'home' -and $homeVisible -and !$failed) -or
+            ($Expected -eq 'collection' -and $homeVisible -and !$failed -and $text.Contains('UpgradeSample')) -or
             ($Expected -eq 'migration-error' -and $failed)) {
             Write-Output "Verified screen: $Expected"
             exit 0
