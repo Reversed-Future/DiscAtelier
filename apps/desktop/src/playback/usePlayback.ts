@@ -80,7 +80,7 @@ export function usePlayback() {
       try {
         const value = await playback.snapshot();
         if (!stopped && !pending.current && version === revision.current) setSnapshot(value);
-        if (isActive(value?.phase)) delay = 400;
+        if (isActive(value?.phase)) delay = value?.phase === 'buffering' && value.paused ? 80 : 400;
         if (!stopped && version === revision.current && !pending.current && value?.phase === 'ended' && value.source.playlist.startsWith('cd-track:') && advanced.current !== value.sessionId) {
           advanced.current = value.sessionId;
           const drives = await optical.list();

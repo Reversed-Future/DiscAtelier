@@ -67,9 +67,10 @@ function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean) {
   return position;
 }
 
-export function PlaybackControls({ player, onMenu, onStop, title, extended = false, showVolume = false, showTitle = true, showEqualizer = false, fullscreen = false, onToggleFullscreen, onPrevious, onNext, canPrevious = true, canNext = true, repeat, onRepeat, navigation = 'track', onToggleEpisodes, episodesOpen = false, volumeLayout = 'horizontal' }: {
+export function PlaybackControls({ player, onMenu, onStop, title, extended = false, showVolume = false, showTitle = true, showEqualizer = false, fullscreen = false, onToggleFullscreen, onPrevious, onNext, canPrevious = true, canNext = true, repeat, onRepeat, navigation = 'track', onToggleEnhancement, enhancing, onToggleEpisodes, episodesOpen = false, volumeLayout = 'horizontal' }: {
   player: PlaybackController; onStop?(): void; onMenu?(): void; title?: string | null; extended?: boolean; showVolume?: boolean; showTitle?: boolean; showEqualizer?: boolean; fullscreen?: boolean; onToggleFullscreen?(): void;
   onPrevious?(): void; onNext?(): void; canPrevious?: boolean; canNext?: boolean; repeat?: 'list' | 'one'; onRepeat?(): void;
+  onToggleEnhancement?(): void; enhancing?: boolean;
   navigation?: 'track' | 'episode'; onToggleEpisodes?(): void; episodesOpen?: boolean;
   volumeLayout?: 'horizontal' | 'vertical';
 }) {
@@ -379,6 +380,8 @@ export function PlaybackControls({ player, onMenu, onStop, title, extended = fal
           maxHeight={Math.min(Math.max(popoverMax, 120), 180)} placement="above" className="audio-track-select"
           disabled={stopping || !s.audioTracks.length}
           onChange={id => void player.control({ action: 'audio', id: Number(id) })}/>}
+        {onToggleEnhancement && <button type="button" className="player-icon-button enhancement-toggle" aria-label="影像增强" title="影像增强 (I)"
+          aria-pressed={enhancing} disabled={stopping} onClick={onToggleEnhancement}><Icon name="frames"/></button>}
         {onToggleEpisodes && <button type="button" className="player-icon-button playback-episodes-toggle" aria-label="选集" title="选集"
           aria-pressed={episodesOpen} disabled={stopping} onClick={onToggleEpisodes}><Icon name="list"/></button>}
         {onToggleFullscreen && <button type="button" className="player-icon-button" aria-label={fullscreen ? '退出全屏' : '全屏'} title={fullscreen ? '退出全屏' : '全屏'}

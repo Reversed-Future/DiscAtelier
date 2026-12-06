@@ -1,7 +1,7 @@
 {
   "build": {
     "beforeBuildCommand": "npm run build:release",
-    "frontendDist": "../dist-release/0.6.6"
+    "frontendDist": "../dist-release/0.7.0"
   },
   "bundle": {
     "active": true,
@@ -12,6 +12,8 @@
     "homepage": "https://github.com/Reversed-Future/DiscAtelier",
     "shortDescription": "个人实体影音收藏与播放工具",
     "resources": {
+      "../../../artifacts/rife-build/atelier-rife.exe": "atelier-rife.exe",
+      "../../../artifacts/rife-build/libatelier_rife_plugin.dll": "vlc/plugins/video_filter/libatelier_rife_plugin.dll",
       "../public/legal/": "legal/",
       "../../../LICENSE": "legal/LICENSE",
       "../../../artifacts/netease-runtime/": "netease-runtime/",

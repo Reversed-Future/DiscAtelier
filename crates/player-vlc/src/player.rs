@@ -99,6 +99,10 @@ impl Player {
         }
         let disc_input = direct.map(crate::disc_stream::DiscInput::new).transpose()?;
         let api = Api::load(path)?;
+        #[cfg(all(windows, feature = "rife-preview"))]
+        let interpolation = window != 0 && caption_session.is_some() && direct.is_none()
+            && !bluray_menu && location.starts_with("file:")
+            && crate::interpolation::available(path);
         let location = CString::new(location).map_err(|_| ffi::error("光盘路径无效。"))?;
         // These flags are defined by VLC 3's src/libvlc-module.c.
         let mut options = vec![
@@ -108,6 +112,10 @@ impl Player {
             // sharing the Windows WASAPI application session.
             CString::new("--aout=directsound").unwrap(),
         ];
+        #[cfg(all(windows, feature = "rife-preview"))]
+        if interpolation {
+            options.push(c"--video-filter=amf_frc:atelier_presented".to_owned());
+        }
         let captions = caption_session.and_then(|s| crate::captions::Capture::open(path,s));
         if let Some(capture) = &captions {
             // libVLC owns audio-filter for equalization. Its independent visualization
@@ -140,6 +148,10 @@ impl Player {
             if media.is_null() {
                 (api.libvlc_release)(instance);
                 return Err(ffi::error("无法打开光盘。"));
+            }
+            #[cfg(all(windows, feature = "rife-preview"))]
+            if interpolation {
+                (api.libvlc_media_add_option)(media, c":avcodec-hw=none".as_ptr());
             }
             if let Some(number) = track {
                 let option = CString::new(format!("cdda-track={number}")).unwrap();

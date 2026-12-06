@@ -1,0 +1,22 @@
+{
+  "rife.cpp": "375beadc59ca08a4f925baa16378f46cfffdf34e752a5392732d1f9d9c78c339",
+  "rife.h": "785386d7d63c28f09f74fa1e3c6e0e7ae84e8a7efd15b7f68d238d578aad1298",
+  "rife_flow_tta_avg.comp": "7b7467125a5d81aac97053741c10798fb450ff3dee0a27a91e9778cbf4dcbebf",
+  "rife_flow_tta_temporal_avg.comp": "c5c30bcdad108a75a4d42704ce1e2f79a8eee3c0eb2d929fb6b25e50d4e59851",
+  "rife_ops.h": "b22ed5400f8b6f098490725123dc9d2078e8384a051d4487aeccf2b0e65e5c82",
+  "rife_out_tta_temporal_avg.comp": "85843577fbb850910be33e7d09affe3bfe8b259d5f67c40b8b0124475500414e",
+  "rife_postproc.comp": "4afbbfb2ae4c221a7279d3cd0b171789fa16fd66e234cf8f56b038e9c6171f11",
+  "rife_postproc_tta.comp": "8956a15b176238f9d763670e2e92af1fdc0f79d5672870356260600c66084016",
+  "rife_preproc.comp": "84adf62ac32ba9e8abc2aad2358878f9e4df20170aa63968f4b27bd9f046adb0",
+  "rife_preproc_tta.comp": "665d8f37408033784e1f60f0d0ebcb5462caced0b6951e3e1fbb82c9c2e9e47c",
+  "rife_v2_flow_tta_avg.comp": "b38abdd850addafe48f88d9829f2d6117fe2d780cd951a40542bc7115e822c4a",
+  "rife_v2_flow_tta_temporal_avg.comp": "e86cf55c8db667357a4f3046f85fc7f560fabc4b3a275490c34ef1905f94d1d7",
+  "rife_v4_flow_tta_avg.comp": "a38b078d3ba741520f16fb0d95af60ca835e4f11fdfe7081534f8f4595fedf94",
+  "rife_v4_flow_tta_temporal_avg.comp": "eb12d3b462d450b186fd42eae8e13c60b71326ddf6f5c3616bf0fc12eb98a664",
+  "rife_v4_timestep.comp": "df45535d5694829a3cd844594ae5645901d220722c86d10e9b37dcfaf12e83df",
+  "rife_v4_timestep_tta.comp": "af9d1a181865a3c20f915be2fae895fb522ac6f5b5d8b5aaecb5f2ed8b9cbd5a",
+  "warp.comp": "febf4ce8e214300f92a6d9ab60f1ad8cf7b9adb4d5b62cfc6d0653d527976e08",
+  "warp.cpp": "b3265e82aac39ffdb697bc25a0980e7f52c5b0b911d2b32c537fc40f7bcd8d02",
+  "warp_pack4.comp": "37f8c40d29d9989df4cff37cb441ef0a42edb783529833acdb0d30c3c7fb7874",
+  "warp_pack8.comp": "8cdeae0d1fed3092cf5f9046a2b14f8847c26ea756f6dd262377b60707871d06"
+}

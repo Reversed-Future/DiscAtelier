@@ -1,12 +1,22 @@
 param(
     [Parameter(Mandatory)]
     [ValidatePattern('^[a-z0-9]+(?:-[a-z0-9]+)*$')]
-    [string]$Name
+    [string]$Name,
+    [switch]$Rife
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 Push-Location -LiteralPath $root
+$previousRife = $env:VITE_RIFE_PREVIEW
 try {
+    if ($Rife) {
+        $worker = Join-Path $root 'artifacts/rife-build/atelier-rife.exe'
+        $filter = Join-Path $root 'artifacts/rife-build/libatelier_rife_plugin.dll'
+        if (!(Test-Path -LiteralPath $worker) -or !(Test-Path -LiteralPath $filter)) {
+            throw 'Build crates/video-interpolation/build.py first.'
+        }
+        $env:VITE_RIFE_PREVIEW = '1'
+    } else { $env:VITE_RIFE_PREVIEW = '0' }
     npm run build
     if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
     cargo build --locked --release -p discatelier-desktop --features isolated-preview
@@ -28,6 +38,14 @@ try {
         robocopy $source $destination /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "Could not copy runtime: $tree" }
     }
+    if ($Rife) {
+        $core = Join-Path $output 'vlc/libvlccore.dll'
+        if ((Get-FileHash -LiteralPath $core).Hash -ne 'C60BAE45E8ACAD3515294AFA3F8E15D541BE512622A6E689FC35BE60AC4E31A7') {
+            throw 'Unexpected VLC runtime for RIFE.'
+        }
+        Copy-Item -LiteralPath $worker -Destination $output
+        Copy-Item -LiteralPath $filter -Destination (Join-Path $output 'vlc/plugins/video_filter')
+    }
     foreach ($directory in @($build, $output)) {
         $preview = Join-Path $directory $filename
         Copy-Item -LiteralPath $program -Destination $preview -Force
@@ -38,5 +56,6 @@ try {
     Write-Output (Join-Path $output $filename)
     Write-Output "SHA256 $hash"
 } finally {
+    $env:VITE_RIFE_PREVIEW = $previousRife
     Pop-Location
 }

@@ -16,6 +16,8 @@ mod desktop_shell;
 mod catalog_lookup;
 mod discogs;
 mod edition_music_links;
+#[cfg(feature = "video-enhancement")]
+mod enhancement;
 mod equalizer;
 mod equalizer_window;
 mod exchange;
@@ -150,6 +152,8 @@ fn main() {
             app.manage(system_media::State::default());
             app.manage(spectrum::State::default());
             app.manage(subtitles::Jobs::default());
+            #[cfg(feature = "video-enhancement")]
+            app.manage(enhancement::models::Transfer::default());
             app.manage(subtitles::download::Download::default());
             if let Err(error) = taskbar::setup(app.handle()) {
                 let _ = crate::logging::write("warn", "taskbar", "任务栏控制初始化失败", Some(&error));
@@ -257,6 +261,24 @@ fn main() {
             video_input::playback_native_keys,
             playback::playback_start,
             playback::playback_start_local,
+            #[cfg(feature = "video-enhancement")]
+            enhancement::enhancement_settings,
+            #[cfg(feature = "video-enhancement")]
+            enhancement::enhancement_metrics,
+            #[cfg(feature = "video-enhancement")]
+            enhancement::benchmark::enhancement_benchmark,
+            #[cfg(feature = "video-enhancement")]
+            enhancement::benchmark::enhancement_stop_benchmark,
+            #[cfg(feature = "video-enhancement")]
+            enhancement::enhancement_save,
+            #[cfg(feature = "video-enhancement")]
+            enhancement::models::enhancement_download,
+            #[cfg(feature = "video-enhancement")]
+            enhancement::models::enhancement_cancel,
+            #[cfg(feature = "video-enhancement")]
+            enhancement::models::enhancement_import,
+            #[cfg(feature = "video-enhancement")]
+            enhancement::models::enhancement_uninstall,
             playback::playback_snapshot,
             subtitles::overlay::subtitle_overlay,
             subtitles::disc::subtitle_capture_mode,

@@ -1,3 +1,11 @@
+import { previewEnhancement } from '../enhancement/preview';
+
+const enhancement = { id:'enhancement', label:'影像增强', icon:'frames', sections:[
+  { id:'interpolation',label:'AI 插帧',keywords:'RIFE 补帧 动画 真人 演唱会 帧率 画质 场景切换 重复帧' },
+  { id:'rifeModels',label:'模型管理',keywords:'NCNN Vulkan RIFE 下载 导入 卸载' },
+  { id:'rifePerformance',label:'性能测试',keywords:'推理 GPU 耗时 推荐配置' },
+]} as const;
+
 export const settingsGroups = [
   { label: '收藏与工具', pages: [
     { id: 'data', label: '收藏数据', icon: 'archive', sections: [
@@ -17,6 +25,7 @@ export const settingsGroups = [
       { id: 'bluray', label: '蓝光读取', keywords: 'KEYDB.cfg FindVUK MakeMKV libaacs 密钥' },
       { id: 'engines', label: '播放器路径', keywords: 'mpv.exe VLC libvlc.dll 内核' },
     ] },
+    ...(previewEnhancement ? [enhancement] : []),
     { id: 'subtitles', label: '视频字幕', icon: 'list', sections: [
       { id: 'appearance', label: '字幕外观', keywords: '字号 大小 背景 透明度 位置 预览 原片 外挂 PGS OCR' },
       { id: 'speech', label: '对白听译', keywords: 'AI 字幕 识别 语言 原文 双语 中文 翻译' },

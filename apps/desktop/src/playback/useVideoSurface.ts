@@ -48,6 +48,7 @@ export function useVideoSurface(visible: boolean, fullscreen: boolean, chromeVis
     refresh.current = schedule;
     const observer = new ResizeObserver(schedule);
     if (surface.current) observer.observe(surface.current);
+    if (footer.current) observer.observe(footer.current);
     window.addEventListener('resize', schedule);
     window.visualViewport?.addEventListener('resize', schedule);
     schedule();

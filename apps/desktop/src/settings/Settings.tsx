@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { EnhancementSettings, type EnhancementSection } from '../enhancement/EnhancementSettings';
+import { useRef, useState } from 'react';
 import { WindowSettings } from '../shell/WindowSettings';
 import { VideoSettings } from '../video/VideoSettings';
 import { Modal } from '../ui/Modal';
-import { usePaneTransition } from '../ui/usePaneTransition';
+import { useSettingsTransition } from './useSettingsTransition';
 import { PlaybackSettings } from '../optical/PlaybackSettings';
 import { IntegrationSettings } from '../integrations/IntegrationSettings';
 import { ExchangeSettings } from '../exchange/ExchangeSettings';
@@ -24,21 +25,21 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
   initialPage: keyof typeof entryPoints; libraryAvailable: boolean; onRestore(): void; onRecovered(): void; onTagChanged(original: string | null, replacement: string | null): void; onClose(): void;
 }) {
   const [section, setSection] = useState<SectionId>(entryPoints[initialPage]);
+  const [enhancementSection,setEnhancementSection] = useState<EnhancementSection>();
   const [subtitleSection, setSubtitleSection] = useState<SubtitleSection>();
   const [busy, setBusy] = useState(false);
   const page = settingsPages.find(item => item.sections.some(tab => tab.id === section))!;
   const showTabs = page.sections.length > 1 || page.sections[0].label !== page.label;
   const content = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const switchPane = usePaneTransition(content);
+  const switchPane = useSettingsTransition(content, section);
   function navigate(id: SectionId) {
-    if (busy) return;
-    switchPane(id !== section, () => {
-      if (id === 'appearance' || id === 'speech' || id === 'models') setSubtitleSection(id);
-      setSection(id);
-    });
+    if (busy || id === section) return;
+    switchPane(id);
+    if (id === 'appearance' || id === 'speech' || id === 'models') setSubtitleSection(id);
+    if (id === 'interpolation' || id === 'rifeModels' || id === 'rifePerformance') setEnhancementSection(id);
+    setSection(id);
   }
-  useEffect(() => { if (content.current) content.current.scrollTop = 0; }, [section]);
 
   function controls() {
     switch (section) {
@@ -64,13 +65,18 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
           <h3 ref={heading} tabIndex={-1} id="settings-page-title">{page.label}</h3>
           {showTabs && <SettingsTabs page={page} section={section} busy={busy} onSelect={navigate}/>}
         </header>
-        <div ref={content} id="settings-section" className="settings-content" data-long-scroll
-          role={showTabs ? 'tabpanel' : 'region'}
-          aria-labelledby={showTabs ? `settings-tab-${section}` : 'settings-page-title'}>
-          {controls()}
-          {subtitleSection && <div hidden={page.id !== 'subtitles'}>
-            <SubtitleSettings section={subtitleSection} onAssistant={() => navigate('assistant')} onBusy={setBusy}/>
-          </div>}
+        <div className="settings-viewport">
+          <div ref={content} id="settings-section" className="settings-content" data-long-scroll
+            role={showTabs ? 'tabpanel' : 'region'}
+            aria-labelledby={showTabs ? `settings-tab-${section}` : 'settings-page-title'}>
+            {controls()}
+            {enhancementSection && <div hidden={page.id !== 'enhancement'}>
+              <EnhancementSettings section={enhancementSection}/>
+            </div>}
+            {subtitleSection && <div hidden={page.id !== 'subtitles'}>
+              <SubtitleSettings section={subtitleSection} onAssistant={() => navigate('assistant')} onBusy={setBusy}/>
+            </div>}
+          </div>
         </div>
       </div>
     </div>

@@ -74,6 +74,7 @@ pub fn run(
     receiver: mpsc::Receiver<Request>,
     checkpoint: Checkpoint,
     cancelled: Arc<AtomicBool>,
+    #[cfg(feature = "rife-preview")] frames: Arc<Mutex<crate::frame_rate::Window>>,
 ) {
     let mut publication = Publication {
         shared,
@@ -101,6 +102,8 @@ pub fn run(
             &mut publication,
             receiver,
             &cancelled,
+            #[cfg(feature = "rife-preview")]
+            &frames,
         );
         let phase = snapshot.phase.clone();
         snapshot.phase = PlaybackPhase::Stopping;
@@ -165,8 +168,13 @@ fn playing(
     publication: &mut Publication,
     receiver: mpsc::Receiver<Request>,
     cancelled: &AtomicBool,
+    #[cfg(feature = "rife-preview")] frames: &Mutex<crate::frame_rate::Window>,
 ) -> Result<(), AppError> {
     let api = &player.api;
+    #[cfg(feature = "rife-preview")]
+    let stats = api.media_stats().filter(|_| snapshot.source.media_token == "local-video");
+    #[cfg(all(windows, feature = "rife-preview"))]
+    let mut preroll=crate::preroll::Preroll::new(player,&snapshot.session_id);
     let handle = player.handle;
     let started = Instant::now();
     let mut saved = Instant::now();
@@ -250,6 +258,13 @@ fn playing(
         }
         let current_title = unsafe { (api.libvlc_media_player_get_title)(handle) };
         if metadata.elapsed() >= Duration::from_secs(1) || metadata_title != Some(current_title) {
+            #[cfg(feature = "rife-preview")]
+            if snapshot.source.media_token == "local-video" {
+                let source = crate::frame_rate::source(player);
+                if let Ok(mut window) = frames.lock() {
+                    window.source = source;
+                }
+            }
             titles = player.titles_with_names();
             let (tracks, selected) = player.tracks();
             (snapshot.subtitle_tracks, snapshot.selected_subtitle) = player.subtitles();
@@ -326,6 +341,22 @@ fn playing(
         } else {
             PlaybackPhase::Playing
         };
+        #[cfg(all(windows, feature = "rife-preview"))]
+        if snapshot.source.media_token=="local-video" &&
+            preroll.tick(&start.location,state,snapshot.position_seconds,snapshot.seekable) {
+            snapshot.phase=PlaybackPhase::Buffering;
+        }
+        #[cfg(feature = "rife-preview")]
+        if let Some(read) = stats {
+            let count = if snapshot.phase == PlaybackPhase::Playing && !snapshot.seeking {
+                crate::frame_rate::displayed(player, read)
+            } else {
+                None
+            };
+            if let Ok(mut window) = frames.lock() {
+                window.sample(Instant::now(), count);
+            }
+        }
         progress.sample(
             snapshot.position_seconds,
             started.elapsed().as_secs_f64(),
@@ -368,6 +399,8 @@ fn playing(
                         | PlaybackControl::Pause { .. }
                 );
                 let subtitle_selection = matches!(request.control, PlaybackControl::Subtitle { .. });
+                #[cfg(all(windows, feature = "rife-preview"))]
+                if resets { preroll.cancel(paused.is_none()); }
                 let flush_captions = matches!(request.control, PlaybackControl::Seek {..} | PlaybackControl::Title {..} | PlaybackControl::Chapter {..} | PlaybackControl::Audio {..} | PlaybackControl::Subtitle {..} | PlaybackControl::Menu {..});
                 let result = if resume.is_some() {
                     Err(ffi::error("正在恢复 DVD 标题。"))
@@ -398,6 +431,10 @@ fn playing(
                     }
                     if resets {
                         progress.reset_sample();
+                        #[cfg(feature = "rife-preview")]
+                        if let Ok(mut window) = frames.lock() {
+                            window.reset();
+                        }
                     }
                     if let Some(paused) = paused {
                         snapshot.paused = paused;

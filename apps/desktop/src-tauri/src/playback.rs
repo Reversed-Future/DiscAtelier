@@ -237,6 +237,10 @@ pub async fn playback_start_local(
     });
     if let Some(guard) = guard { guard.verify(current.as_ref())?; }
     drop(current.take());
+    #[cfg(feature = "video-enhancement")]
+    if !audio {
+        crate::enhancement::prepare(&directory, &copy_id);
+    }
     let session = discatelier_player_vlc::VlcSession::start_local(
         vlc,
         if audio { 0 } else { video_window },

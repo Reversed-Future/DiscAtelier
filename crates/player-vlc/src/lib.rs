@@ -5,8 +5,14 @@ mod cd_metadata;
 pub use audio_cd::cd_track;
 pub use cd_metadata::read_cd_metadata;
 mod ffi;
+#[cfg(feature = "rife-preview")]
+mod frame_rate;
 mod disc_stream;
 mod player;
+#[cfg(all(windows, feature = "rife-preview"))]
+pub mod interpolation;
+#[cfg(all(windows, feature = "rife-preview"))]
+mod preroll;
 mod stream;
 #[cfg(test)]
 mod tests;
@@ -28,6 +34,8 @@ pub(crate) struct Request {
     reply: mpsc::Sender<Result<(), AppError>>,
 }
 pub struct VlcSession {
+    #[cfg(feature = "rife-preview")]
+    frames: Arc<Mutex<frame_rate::Window>>,
     snapshot: Arc<Mutex<PlaybackSnapshot>>,
     sender: mpsc::SyncSender<Request>,
     cancelled: Arc<AtomicBool>,
@@ -229,15 +237,40 @@ impl VlcSession {
         let (sender, receiver) = mpsc::sync_channel(8);
         let cancelled = Arc::new(AtomicBool::new(false));
         let cancellation = cancelled.clone();
+        #[cfg(feature = "rife-preview")]
+        let frames = Arc::new(Mutex::new(frame_rate::Window::default()));
+        #[cfg(feature = "rife-preview")]
+        let output = frames.clone();
         let worker = thread::spawn(move || {
-            worker::run(start, initial, state, receiver, checkpoint, cancellation)
+            worker::run(start, initial, state, receiver, checkpoint, cancellation,
+                #[cfg(feature = "rife-preview")]
+                output,
+            )
         });
         Ok(Self {
+            #[cfg(feature = "rife-preview")]
+            frames,
             snapshot,
             sender,
             cancelled,
             worker: Some(worker),
         })
+    }
+    #[cfg(feature = "rife-preview")]
+    pub fn source_fps(&self, session_id: &str) -> Option<f64> {
+        let state = self.snapshot.try_lock().ok()?;
+        if state.session_id != session_id {
+            return None;
+        }
+        self.frames.try_lock().ok()?.source
+    }
+    #[cfg(feature = "rife-preview")]
+    pub fn display_fps(&self, session_id: &str) -> Option<f64> {
+        let state = self.snapshot.try_lock().ok()?;
+        if state.session_id != session_id || state.phase != PlaybackPhase::Playing || state.seeking {
+            return None;
+        }
+        self.frames.try_lock().ok()?.fps(std::time::Instant::now())
     }
     pub fn snapshot(&self) -> Result<PlaybackSnapshot, AppError> {
         self.snapshot

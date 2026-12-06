@@ -1,4 +1,5 @@
 const paths = {
+  frames: <><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m8 10 3 2-3 2zM18 7v10m3-9v8"/></>,
   tag: <><path d="M3.5 4h8l9 9-7.5 7.5-9.5-9.5z"/><circle cx="8" cy="8" r="1"/></>,
   artist: <><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></>,
   chevronRight: <path d="m9 6 6 6-6 6"/>,

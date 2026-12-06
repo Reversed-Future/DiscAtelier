@@ -1,6 +1,5 @@
 /* Leave headers, tabs, the footer and the rest of the window live. */
 :root:has([data-pane-transition]) { view-transition-name: none; }
-.settings-content[data-pane-transition],
 .editor-form[data-pane-transition] > fieldset:not([hidden]) { view-transition-name: editor-settings-body; }
 
 :root:has([data-pane-transition])::view-transition { pointer-events: none; }

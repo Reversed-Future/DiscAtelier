@@ -26,7 +26,7 @@ pub struct MediaAudioTrack {
     pub rate: c_uint,
 }
 /// libVLC 3 `libvlc_media_track_t`. The union is a pointer to the type-specific
-/// struct; only the audio arm is read after checking `track_type == 0`.
+/// struct; the pointer arm is selected by track_type (0 audio, 1 video).
 #[repr(C)]
 pub struct MediaTrack {
     pub codec: u32,
@@ -48,6 +48,15 @@ pub(crate) fn load_library(path: &Path) -> Result<Library, libloading::Error> {
     }
     #[cfg(not(windows))]
     unsafe { Library::new(path) }
+}
+#[cfg(feature = "rife-preview")]
+impl Api {
+    pub(crate) fn video_track(&self) -> Option<unsafe extern "C" fn(Handle) -> c_int> {
+        unsafe { self._library.get(b"libvlc_video_get_track\0").ok().map(|symbol| *symbol) }
+    }
+    pub(crate) fn media_stats(&self) -> Option<crate::frame_rate::GetStats> {
+        unsafe { self._library.get(b"libvlc_media_get_stats\0").ok().map(|symbol| *symbol) }
+    }
 }
 macro_rules! api {
     ($($name:ident: $signature:ty),+ $(,)?) => {

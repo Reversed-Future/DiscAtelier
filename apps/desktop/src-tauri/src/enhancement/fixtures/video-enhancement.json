@@ -1,0 +1,26 @@
+{
+  "global": {
+    "enabled": true,
+    "mode": "auto",
+    "factor": 60,
+    "height": 540,
+    "adaptive": true,
+    "cuts": true,
+    "duplicates": true,
+    "flash": true,
+    "hold": true
+  },
+  "copies": {
+    "film": {
+      "enabled": true,
+      "mode": "animation",
+      "factor": 3,
+      "height": 540,
+      "adaptive": true,
+      "cuts": true,
+      "duplicates": true,
+      "flash": true,
+      "hold": true
+    }
+  }
+}
