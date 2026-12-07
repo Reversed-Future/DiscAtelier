@@ -46,7 +46,9 @@ export function useVideoSurface(visible: boolean, fullscreen: boolean, chromeVis
       if (!frame) frame = requestAnimationFrame(tick);
     };
     refresh.current = schedule;
-    const observer = new ResizeObserver(schedule);
+    // Layout is already current in ResizeObserver. Follow height changes in
+    // the same frame without restarting the fullscreen transform loop.
+    const observer = new ResizeObserver(() => { if (!frame) void update(); });
     if (surface.current) observer.observe(surface.current);
     if (footer.current) observer.observe(footer.current);
     window.addEventListener('resize', schedule);

@@ -1,10 +1,11 @@
 import { LoadingIndicator } from '../ui/LoadingIndicator';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
 import { VideoPicture } from '../video/VideoPicture';
 import type { PlayerEpisode } from './episodeGallery';
 
-export function PlayerEpisodes({ items, currentIndex, loading, onSelect, onClose }: {
+export const PlayerEpisodes = memo(function PlayerEpisodes({ open, items, currentIndex, loading, onSelect, onClose }: {
+  open: boolean;
   items: PlayerEpisode[];
   currentIndex: number;
   loading: boolean;
@@ -18,32 +19,27 @@ export function PlayerEpisodes({ items, currentIndex, loading, onSelect, onClose
   function updateEdges() {
     const element = scroller.current;
     if (!element) return;
-    setEdges({
-      left: element.scrollLeft > 2,
-      right: element.scrollLeft + element.clientWidth < element.scrollWidth - 2,
-    });
+    const left = element.scrollLeft > 2;
+    const right = element.scrollLeft + element.clientWidth < element.scrollWidth - 2;
+    setEdges(old => old.left === left && old.right === right ? old : { left, right });
   }
 
-  function center(index: number, smooth: boolean) {
+  function center(index: number) {
     const element = scroller.current, card = cards.current[index];
     if (!element || !card) return;
     element.scrollTo({
       left: Math.max(0, card.offsetLeft - (element.clientWidth - card.offsetWidth) / 2),
-      behavior: smooth ? 'smooth' : 'auto',
+      behavior: 'instant',
     });
   }
 
-  useEffect(() => {
-    updateEdges();
-    if (!items.length) return;
-    center(Math.max(0, currentIndex), true);
-  }, [currentIndex, items.length]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!open) return;
+    center(Math.max(0, currentIndex));
     const card = cards.current[Math.max(0, currentIndex)];
     if (card) card.focus({ preventScroll: true });
     updateEdges();
-  }, []);
+  }, [open, currentIndex, items.length]);
 
   function step(direction: number) {
     const element = scroller.current, card = cards.current[Math.max(0, currentIndex)];
@@ -61,7 +57,7 @@ export function PlayerEpisodes({ items, currentIndex, loading, onSelect, onClose
     card.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
   }
 
-  return <section className="player-episodes" aria-label="选集" aria-busy={loading}>
+  return <section className="player-episodes player-drawer" inert={!open} aria-label="选集" aria-busy={loading}>
     <header className="player-episodes-header">
       <strong>选集 <LoadingIndicator active={loading} label="正在读取选集"/></strong>
       <span>{items.length} 集{currentIndex >= 0 ? ` · 当前第 ${items[currentIndex]?.number ?? currentIndex + 1} 集` : ''}</span>
@@ -89,4 +85,4 @@ export function PlayerEpisodes({ items, currentIndex, loading, onSelect, onClose
       <button type="button" className="player-episodes-arrow" aria-label="向右切换选集" title="向右切换" disabled={!edges.right} onClick={() => step(1)}><Icon name="next"/></button>
     </div>
   </section>;
-}
+});

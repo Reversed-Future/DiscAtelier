@@ -60,16 +60,13 @@
 .enhancement-choices { flex-wrap:wrap; justify-content:space-between; gap:0 18px; }
 .enhancement-choices .setting-row { gap:10px; }
 .enhancement-choices .select-trigger { min-width:78px; }
-.enhancement-quick { opacity:0; transition:opacity 125ms ease; padding:8px 0 2px; }
-.enhancement-quick[data-open="true"] { opacity:1; }
+.enhancement-quick { padding:8px 0 2px; }
 .enhancement-choices .enhancement-advanced { width:auto; gap:6px; }
 .enhancement-choices .enhancement-fold { flex-basis:100%; }
 .enhancement-choices .enhancement-fold > div { display:flex; gap:0 18px; flex-wrap:wrap; justify-content:space-between; }
 .player-view .player-footer.video-footer[data-enhancing="true"] {
   height:min(calc(100vh - var(--player-header-height)), calc(var(--player-footer-height) + var(--enhancement-height, 0px)));
 }
-.video-footer[data-enhancing="true"] .player-episodes-wrap { overflow-y:auto; scrollbar-width:none; }
-.video-footer[data-enhancing="true"] .player-episodes-wrap::-webkit-scrollbar { display:none; }
 @media (prefers-reduced-motion: reduce) {
   .player-picture > .loading-indicator { transition:none; transform:none; width:auto; }
   .player-picture .loading-ring { display:none; }

@@ -1,6 +1,6 @@
 import { EnhancementQuick } from '../enhancement/EnhancementControls';
 import { previewEnhancement } from '../enhancement/preview';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PlaybackControls } from './PlaybackControls';
 import type { PlaybackController } from './usePlayback';
 import { playback } from './gateway';
@@ -54,7 +54,17 @@ export function PlayerView({ player }: { player: PlaybackController }) {
   const preload = useFadePresence<HTMLSpanElement>(preloading);
   const covered = canEnhance && (preloading || preload.mounted);
   const { surface, header, footer, error: surfaceError } = useVideoSurface(player.active && !closing && !confirming && !covered, fullscreen, chrome.visible, menu, expanded);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const host = footer.current;
+    const panel = host?.querySelector<HTMLElement>('.disc-subtitle-panel');
+    if (!host || !panel) return;
+    const measure = () => host.style.setProperty('--subtitle-height', panel.offsetHeight + 'px');
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    measure();
+    return () => observer.disconnect();
+  }, [player.active, closing, player.snapshot?.sessionId, footer]);
+  useLayoutEffect(() => {
     const area = quick.current;
     if (!area || !canEnhance) return;
     const measure = () => footer.current?.style.setProperty('--enhancement-height', area.scrollHeight + 'px');
@@ -66,23 +76,26 @@ export function PlayerView({ player }: { player: PlaybackController }) {
   useEffect(() => { if (!canEnhance) setEnhancing(false); }, [canEnhance]);
   useEffect(() => { if (!canEpisodes) setEpisodesOpen(false); }, [canEpisodes]);
   useEffect(() => { if (!player.active) setEpisodesOpen(false); }, [player.active]);
-  function closeEpisodes() {
-    const focus = document.querySelector('.enhancement-toggle[aria-pressed="true"]') ? '.enhancement-toggle' : '.playback-episodes-toggle';
+  const closeEpisodes = useCallback(() => {
+    const focus = document.querySelector('.caption-toggle[aria-expanded="true"]') ? '.caption-toggle'
+      : document.querySelector('.enhancement-toggle[aria-pressed="true"]') ? '.enhancement-toggle' : '.playback-episodes-toggle';
     setEnhancing(false);
     setEpisodesOpen(false);
     setSubtitlePanel(false);
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(focus)?.focus());
-  }
+    requestAnimationFrame(() => {
+      if (!live.current.episodesOpen) document.querySelector<HTMLElement>(focus)?.focus({preventScroll:true});
+    });
+  }, []);
   function goBack() {
     if (live.current.episodesOpen) { closeEpisodes(); return; }
     if (live.current.fullscreen) { void toggleFullscreen(); return; }
     void close();
   }
-  function playEpisode(index: number, transportSession?: string) {
+  const playEpisode = useCallback((index: number, transportSession?: string) => {
     const item = episodes.items[index];
     if (!item || index === episodes.currentIndex) return;
-    void player.startLocal(item.copyId, item.path, transportSession);
-  }
+    void live.current.player.startLocal(item.copyId, item.path, transportSession);
+  }, [episodes.items, episodes.currentIndex]);
   function navigate(key: string) {
     const directions: Record<string, MenuDirection> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'activate' };
     const current = live.current.player;
@@ -172,15 +185,15 @@ export function PlayerView({ player }: { player: PlaybackController }) {
     </div>
     {captionsOn && !covered && player.snapshot && <VideoCaptionOverlay key={player.snapshot.sessionId} snapshot={player.snapshot}
       {...subtitles} onError={setError}/>}
-    <footer className="player-footer video-footer" ref={footer} inert={!chrome.visible} data-expanded={expanded} data-enhancing={enhancementOpen}>
+    <footer className="player-footer video-footer" ref={footer} inert={!chrome.visible} data-expanded={expanded} data-enhancing={enhancementOpen} data-subtitles={subtitlePanel}>
       <div className="player-episodes-wrap">
-        {canEnhance && player.snapshot && <div ref={quick} hidden={subtitlePanel || episodesExpanded}>
+        {canEnhance && player.snapshot && <div ref={quick} className="player-drawer" inert={!enhancementOpen}>
           <EnhancementQuick key={player.snapshot.sessionId} video={player.snapshot} open={enhancementOpen}/>
         </div>}
         {player.active && !closing && player.snapshot && <DiscSubtitlePanel key={player.snapshot.sessionId}
           s={player.snapshot} open={subtitlePanel} localAI={captionsOn} setLocalAI={on=>setSubtitleSession(on ? player.snapshot!.sessionId : '')} onError={setError}/>}
 
-        {episodesExpanded && <PlayerEpisodes items={episodes.items} currentIndex={episodes.currentIndex} loading={episodes.loading}
+        {canEpisodes && <PlayerEpisodes open={episodesExpanded} items={episodes.items} currentIndex={episodes.currentIndex} loading={episodes.loading}
           onSelect={playEpisode} onClose={closeEpisodes}/>}
       </div>
       <div className="player-footer-inner">

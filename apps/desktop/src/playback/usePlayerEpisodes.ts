@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { library } from '../library/gateway';
 import type { LibraryCopy } from '../library/types';
@@ -113,7 +113,9 @@ export function usePlayerEpisodes(source: Source | undefined) {
     };
   }, [currentPath, source?.mountPoint]);
 
-  const scoped = copyId ? videoBindingsForCopy(bindings, copyId) : [];
-  const items = buildPlayerEpisodes(metadata, scoped, currentPath);
-  return { items, currentIndex: currentEpisodeIndex(items, currentPath), copyId, loading };
+  return useMemo(() => {
+    const scoped = copyId ? videoBindingsForCopy(bindings, copyId) : [];
+    const items = buildPlayerEpisodes(metadata, scoped, currentPath);
+    return { items, currentIndex: currentEpisodeIndex(items, currentPath), copyId, loading };
+  }, [bindings, metadata, copyId, currentPath, loading]);
 }

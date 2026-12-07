@@ -109,15 +109,17 @@ export function DiscSubtitlePanel({s,open,localAI,setLocalAI,onError}: {
   },[translate,original,session]);
   async function switchTrack(id:number,next:Mode) {
     setBusy(true);setNotice('');
-    if(id!==nativeId) setTranslate(false);
     try{
       if(id!==(s.selectedSubtitle??-1) || next==='native') await playback.control(session,{action:'subtitle',id});
-      setLocalAI(false);setSelected(id);setMode(next);setLines('');
+      if(id!==nativeId || next!==mode) setTranslate(false);
+      const localListen=local && next==='listen';
+      setLocalAI(localListen);setSelected(id);setMode(localListen?'native':next);setLines('');
     }catch(e){setNotice(errorMessage(e))}
     finally{setBusy(false)}
   }
   async function loadFile(f?:File){
     if(!f)return;
+    setBusy(true);
     try{
       if(f.size>8*1024*1024) throw new Error('请选择 8 MiB 以内的字幕文件。');
       const cues=parseSubtitleFile(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()));
@@ -125,35 +127,37 @@ export function DiscSubtitlePanel({s,open,localAI,setLocalAI,onError}: {
       if(s.selectedSubtitle!=null) await playback.control(session,{action:'subtitle',id:-1});
       setTranslate(false);setFile({name:f.name,cues});setSelected(-1);setLocalAI(false);setMode('file');setNotice('');
     }catch(e){setNotice(errorMessage(e))}
+    finally{setBusy(false)}
   }
   const tracks=s.subtitleTracks??[];
-  const trackOptions=[{id:'-1',label:'关闭原片字幕'},...tracks.map(t=>({id:String(t.id),label:[t.title || '字幕轨 '+t.id,t.language].filter(Boolean).join(' · ')}))];
+  const listening=localAI || mode==='listen';
+  const source=listening?'listen':mode==='file'?'file':String(nativeId);
+  const trackOptions=[
+    {id:'-1',label:'关闭字幕'},
+    ...tracks.map(t=>({id:String(t.id),label:[t.title || '字幕轨 '+t.id,t.language].filter(Boolean).join(' · ')})),
+    ...(s.selectedAudio!=null || listening ? [{id:'listen',label:'AI 听译'}] : []),
+    ...(file ? [{id:'file',label:'外挂字幕'}] : []),
+  ];
+  function chooseSource(value:string){
+    if(value===source)return;
+    if(value==='listen' || value==='file')void switchTrack(-1,value);
+    else void switchTrack(Number(value),'native');
+  }
   return <>
     {(mode==='file'||opticalActive) && <CaptionLines source={original} translation={translated} appearance={appearance} onError={onError}/>}
-    {open && <section className="disc-subtitle-panel" aria-label="字幕来源">
-      <div><strong>原片字幕</strong><Select label="原片字幕轨" value={String(nativeId)} options={trackOptions} disabled={busy}
-        onChange={v=>void switchTrack(Number(v),'native')}/>
-        {nativeId>=0 && <>
+    <section className="disc-subtitle-panel player-drawer" inert={!open} aria-label="字幕来源">
+      <div><strong>字幕来源</strong><Select label="字幕来源" value={source} options={trackOptions} disabled={busy} onChange={chooseSource}/>
+        <button type="button" className="solid-button" disabled={busy} onClick={()=>input.current?.click()}>打开外挂字幕</button>
+        <input hidden ref={input} type="file" accept=".srt,.vtt" onChange={e=>{void loadFile(e.target.files?.[0]);e.target.value=''}}/>
+        {mode==='file' && <span className="subtitle-filename">{file?.name}</span>}
+        {nativeId>=0 && !listening && mode!=='file' && <>
           <Select label="文字识别语言" value={language} options={[{id:'',label:'图形字幕识别语言'},...languages.map(l=>({id:l.tag,label:l.name}))]} onChange={setLanguage}/>
           <button className="text-button" aria-pressed={mode==='styled'} disabled={busy} onClick={()=>void switchTrack(nativeId,mode==='styled'?'native':'styled')}>{mode==='styled'?'恢复原盘样式':'使用应用字幕样式'}</button>
         </>}
       </div>
-      <div><button className="text-button" disabled={busy} onClick={()=>input.current?.click()}>打开外挂字幕…</button>
-        <input hidden ref={input} type="file" accept=".srt,.vtt" onChange={e=>{void loadFile(e.target.files?.[0]);e.target.value=''}}/>
-        <span>{mode==='file'?file?.name:'SRT / WebVTT'}</span>
-        <button className="text-button" disabled={busy || s.selectedAudio==null} aria-pressed={localAI||mode==='listen'} onClick={async()=>{
-          if(local){if(!localAI && !await disableNative())return;setMode('native');setLocalAI(!localAI);}
-          else if(mode==='listen'){setMode('native');setLines('')}else{await switchTrack(-1,'listen')}
-        }}>{localAI||mode==='listen'?'关闭 AI 听译':'开启 AI 听译'}</button>
-        {mode==='file' && <button className="text-button" onClick={()=>setMode('native')}>关闭外挂字幕</button>}
-      </div>
-      {(mode==='file'||opticalActive) && <label><input type="checkbox" checked={translate} onChange={e=>setTranslate(e.target.checked)}/> 将字幕文字发送至助手，翻译为简体中文</label>}
+      {(mode==='file'||opticalActive) && <label><input type="checkbox" checked={translate} onChange={e=>setTranslate(e.target.checked)}/> 将字幕文字发送至所选翻译服务，翻译为简体中文</label>}
       {notice && <p role="status">{notice}</p>}
-      {nativeId>=0 && !languages.length && <p>图形字幕重排需要在 Windows 语言设置中安装对应的文字识别组件。</p>}
-    </section>}
+      {nativeId>=0 && !listening && mode!=='file' && !languages.length && <p>图形字幕重排需要在 Windows 语言设置中安装对应的文字识别组件。</p>}
+    </section>
   </>;
-  async function disableNative(){
-    try { if(s.selectedSubtitle!=null) await playback.control(session,{action:'subtitle',id:-1});setSelected(-1);return true }
-    catch(e){setNotice(errorMessage(e));return false}
-  }
 }

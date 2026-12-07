@@ -211,15 +211,13 @@ pub async fn playback_viewport(
     viewport: VideoViewport,
 ) -> Result<(), AppError> {
     let surface = *window.state::<VideoSurface>();
-    let (send, receive) = std::sync::mpsc::channel();
+    let (send, receive) = tokio::sync::oneshot::channel();
     window
         .run_on_main_thread(move || {
             let _ = send.send(surface.place(viewport));
         })
         .map_err(|_| error())?;
-    tauri::async_runtime::spawn_blocking(move || receive.recv().map_err(|_| error()))
-        .await
-        .map_err(|_| error())??
+    receive.await.map_err(|_| error())?
 }
 
 #[tauri::command]
