@@ -1,10 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseLrc, lyricLines, activeLyric } from '../apps/desktop/src/playback/lyrics.ts';
-import { linkedLyricSong } from '../apps/desktop/src/playback/linkedLyricSong.ts';
+import { cdTitle, linkedCdTracks, linkedLyricSong } from '../apps/desktop/src/playback/linkedLyricSong.ts';
 import { discPages } from '../apps/desktop/src/metadata/discTracks.ts';
 import { trackNumberAt } from '../apps/desktop/src/local/match.ts';
 import { tracks, albums, media, cd } from './fixtures/disc-song-match.mjs';
+
+test('CD titles use saved tracks without a provider and preserve real disc metadata', () => {
+  const context = { title: 'fixture', tracks: cd, albums: [], media: media.slice(0, 1), links: [], bindings: [] };
+  const titles = linkedCdTracks(context, null);
+  assert.deepEqual(titles, cd.map(row => ({ title: row.title, songId: null })));
+  for (const value of [null, '', '  ', 'Track 01', '曲目 1']) assert.equal(cdTitle(1, value, 'Saved'), 'Saved');
+  assert.equal(cdTitle(1, 'From disc', 'Saved'), 'From disc');
+  assert.equal(cdTitle(2, null), '曲目 2');
+  assert.equal(linkedCdTracks({ ...context, tracks: [], albums }, null)[0].title, albums[0].album.tracks[0].title);
+});
+
+test('VLC CDDA default titles yield to linked tracks only for the matching TOC number', () => {
+  const context = { title: 'fixture', tracks: cd, albums: [], media: media.slice(0, 1), links: [], bindings: [] };
+  const linked = linkedCdTracks(context, null);
+  for (const [i, row] of cd.entries()) {
+    assert.equal(cdTitle(i + 1, `音频 CD - 音轨 0${i + 1}`, linked[i].title), row.title);
+  }
+  assert.equal(cdTitle(10, 'Audio CD - Track 10', 'Saved'), 'Saved');
+  assert.equal(cdTitle(2, '音樂CD - 音軌 02', 'Saved'), 'Saved');
+  assert.equal(cdTitle(1, '音频 CD - 音轨 01'), '曲目 1');
+  assert.equal(cdTitle(1, '音频 CD - 音轨 02', 'Saved'), '音频 CD - 音轨 02');
+  assert.equal(cdTitle(1, '音频 CD - 音轨 01 (Live)', 'Saved'), '音频 CD - 音轨 01 (Live)');
+});
+
+test('CD mapping ignores headings and never uses titles from an ambiguous or removed disc', () => {
+  const context = { title: 'fixture', tracks, albums, media, links: [], bindings: [] };
+  assert.deepEqual(linkedCdTracks(context, null), []);
+  assert.deepEqual(linkedCdTracks(context, 'removed-disc'), []);
+  const page = discPages(tracks, '', media)[0];
+  assert.deepEqual(linkedCdTracks(context, page.key).map(row => row.title), cd.map(row => row.title));
+});
 
 test('LRC handles offsets, repeated timestamps, fractions, blank cues and plain text', () => {
   const value = parseLrc('\uFEFF[ar:fixture]\r\n[offset:-500]\r\n[00:02.50][00:04.500]同一行\r\n[00:01.2]\r\n[00:99]invalid\r\n说明');

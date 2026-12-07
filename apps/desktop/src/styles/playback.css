@@ -83,7 +83,7 @@ body[data-window="equalizer"] .equalizer-bands { grid-template-columns: repeat(1
 input.playback-volume-range { appearance: none; -webkit-appearance: none; position: static; flex: 1; min-width: 0; width: auto; height: 20px; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; transform: none; }
 .playback-volume-flyout.is-vertical { width: 34px; height: 120px; min-height: 120px; max-height: 120px; padding: 8px 0; flex-direction: column; justify-content: flex-end; overflow: visible; }
 .playback-volume-flyout.is-vertical > span { position: absolute; top: 7px; left: 0; right: 0; width: auto; text-align: center; }
-.playback-volume-flyout.is-vertical input { position: absolute; left: 50%; top: 62%; flex: none; width: 84px; transform: translate(-50%, -50%) rotate(-90deg); }
+.playback-volume-flyout.is-vertical input { position: absolute; left: 50%; top: 57%; flex: none; width: 84px; transform: translate(-50%, -50%) rotate(-90deg); }
 input.playback-volume-range:focus, input.playback-volume-range:focus-visible { border: 0; outline: 0; box-shadow: none; }
 .playback-volume-range::-webkit-slider-runnable-track { height: 2px; border-radius: 2px; background: linear-gradient(to right, var(--ink) var(--volume), #ffffff26 var(--volume)); }
 .playback-volume-range::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 10px; height: 10px; margin-top: -4px; border: 0; border-radius: 50%; background: var(--ink); }

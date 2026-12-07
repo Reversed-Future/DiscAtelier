@@ -67,12 +67,7 @@ pub async fn playback_start(
         let mut current = player
             .lock()
             .map_err(|_| AppError::new("player", "播放服务不可用。"))?;
-        let mut settings = crate::playback_settings::read(directory)?;
-        if settings.vlc_library.trim().is_empty() {
-            if let Some(path) = crate::bundled_runtime::vlc_library(window.app_handle()) {
-                settings.vlc_library = path.to_string_lossy().into_owned();
-            }
-        }
+        let settings = crate::playback_settings::read(directory)?;
         #[cfg(feature = "performance-harness")]
         let fixture = crate::playback_fixture::resolve(directory, &mount_point, &token, &playlist)?;
         #[cfg(feature = "performance-harness")]
@@ -117,7 +112,7 @@ pub async fn playback_start(
             Some(discatelier_optical_windows::bluray::playlist(&root, &source.playlist)?.duration_seconds)
         } else { None };
         let vlc_path = if vlc {
-            Some(discatelier_player_vlc::configured(&settings)?)
+            Some(crate::playback_settings::vlc_path(window.app_handle(), &settings)?)
         } else {
             None
         };
@@ -208,13 +203,8 @@ pub async fn playback_start_local(
     let mut current = player
         .lock()
         .map_err(|_| AppError::new("player", "播放服务不可用。"))?;
-    let mut settings = crate::playback_settings::read(&directory)?;
-    if settings.vlc_library.trim().is_empty() {
-        if let Some(value) = crate::bundled_runtime::vlc_library(window.app_handle()) {
-            settings.vlc_library = value.to_string_lossy().into_owned();
-        }
-    }
-    let vlc = discatelier_player_vlc::configured(&settings)?;
+    let settings = crate::playback_settings::read(&directory)?;
+    let vlc = crate::playback_settings::vlc_path(window.app_handle(), &settings)?;
     let video_window = window
         .state::<crate::video_surface::VideoSurface>()
         .handle();

@@ -335,7 +335,7 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
             {linked && <button type="button" className="text-button" disabled={busy || recognizing} onClick={() => void unbind(medium)}>取消关联</button>}
           </div>
         </div>}
-        {medium?.kind === 'audioCd' && medium.playlists.length > 0 && <CdDriveControls key={selectionKey} mount={drive.mountPoint} medium={medium} playlist={playlist}
+        {medium?.kind === 'audioCd' && medium.playlists.length > 0 && <CdDriveControls linked={linked} key={selectionKey} mount={drive.mountPoint} medium={medium} playlist={playlist}
           busy={busy} player={player} onSelect={value => setSelected(current => ({ ...current, [selectionKey]: value }))}/>}
         {medium?.kind === 'dvdVideo' && <div className="optical-actions">
           <button className="solid-button" disabled={recognizing || busy || player.busy} onClick={() => void player.start(drive.mountPoint, medium.token, 'dvd-menu')}>播放</button>

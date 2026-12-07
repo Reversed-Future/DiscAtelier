@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCdPlayback } from './useCdPlayback';
 import { usePlaybackConfirmation } from './usePlaybackConfirmation';
 import { choosePlayback, type PlaybackTarget } from './playbackSelection';
 import { optical } from '../optical/gateway';
@@ -23,6 +24,9 @@ function rememberVolume(value: number) {
 
 export function usePlayback() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const cd = useCdPlayback(snapshot);
+  const display = useMemo(() => snapshot && cd.title && cd.title !== snapshot.title
+    ? { ...snapshot, title: cd.title } : snapshot, [snapshot, cd.title]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
@@ -156,7 +160,9 @@ export function usePlayback() {
     return execute(async () => {
       revision.current++;
       const current = await playback.snapshot();
-      const choice = await choosePlayback(current, target, isActive(current?.phase), title => confirmation.ask(title, trigger), transportSession);
+      const playing = current && current.sessionId === snapshot?.sessionId && cd.title
+        ? { ...current, title: cd.title } : current;
+      const choice = await choosePlayback(playing, target, isActive(current?.phase), title => confirmation.ask(title, trigger), transportSession);
       if (choice === 'cancel' || !alive.current) return false;
       if (current && choice === 'resume') {
         if (current.paused) await playback.control(current.sessionId, { action: 'pause', paused: false });
@@ -180,9 +186,9 @@ export function usePlayback() {
     start: (editionId, songId, transportSession) => select({ mountPoint: editionId, playlist: `netease-song:${songId}` },
       guard => playback.netease(editionId, songId, guard), transportSession),
   });
-  const systemMedia = useSystemMedia(snapshot, busy || musicQueue.busy, control, musicQueue);
+  const systemMedia = useSystemMedia(display, busy || musicQueue.busy, control, musicQueue);
   return {
-    confirmation, snapshot, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
+    confirmation, snapshot: display, cd, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
     stopAccepted: snapshot != null && stopAcceptedFor === snapshot.sessionId,
     show: () => { musicQueue.setOpen(false); setOpen(true); systemMedia.refresh(); },
     hide: () => { setOpen(false); systemMedia.refresh(); }, active: isActive(snapshot?.phase), musicQueue,

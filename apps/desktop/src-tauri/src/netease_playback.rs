@@ -61,7 +61,8 @@ pub async fn netease_play(
     .await?;
     tauri::async_runtime::spawn_blocking(move || {
         let settings = integration_settings::read(&directory)?;
-        let vlc = discatelier_player_vlc::configured(&crate::playback_settings::read(&directory)?)?;
+        let playback = crate::playback_settings::read(&directory)?;
+        let vlc = crate::playback_settings::vlc_path(&app, &playback)?;
         let stream = if settings.netease_mode == integration_settings::NeteaseMode::Builtin {
             let mut arguments = serde_json::json!({"id":song_id});
             if let Some(cookie) = crate::netease_auth::credentials::playback_cookie()? {

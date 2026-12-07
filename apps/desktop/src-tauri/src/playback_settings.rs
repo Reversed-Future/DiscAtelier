@@ -1,7 +1,30 @@
 use discatelier_contracts::{AppError, PlaybackSettings};
-use std::{io::Read, path::Path};
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 const FILE: &str = "playback-settings.json";
+
+/// Resolve only for this operation. An empty saved path means “use the bundle”.
+pub fn vlc_path(app: &tauri::AppHandle, settings: &PlaybackSettings) -> Result<PathBuf, AppError> {
+    resolve_vlc(settings, || crate::bundled_runtime::vlc_library(app))
+}
+
+fn resolve_vlc(
+    settings: &PlaybackSettings,
+    bundled: impl FnOnce() -> Option<PathBuf>,
+) -> Result<PathBuf, AppError> {
+    if !settings.vlc_library.trim().is_empty() {
+        return discatelier_player_vlc::configured(settings);
+    }
+    let path = bundled().ok_or_else(|| {
+        AppError::new("player", "未找到内置 VLC，请使用完整安装包修复安装。")
+    })?;
+    let mut runtime = settings.clone();
+    runtime.vlc_library = path.to_string_lossy().into_owned();
+    discatelier_player_vlc::configured(&runtime)
+}
 
 pub fn read(directory: &Path) -> Result<PlaybackSettings, AppError> {
     let file = match std::fs::File::open(directory.join(FILE)) {
@@ -51,6 +74,25 @@ pub fn save(directory: &Path, settings: &PlaybackSettings) -> Result<(), AppErro
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn empty_vlc_path_uses_bundle_without_changing_preferences() {
+        let dir = tempfile::tempdir().unwrap();
+        let dll = dir.path().join("libvlc.dll");
+        std::fs::write(&dll, []).unwrap();
+        let settings = PlaybackSettings::default();
+        assert!(resolve_vlc(&settings, || None).is_err());
+        assert!(resolve_vlc(&settings, || Some(dll.clone())).is_err());
+        std::fs::write(dir.path().join("libvlccore.dll"), []).unwrap();
+        std::fs::create_dir(dir.path().join("plugins")).unwrap();
+        std::fs::write(dir.path().join("plugins/test.dll"), []).unwrap();
+        assert_eq!(resolve_vlc(&settings, || Some(dll.clone())).unwrap(), dll);
+        assert!(settings.vlc_library.is_empty());
+        let mut custom = settings;
+        custom.vlc_library = dll.to_string_lossy().into_owned();
+        assert_eq!(resolve_vlc(&custom, || unreachable!()).unwrap(), dll);
+        custom.vlc_library = "invalid".into();
+        assert!(resolve_vlc(&custom, || unreachable!()).is_err());
+    }
     #[test]
     fn video_seek_interval_defaults_and_round_trips() {
         let directory = std::env::temp_dir().join(format!("discatelier-seek-{}", uuid::Uuid::new_v4()));

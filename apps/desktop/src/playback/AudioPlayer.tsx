@@ -1,18 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { optical, type CdTrack } from '../optical/gateway';
-import { library, errorMessage } from '../library/gateway';
+import { errorMessage } from '../library/gateway';
 import { PlaybackControls } from './PlaybackControls';
 import { time } from './gateway';
 import type { PlaybackController } from './usePlayback';
 import { Icon } from '../ui/Icon';
-import { useCdMetadata } from '../optical/useCdMetadata';
-import { useOpticalPresence } from '../optical/useOpticalPresence';
 import { useStaticArtwork } from '../library/useStaticArtwork';
 import { usePlayerClose } from './usePlayerClose';
-import type { LibraryCopy } from '../library/types';
 import { AudioContentTabs } from './AudioContentTabs';
 import { QueueTrackButton } from './QueueTrackButton';
-import { useLinkedLyricSong } from './useLinkedLyricSong';
+import { cdTitle } from './linkedLyricSong';
 import { useSystemMediaSource } from './useSystemMediaSource';
 import { useSpacePause } from './useSpacePause';
 
@@ -22,17 +19,8 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
   const [error, setError] = useState('');
   const { closing, close, stop } = usePlayerClose(player);
   const source = player.snapshot?.source;
-  const metadata = useCdMetadata(source?.mountPoint, source?.mediaToken);
-  const presence = useOpticalPresence().find(value => value.mediaToken === source?.mediaToken);
-  const [linkedCopy, setLinkedCopy] = useState<LibraryCopy | null>(null);
-  useEffect(() => {
-    let active = true;
-    if (!presence) { setLinkedCopy(null); return; }
-    void library.list({ categoryId: 'music', status: null, query: '' }).then(page => {
-      if (active) setLinkedCopy(page.copies.find(copy => copy.id === presence.copyId) || null);
-    }).catch(() => { if (active) setLinkedCopy(null); });
-    return () => { active = false; };
-  }, [presence?.copyId]);
+  const { metadata, linked, currentMetadata, currentLink, title: currentTitle } = player.cd;
+  const { copy: linkedCopy, tracks: linkedTracks, resolving } = linked;
   const artwork = useStaticArtwork('cover', linkedCopy?.coverAssetId || null);
   const [artworkLoaded, setArtworkLoaded] = useState('');
   const [imageReady, setImageReady] = useState('');
@@ -63,12 +51,10 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
     return () => { active = false; };
   }, [source?.mountPoint, source?.mediaToken]);
   const current = tracks.findIndex(t => `cd-track:${t.number}` === source?.playlist);
-  const currentMetadata = metadata.tracks.find(track => track.number === tracks[current]?.number);
-  const lyric = useLinkedLyricSong(linkedCopy?.editionId, tracks[current]?.number, presence?.discKey ?? null);
   function play(index: number, transportSession?: string) {
     if (source && tracks[index]) void player.start(source.mountPoint, source.mediaToken, `cd-track:${tracks[index].number}`, 0, null, null, transportSession);
   }
-  useSystemMediaSource(player, { title: currentMetadata?.title || player.snapshot?.title || '', artist: currentMetadata?.artist || '', album: currentMetadata?.album || '', coverAssetId: linkedCopy?.coverAssetId || undefined, previous: current > 0 ? () => play(current - 1, player.snapshot?.sessionId) : undefined, next: current >= 0 && current < tracks.length - 1 ? () => play(current + 1, player.snapshot?.sessionId) : undefined });
+  useSystemMediaSource(player, { title: currentTitle || '', artist: currentMetadata?.artist || linkedCopy?.edition.creator || '', album: currentMetadata?.album || linkedCopy?.edition.title || '', coverAssetId: linkedCopy?.coverAssetId || undefined, previous: current > 0 ? () => play(current - 1, player.snapshot?.sessionId) : undefined, next: current >= 0 && current < tracks.length - 1 ? () => play(current + 1, player.snapshot?.sessionId) : undefined });
   if (!player.open) return null;
   return <section className="player-view audio-player" aria-label="CD 播放器" aria-busy={closing} data-closing={closing} data-enter="soft">
     <header className="player-header"><button className="text-button" onClick={() => void close()} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
@@ -84,9 +70,9 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
         <p>{currentMetadata?.artist || linkedCopy?.edition.creator}</p>
         {(currentMetadata?.date || currentMetadata?.genre) && <p>{[currentMetadata?.date, currentMetadata?.genre].filter(Boolean).join(' · ')}</p>}
       </div>
-      <AudioContentTabs player={player} {...lyric}><div className="audio-track-list" aria-label="光盘曲目">{tracks.map((track, index) =>
+      <AudioContentTabs player={player} songId={currentLink?.songId ?? null} resolving={resolving}><div className="audio-track-list" aria-label="光盘曲目">{tracks.map((track, index) =>
         <QueueTrackButton key={track.number} number={track.number} current={index === current}
-          title={metadata.tracks.find(item => item.number === track.number)?.title || `曲目 ${track.number}`}
+          title={cdTitle(track.number, metadata.tracks.find(item => item.number === track.number)?.title, linkedTracks[track.number - 1]?.title)}
           duration={time(track.durationSeconds)} onPlay={() => play(index)}/>)}
       </div>
       <div className="cd-metadata-status"><span>{tracks[current]?.number || 0} / {currentMetadata?.trackTotal || tracks.length} 首</span>{metadata.loading ? <span role="status">正在识别曲目资料…</span> : <button className="text-button" onClick={metadata.refresh}>重新识别</button>}
@@ -94,7 +80,7 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
       </div>
     </div>
     <footer className="player-footer">
-      <PlaybackControls player={player} onStop={stop} title={currentMetadata?.title} showVolume showEqualizer volumeLayout="vertical"
+      <PlaybackControls player={player} onStop={stop} title={currentTitle} showVolume showEqualizer volumeLayout="vertical"
         onPrevious={() => play(current - 1, player.snapshot?.sessionId)} onNext={() => play(current + 1, player.snapshot?.sessionId)}
         canPrevious={current > 0} canNext={current >= 0 && current < tracks.length - 1}/>
       {(error || player.error) && <p className="form-error" role="alert">{error || player.error}</p>}

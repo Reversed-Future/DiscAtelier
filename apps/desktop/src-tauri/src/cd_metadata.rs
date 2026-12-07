@@ -81,6 +81,7 @@ pub(crate) fn decorate_snapshot(
 
 #[tauri::command]
 pub async fn optical_cd_metadata(
+    app: tauri::AppHandle,
     state: tauri::State<'_, OpticalState>,
     mount_point: String,
     token: String,
@@ -106,7 +107,7 @@ pub async fn optical_cd_metadata(
             .first()
             .ok_or_else(|| AppError::new("device", "CD 没有可读取的曲目。"))?;
         let settings = crate::playback_settings::read(&state.directory)?;
-        let library = discatelier_player_vlc::configured(&settings)?;
+        let library = crate::playback_settings::vlc_path(&app, &settings)?;
         if !refresh {
             let cached = state
                 .cd_metadata
