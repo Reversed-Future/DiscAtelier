@@ -68,6 +68,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 thread::sleep(Duration::from_millis(50));
             }
             session.control(&id, Control::Volume { volume: 0 })?;
+            // Record the actual media clock during interpolation for subtitle regression tests.
+            if env::var_os("DISCATELIER_CAPTION_CLOCK_TEST").is_some() {
+                let since = Instant::now();
+                let mut previous = 0.;
+                while since.elapsed().as_secs() < 65 {
+                    let state = session.snapshot()?;
+                    let pos = state.position_seconds;
+                    if pos != previous {
+                        println!("clock {} {pos:.4} {:?}", since.elapsed().as_millis(), metrics());
+                        assert!(pos >= previous);
+                        previous = pos;
+                    }
+                    if pos >= 40. { break; }
+                    thread::sleep(Duration::from_millis(20));
+                }
+                assert!(previous >= 40. && metrics()[1] > 0);
+                session.control(&id, Control::Stop)?;
+                return Ok(());
+            }
             let start = Instant::now();
             let mut last = 0;
             let mut paused_at = None;

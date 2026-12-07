@@ -41,6 +41,10 @@ mod tests {
         let p: Preferences =
             serde_json::from_str(r#"{"model":"small","language":"en","bilingual":false}"#).unwrap();
         assert_eq!(p.model, "small");
+        assert!(!p.voice_detection && !Preferences::default().voice_detection);
+        let enabled = Preferences { voice_detection: true, ..p.clone() };
+        let json = serde_json::to_string(&enabled).unwrap();
+        assert!(serde_json::from_str::<Preferences>(&json).unwrap().voice_detection);
         assert_eq!(p.appearance.font_size, 22);
         assert_eq!(p.appearance.vertical_position, 100);
     }

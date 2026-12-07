@@ -1,3 +1,5 @@
+import SquishSwitch from '../ui/SquishSwitch';
+import { WhisperBenchmark } from './WhisperBenchmark';
 import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
@@ -9,7 +11,7 @@ import { CaptionAppearanceSettings } from './CaptionAppearanceSettings';
 import type { CaptionAppearance } from '../playback/captionAppearance';
 import { ModelDownloadProgress, type ModelProgress } from './ModelDownloadProgress';
 
-interface Preferences { model: string; language: string; bilingual: boolean; appearance: CaptionAppearance; downloadSource: string }
+interface Preferences { model: string; language: string; bilingual: boolean; voiceDetection: boolean; appearance: CaptionAppearance; downloadSource: string }
 interface Status { preferences: Preferences; models: { id: string; bytes: number }[]; installed: string[] }
 const labels: Record<string, string> = { tiny: 'Tiny', base: 'Base', small: 'Small', medium: 'Medium', 'large-v3-turbo': 'Large V3 Turbo', 'large-v3': 'Large V3' };
 const parameters: Record<string, string> = { tiny: '3900 万', base: '7400 万', small: '2.44 亿', medium: '7.69 亿', 'large-v3-turbo': '8.09 亿', 'large-v3': '15.5 亿' };
@@ -29,6 +31,7 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
   const [draft, setDraft] = useState<Preferences>();
   const [progress, setProgress] = useState<ModelProgress | null>(null);
   const [message, setMessage] = useState(''), [error, setError] = useState('');
+  const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const alive = useRef(false), downloading = useRef(false);
   useEffect(() => {
@@ -39,8 +42,8 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
     return () => { alive.current = false; if (downloading.current) void invoke('subtitle_download_cancel').catch(() => {}); };
   }, []);
   useEffect(() => {
-    if (saving) { onBusy(true); return () => onBusy(false); }
-  }, [saving, onBusy]);
+    if (saving || testing) { onBusy(true); return () => onBusy(false); }
+  }, [saving, testing, onBusy]);
   async function download() {
     const model = status?.models.find(m => m.id === draft?.model);
     if (!draft || !model || downloading.current) return;
@@ -82,7 +85,7 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
     } catch (e) { if (alive.current) setError(errorMessage(e)); }
     finally { if (alive.current) setSaving(false); }
   }
-  const busy = saving || progress !== null;
+  const busy = saving || testing || progress !== null;
   function change(update: Partial<Preferences>) { setDraft(p => p && ({ ...p, ...update })); setMessage(''); setError(''); }
   return <section>
     <div className="subtitle-settings-intro">
@@ -96,6 +99,11 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
       <p className="setting-hint">{labels[draft.model]} 有 {parameters[draft.model]} 个参数。{draft.model === 'base' ? '建议从 Base 开始试听。' : draft.model === 'tiny' ? '适合优先考虑识别速度。' : '请根据这台电脑的实际识别速度选择。'}</p>
       <div className="setting-row"><span>模型下载源</span><Select label="模型下载源" value={draft.downloadSource} disabled={busy}
         options={[{ id: 'hugging-face', label: 'Hugging Face' }, { id: 'hf-mirror', label: 'HF-Mirror' }]} onChange={downloadSource => change({ downloadSource })}/></div>
+      </>}
+      <div hidden={section !== 'models'}>
+        <WhisperBenchmark key={draft.model} model={draft.model} disabled={saving || !!progress || !status.installed.includes(draft.model)} onRunning={setTesting}/>
+      </div>
+      {section === 'models' && <>
       {progress && <><ModelDownloadProgress progress={progress}/><p className="setting-hint">切换设置页时会继续下载。关闭设置窗口会取消本次下载。</p></>}
       <div className="settings-actions">
         {status.installed.includes(draft.model)
@@ -107,6 +115,12 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
       </>}
       {section === 'speech' && <>
       <div className="setting-row"><span>对白语言</span><Select label="对白语言" value={draft.language} options={languages} disabled={busy} onChange={language => change({ language })}/></div>
+      <div className="setting-row"><span>人声检测</span>
+        <SquishSwitch ariaLabel="人声检测" checked={draft.voiceDetection} disabled={busy}
+          onChange={voiceDetection => change({ voiceDetection })} width={36} height={20} radius={0}
+          trackColor="#27272a" trackOnColor="#f5f5f5" colorDuration={220}/>
+      </div>
+      <p className="setting-hint">Silero VAD 在本机跳过未检测到人声的片段。如果漏掉轻声对白，可关闭此项。</p>
       <div className="setting-row"><span>字幕内容</span><Select label="字幕内容" value={draft.bilingual ? 'both' : 'original'} disabled={busy}
         options={[{ id: 'both', label: '原文＋简体中文' }, { id: 'original', label: '仅原文' }]} onChange={v => change({ bilingual: v === 'both' })}/></div>
       <p className="setting-hint">{draft.bilingual ? '双语模式将识别出的文字发送到翻译服务，音频始终在本机处理。' : '仅原文模式在本机完成识别，可离线使用。'}</p>

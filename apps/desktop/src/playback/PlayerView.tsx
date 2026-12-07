@@ -171,8 +171,7 @@ export function PlayerView({ player }: { player: PlaybackController }) {
       {!player.active && <span>{player.snapshot?.phase === 'failed' ? '无法播放' : '已停止'}</span>}
     </div>
     {captionsOn && !covered && player.snapshot && <VideoCaptionOverlay key={player.snapshot.sessionId} snapshot={player.snapshot}
-      cue={subtitles.cue} appearance={subtitles.appearance} onError={setError}
-      status={subtitles.error || (subtitles.loading ? '正在识别对白…' : '')} notice={subtitles.cue ? '' : subtitles.notice}/>}
+      {...subtitles} onError={setError}/>}
     <footer className="player-footer video-footer" ref={footer} inert={!chrome.visible} data-expanded={expanded} data-enhancing={enhancementOpen}>
       <div className="player-episodes-wrap">
         {canEnhance && player.snapshot && <div ref={quick} hidden={subtitlePanel || episodesExpanded}>

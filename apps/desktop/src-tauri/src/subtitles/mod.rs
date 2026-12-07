@@ -5,6 +5,8 @@ pub mod download;
 pub mod models;
 pub mod overlay;
 mod recognition;
+mod resident;
+pub mod benchmark;
 mod timing;
 mod translation;
 use crate::{data_location::DataLocation, integration_settings, playback::PlaybackState};
@@ -108,9 +110,10 @@ pub fn subtitle_start(
     // Keep model selection and session registration atomic with uninstall.
     let mut current = jobs.0.lock().map_err(|_| error("字幕服务不可用。"))?;
     let engine = Engine {
-        scratch: plain(directory.0.join("subtitle-cache")),
+        resident: resident::Resident::default(),
+        detector: p.voice_detection.then(resident::Detector::default),
         mpv: plain(resource.join("mpv/mpv.exe")),
-        whisper: plain(resource.join("whisper/whisper-cli.exe")),
+        whisper: plain(resource.join("whisper/atelier-speech-cpu.exe")),
         model: plain(models::selected(&directory.0, &p)?),
         language: p.language,
     };

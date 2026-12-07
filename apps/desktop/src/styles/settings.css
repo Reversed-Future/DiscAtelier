@@ -51,6 +51,8 @@
 .subtitle-settings-intro { position: relative; padding-inline-end: 26px; }
 .subtitle-settings-intro > .loading-indicator { position: absolute; inset-inline-end: 0; top: 3px; }
 .settings-related { font-size: 12px; }
+.speech-test-actions { display: inline-flex; align-items: center; gap: 8px; }
+.speech-benchmark { margin-top: 12px; font-variant-numeric: tabular-nums; }
 .settings-panel, .settings-panel * { scrollbar-width: none; }
 .settings-panel::-webkit-scrollbar, .settings-panel *::-webkit-scrollbar { display: none; }
 .third-party-credits dl { margin: 16px 0; font-size: 12px; line-height: 1.8; }

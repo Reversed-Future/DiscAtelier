@@ -1,9 +1,11 @@
 use super::error;
-use super::timing::{parse, Cue};
+#[cfg(test)]
+use super::timing::parse;
+use super::{resident::Resident, timing::Cue};
 use discatelier_contracts::AppError;
 use std::os::windows::process::CommandExt;
 use std::{
-    fs,
+    io::Read,
     path::Path,
     process::{Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
@@ -11,17 +13,31 @@ use std::{
 };
 
 pub const WINDOW: u64 = 12;
-fn run(cmd: &mut Command, stop: &AtomicBool, timeout: u64, message: &str) -> Result<(), AppError> {
+fn run(
+    cmd: &mut Command,
+    stop: &AtomicBool,
+    timeout: u64,
+    message: &str,
+) -> Result<Vec<u8>, AppError> {
     if stop.load(Ordering::Acquire) {
         return Err(error("字幕任务已切换。"));
     }
     let mut child = cmd
         .creation_flags(0x08000000)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| error(message))?;
+    // Drain while the decoder is running. Limit even malformed inputs and
+    // discard the trailing codec packet beyond the requested media interval.
+    let stdout = child.stdout.take().unwrap();
+    let reader = std::thread::spawn(move || {
+        let mut pcm = Vec::new();
+        stdout.take((WINDOW + 2) * 32000).read_to_end(&mut pcm)?;
+        pcm.truncate(WINDOW as usize * 32000);
+        Ok::<_, std::io::Error>(pcm)
+    });
     let begin = Instant::now();
     loop {
         if stop.load(Ordering::Acquire) || begin.elapsed() > Duration::from_secs(timeout) {
@@ -30,18 +46,22 @@ fn run(cmd: &mut Command, stop: &AtomicBool, timeout: u64, message: &str) -> Res
             return Err(error(if stop.load(Ordering::Acquire) {
                 "字幕任务已切换。"
             } else {
-                "字幕处理超时，可在设置中选择较小的模型。"
+                "视频音轨解码超时，请检查文件和磁盘读取速度。"
             }));
         }
         match child.try_wait() {
             Ok(Some(status)) => {
                 return if status.success() {
-                    Ok(())
+                    reader
+                        .join()
+                        .ok()
+                        .and_then(Result::ok)
+                        .ok_or_else(|| error(message))
                 } else {
                     Err(error(message))
                 }
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -51,36 +71,12 @@ fn run(cmd: &mut Command, stop: &AtomicBool, timeout: u64, message: &str) -> Res
     }
 }
 pub struct Engine {
-    pub scratch: std::path::PathBuf,
+    pub resident: Resident,
+    pub detector: Option<super::resident::Detector>,
     pub mpv: std::path::PathBuf,
     pub whisper: std::path::PathBuf,
     pub model: std::path::PathBuf,
     pub language: String,
-}
-// mpv writes RIFF/WAVE with PCM or WAVE_FORMAT_EXTENSIBLE. Inspect only the
-// sample payload, so header bytes cannot turn digital silence into dialogue.
-fn audio_offset(wave: &[u8]) -> Option<usize> {
-    // The decoder is configured to emit 16 kHz mono signed 16-bit PCM.
-    // Skip digital silence only. Unknown headers keep their original timeline.
-    if !wave.starts_with(b"RIFF") || wave.get(8..12) != Some(b"WAVE") {
-        return Some(0);
-    }
-    let mut offset = 12;
-    while let Some(header) = wave.get(offset..offset + 8) {
-        let length = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
-        let start = offset + 8;
-        let Some(data) = wave.get(start..start + length) else {
-            return Some(0);
-        };
-        if &header[..4] == b"data" {
-            return data
-                .chunks_exact(2)
-                .position(|p| i16::from_le_bytes([p[0], p[1]]).unsigned_abs() >= 8)
-                .map(|sample| (sample / 16).saturating_sub(20));
-        }
-        offset = start + length + length % 2;
-    }
-    Some(0)
 }
 impl Engine {
     pub fn recognize(
@@ -90,114 +86,122 @@ impl Engine {
         start: u64,
         stop: &AtomicBool,
     ) -> Result<Vec<Cue>, AppError> {
-        // Each job owns exactly two temporary files. Native tools use ASCII relative
-        // output names, including when the Windows profile path contains Unicode.
-        fs::create_dir_all(&self.scratch)
-            .map_err(|e| error(format!("无法创建字幕缓存目录：{e}")))?;
-        let pcm = tempfile::Builder::new()
-            .prefix("captions-")
-            .suffix(".wav")
-            .tempfile_in(&self.scratch)
-            .map_err(|e| error(format!("无法创建字幕临时文件：{e}")))?
-            .into_temp_path();
-        let folder = pcm.parent().unwrap();
         let mut decode = Command::new(&self.mpv);
         decode
-            .current_dir(folder)
             .args([
                 "--no-config",
                 "--load-scripts=no",
                 "--no-video",
                 "--no-sub",
+                "--hr-seek=yes",
                 "--audio-file-auto=no",
                 "--no-terminal",
                 "--audio-channels=mono",
                 "--audio-samplerate=16000",
                 "--audio-format=s16",
-                "--ao=pcm",
+                "--o=-",
+                "--of=s16le",
+                "--oac=pcm_s16le",
             ])
-            .arg(format!(
-                "--ao-pcm-file={}",
-                pcm.file_name().unwrap().to_string_lossy()
-            ))
             .arg(format!("--aid={track}"))
             .arg(format!("--start={start}"))
             .arg(format!("--length={WINDOW}"))
             .arg("--")
             .arg(video);
-        run(&mut decode, stop, 30, "无法读取当前视频音轨。")?;
-        self.transcribe(&pcm, start, stop)
+        let begin = Instant::now();
+        let mut data = run(&mut decode, stop, 30, "无法读取当前视频音轨。");
+        if data.is_err() && !stop.load(Ordering::Acquire) {
+            crate::logging::write("warn", "whisper", "音轨解码失败，重试当前片段", None);
+            data = run(&mut decode, stop, 30, "无法读取当前视频音轨。");
+        }
+        let data = data?;
+        crate::logging::write(
+            "info",
+            "whisper",
+            &format!(
+                "decode={}ms start={start}s pcm={}ms",
+                begin.elapsed().as_millis(),
+                data.len() / 32
+            ),
+            None,
+        );
+        self.transcribe(&data, start, stop)
     }
     pub fn recognize_live(&self, samples: &[i16], stop: &AtomicBool) -> Result<Vec<Cue>, AppError> {
-        use std::io::Write;
-        fs::create_dir_all(&self.scratch).map_err(|e| error(e.to_string()))?;
-        let mut file = tempfile::Builder::new()
-            .suffix(".wav")
-            .tempfile_in(&self.scratch)
-            .map_err(|e| error(e.to_string()))?;
-        let bytes = (samples.len() * 2) as u32;
-        let mut wav = Vec::with_capacity(44 + bytes as usize);
-        wav.extend_from_slice(b"RIFF");
-        wav.extend_from_slice(&(36 + bytes).to_le_bytes());
-        wav.extend_from_slice(b"WAVEfmt ");
-        wav.extend_from_slice(&16u32.to_le_bytes());
-        wav.extend_from_slice(&1u16.to_le_bytes());
-        wav.extend_from_slice(&1u16.to_le_bytes());
-        wav.extend_from_slice(&16000u32.to_le_bytes());
-        wav.extend_from_slice(&32000u32.to_le_bytes());
-        wav.extend_from_slice(&2u16.to_le_bytes());
-        wav.extend_from_slice(&16u16.to_le_bytes());
-        wav.extend_from_slice(b"data");
-        wav.extend_from_slice(&bytes.to_le_bytes());
-        for v in samples {
-            wav.extend_from_slice(&v.to_le_bytes());
-        }
-        file.write_all(&wav).map_err(|e| error(e.to_string()))?;
-        self.transcribe(&file.into_temp_path(), 0, stop)
+        let data: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        self.transcribe(&data, 0, stop)
     }
-    fn transcribe(&self, pcm: &Path, start: u64, stop: &AtomicBool) -> Result<Vec<Cue>, AppError> {
-        let folder = pcm.parent().unwrap();
-        let base = format!("discatelier-caption-{}", uuid::Uuid::new_v4());
-        let json = tempfile::Builder::new()
-            .prefix(&base)
-            .suffix(".json")
-            .tempfile_in(folder)
-            .map_err(|_| error("无法创建字幕结果文件。"))?
-            .into_temp_path();
-        let out = json.file_stem().unwrap();
-        let size = fs::metadata(&pcm)
-            .map_err(|_| error("无法读取音轨片段。"))?
-            .len();
-        if size < 128 {
-            return Ok(vec![]);
-        }
-        if size > (WINDOW + 2) * 32000 {
+    fn transcribe(&self, data: &[u8], start: u64, stop: &AtomicBool) -> Result<Vec<Cue>, AppError> {
+        if data.len() > (WINDOW as usize + 2) * 32000 || data.len() % 2 != 0 {
             return Err(error("音频片段长度异常。"));
         }
-        let wave = fs::read(&pcm).map_err(|_| error("无法读取音轨片段。"))?;
-        let Some(offset_ms) = audio_offset(&wave) else {
+        let Some(first) = data
+            .chunks_exact(2)
+            .position(|p| i16::from_le_bytes([p[0], p[1]]).unsigned_abs() >= 8)
+        else {
             return Ok(vec![]);
         };
-        let mut cmd = Command::new(&self.whisper);
-        cmd.current_dir(folder)
-            .arg("-m")
-            .arg(&self.model)
-            .arg("-l")
-            .arg(&self.language)
-            .arg("-ot")
-            .arg(offset_ms.to_string())
-            .args(["-t", "4", "-bs", "1", "-bo", "1", "-sns", "-ojf", "-of"])
-            .arg(out)
-            .arg("-f")
-            .arg(pcm.file_name().unwrap());
-        run(
-            &mut cmd,
-            stop,
-            120,
-            "Whisper 无法识别这个片段，请检查模型文件和可用内存。",
-        )?;
-        let bytes = fs::read(&json).map_err(|_| error("无法读取识别结果。"))?;
-        parse(&bytes, start, WINDOW as f64)
+        let offset = (first / 16).saturating_sub(20) as u32;
+        let dir = self
+            .whisper
+            .parent()
+            .ok_or_else(|| error("无法定位识别组件。"))?;
+        if let Some(detector) = &self.detector {
+            if !detector.has_voice(dir, data, stop)? {
+                return Ok(vec![]);
+            }
+        }
+        let mut rows = self
+            .resident
+            .recognize(dir, &self.model, &self.language, data, offset, start, stop)?
+            .cues;
+        if let Some(cue) = rows.first_mut() {
+            align_onset(data, first, start, cue);
+        }
+        Ok(rows)
+    }
+}
+
+// Whisper can snap the first segment to a window edge or the first small
+// transient. Only adjust after clear digital silence with nearby speech energy.
+fn align_onset(data: &[u8], first: usize, start: u64, cue: &mut Cue) {
+    if first < 4800 {
+        return;
+    }
+    let frames: Vec<f64> = data[first * 2..]
+        .chunks_exact(640)
+        .take(25)
+        .map(|frame| {
+            let power = frame
+                .chunks_exact(2)
+                .map(|p| f64::from(i16::from_le_bytes([p[0], p[1]])).powi(2))
+                .sum::<f64>();
+            (power / 320.).sqrt()
+        })
+        .collect();
+    let peak = frames.iter().copied().fold(0., f64::max);
+    if peak < 150. {
+        return;
+    }
+    let threshold = (peak * 0.08).clamp(100., 800.);
+    let Some(i) = frames
+        .windows(2)
+        .position(|w| w.iter().all(|v| *v >= threshold))
+    else {
+        return;
+    };
+    let onset = start as f64 + first as f64 / 16000. + i as f64 * 0.02;
+    if (onset - cue.start).abs() > 0.55 || onset >= cue.end - 0.1 {
+        return;
+    }
+    cue.start = onset;
+    for (index, mark) in cue.marks.iter_mut().enumerate() {
+        mark.start = if index == 0 {
+            onset
+        } else {
+            mark.start.max(onset)
+        };
+        mark.end = mark.end.max(mark.start);
     }
 }
 #[cfg(test)]
@@ -208,10 +212,8 @@ mod tests {
     fn real_speech_seek_and_silent_track() {
         let file = |name| std::path::PathBuf::from(std::env::var_os(name).expect(name));
         let engine = Engine {
-            scratch: file("SUBTITLE_TEST_VIDEO")
-                .parent()
-                .unwrap()
-                .join("caption-cache"),
+            resident: Resident::default(),
+            detector: None,
             mpv: file("SUBTITLE_TEST_MPV"),
             whisper: file("SUBTITLE_TEST_CLI"),
             model: file("SUBTITLE_TEST_MODEL"),
@@ -228,6 +230,37 @@ mod tests {
         assert!(engine.recognize(&movie, 2, 24, &stop).unwrap().is_empty());
         stop.store(true, Ordering::Release);
         assert!(engine.recognize(&movie, 1, 0, &stop).is_err());
+    }
+    #[test]
+    #[ignore = "requires the 48-second timed dialogue fixture and a local model"]
+    fn timed_speech_windows() {
+        let file = |name| std::path::PathBuf::from(std::env::var_os(name).expect(name));
+        let movie = file("SUBTITLE_TEST_VIDEO");
+        let engine = Engine {
+            resident: Resident::default(),
+            detector: None,
+            mpv: file("SUBTITLE_TEST_MPV"),
+            whisper: file("SUBTITLE_TEST_CLI"),
+            model: file("SUBTITLE_TEST_MODEL"),
+            language: "en".into(),
+        };
+        for (start, onset) in [(0, 1.32), (12, 14.), (24, 27.), (36, 37.5)] {
+            let now = Instant::now();
+            let rows = engine
+                .recognize(&movie, 1, start, &AtomicBool::new(false))
+                .unwrap();
+            let first = &rows[0];
+            println!(
+                "block={start} elapsed={:?} voice={onset} first={} mark={:?}",
+                now.elapsed(),
+                first.start,
+                first.marks.first().map(|m| m.start)
+            );
+            assert!((first.start - onset).abs() < 0.15);
+            assert!(rows
+                .iter()
+                .all(|c| c.start >= start as f64 && c.end <= (start + WINDOW) as f64));
+        }
     }
     #[test]
     fn segment_times_are_absolute_and_empty_audio_is_not_a_caption() {

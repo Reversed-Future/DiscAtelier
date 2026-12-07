@@ -33,6 +33,12 @@ try {
     $trees = $config.bundle.resources.PSObject.Properties | ForEach-Object { ($_.Value -split '/')[0] } | Sort-Object -Unique
     foreach ($tree in $trees) {
         $source = Join-Path $build $tree
+        if ($tree -eq 'whisper') {
+            $source = Join-Path $root 'artifacts/speech-runtime'
+            foreach ($asset in 'atelier-speech-cpu.exe','atelier-speech-vulkan.exe','benchmark.pcm','ggml-silero-v5.1.2.bin','LICENSE-silero') {
+                if (!(Test-Path -LiteralPath (Join-Path $source $asset) -PathType Leaf)) { throw "Missing speech runtime: $asset" }
+            }
+        }
         $destination = Join-Path $output $tree
         if (!(Test-Path -LiteralPath $source -PathType Container)) { throw "Missing runtime: $tree" }
         robocopy $source $destination /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null

@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { errorMessage } from '../library/gateway';
 import type { Snapshot } from './gateway';
 
+import { keepBlock, upcoming } from './subtitleWindow';
 import type { CaptionCue as Cue } from './captionTiming';
 import { defaultAppearance, type CaptionAppearance } from './captionAppearance';
 interface Started { id: string; bilingual: boolean; notice: string; appearance: CaptionAppearance }
-const WINDOW = 12;
+
 
 export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
   const [appearance, setAppearance] = useState(defaultAppearance);
@@ -14,17 +15,9 @@ export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
   latest.current = snapshot;
   const [pages, setPages] = useState<Map<number, Cue[]>>(new Map());
   const [notice, setNotice] = useState(''), [error, setError] = useState('');
-  const [epoch, setEpoch] = useState(0);
-  const position = snapshot?.positionSeconds ?? 0;
-  const block = Math.floor(position / WINDOW) * WINDOW;
-  const previous = useRef(position);
-  useEffect(() => {
-    if (enabled && Math.abs(position - previous.current) > 3) setEpoch(n => n + 1);
-    previous.current = position;
-  }, [position, enabled]);
   const session = snapshot?.sessionId, track = snapshot?.selectedAudio;
   const eligible = enabled && snapshot?.source.mediaToken === 'local-video' && ['playing', 'paused', 'buffering'].includes(snapshot.phase);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setPages(new Map()); setNotice(''); setError('');
     if (!eligible || !session || track == null) return;
     let disposed = false, job: Started | undefined, timer: ReturnType<typeof setTimeout>;
@@ -36,7 +29,7 @@ export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
       translating = true;
       try {
         const lines = await invoke<string[]>('subtitle_translate', { id: job.id, lines: rows.map(r => r.text) });
-        if (!disposed && cache.has(start)) {
+        if (!disposed && cache.get(start) === rows) {
           cache.set(start, rows.map((r, i) => ({ ...r, translation: lines[i] })));
           translated.add(start); setPages(new Map(cache));
         }
@@ -46,17 +39,15 @@ export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
     async function tick() {
       const s = latest.current;
       if (disposed || !job || !s || s.sessionId !== session || s.selectedAudio !== track) return;
-      const current = Math.floor(s.positionSeconds / WINDOW) * WINDOW;
-      // Pausing permits the current caption to finish. Only moving playback prefetches.
-      const blocks = s.paused ? [current] : [current, current + WINDOW];
-      for (const old of cache.keys()) if (old < current - WINDOW || old > current + WINDOW) { cache.delete(old); translated.delete(old); }
+      const blocks = upcoming(s.positionSeconds, s.durationSeconds, s.paused);
+      for (const old of cache.keys()) if (!keepBlock(old, s.positionSeconds)) { cache.delete(old); translated.delete(old); }
       try {
         for (const start of blocks) {
-          if (s.durationSeconds != null && start >= s.durationSeconds) continue;
           let rows = cache.get(start);
           if (!rows) {
             rows = await invoke<Cue[]>('subtitle_recognize', { id: job.id, start });
             if (disposed) return;
+            if (!keepBlock(start, latest.current?.positionSeconds ?? 0)) break;
             cache.set(start, rows); setPages(new Map(cache));
             void translate(start, rows);
             break;
@@ -71,8 +62,6 @@ export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
       job = value; setAppearance(value.appearance); setNotice(value.notice); void tick();
     }).catch(e => { if (!disposed) setError(errorMessage(e)); });
     return () => { disposed = true; clearTimeout(timer); if (job) stop(job.id); };
-  }, [eligible, session, track, epoch]);
-  const rows = pages.get(block);
-  const cue = rows?.find(r => r.start <= position && position < r.end);
-  return { cue, notice, error, appearance, loading: eligible && !rows && !error };
+  }, [eligible, session, track]);
+  return { pages, notice, error, appearance, eligible };
 }

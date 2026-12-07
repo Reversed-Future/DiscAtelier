@@ -57,6 +57,8 @@ pub struct Preferences {
     pub model: String,
     pub language: String,
     pub bilingual: bool,
+    #[serde(default, rename = "voiceDetection")]
+    pub voice_detection: bool,
     #[serde(default)]
     pub appearance: super::appearance::Appearance,
 }
@@ -67,6 +69,7 @@ impl Default for Preferences {
             model: "base".into(),
             language: "ja".into(),
             bilingual: true,
+            voice_detection: false,
             appearance: Default::default(),
         }
     }

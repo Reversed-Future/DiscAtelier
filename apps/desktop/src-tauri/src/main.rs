@@ -292,6 +292,8 @@ fn main() {
             subtitles::models::subtitle_uninstall,
             subtitles::models::subtitle_import,
             subtitles::download::subtitle_download_cancel,
+            subtitles::benchmark::subtitle_benchmark,
+            subtitles::benchmark::subtitle_benchmark_cancel,
             subtitles::subtitle_start,
             subtitles::subtitle_stop,
             subtitles::subtitle_recognize,
