@@ -1,9 +1,10 @@
 import SquishSwitch from '../ui/SquishSwitch';
 import { WhisperBenchmark } from './WhisperBenchmark';
 import { LoadingIndicator } from '../ui/LoadingIndicator';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '../invoke';
 import { useEffect, useRef, useState } from 'react';
 import { Select } from '../ui/Select';
+import { DisclosureBody } from '../ui/DisclosureBody';
 import { errorMessage } from '../library/gateway';
 import { open } from '@tauri-apps/plugin-dialog';
 
@@ -11,7 +12,7 @@ import { CaptionAppearanceSettings } from './CaptionAppearanceSettings';
 import type { CaptionAppearance } from '../playback/captionAppearance';
 import { ModelDownloadProgress, type ModelProgress } from './ModelDownloadProgress';
 
-interface Preferences { model: string; language: string; bilingual: boolean; voiceDetection: boolean; appearance: CaptionAppearance; downloadSource: string }
+interface Preferences { model: string; language: string; bilingual: boolean; voiceDetection: boolean; progressive: boolean; appearance: CaptionAppearance; downloadSource: string; translationProvider: string }
 interface Status { preferences: Preferences; models: { id: string; bytes: number }[]; installed: string[] }
 const labels: Record<string, string> = { tiny: 'Tiny', base: 'Base', small: 'Small', medium: 'Medium', 'large-v3-turbo': 'Large V3 Turbo', 'large-v3': 'Large V3' };
 const parameters: Record<string, string> = { tiny: '3900 万', base: '7400 万', small: '2.44 亿', medium: '7.69 亿', 'large-v3-turbo': '8.09 亿', 'large-v3': '15.5 亿' };
@@ -123,8 +124,16 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
       <p className="setting-hint">Silero VAD 在本机跳过未检测到人声的片段。如果漏掉轻声对白，可关闭此项。</p>
       <div className="setting-row"><span>字幕内容</span><Select label="字幕内容" value={draft.bilingual ? 'both' : 'original'} disabled={busy}
         options={[{ id: 'both', label: '原文＋简体中文' }, { id: 'original', label: '仅原文' }]} onChange={v => change({ bilingual: v === 'both' })}/></div>
-      <p className="setting-hint">{draft.bilingual ? '双语模式将识别出的文字发送到翻译服务，音频始终在本机处理。' : '仅原文模式在本机完成识别，可离线使用。'}</p>
-      {draft.bilingual && <button type="button" className="text-button settings-related" disabled={saving} onClick={onAssistant}>配置 AI 翻译服务 →</button>}
+      <div className="setting-row"><span>本地视频原文显示</span><Select label="本地视频原文显示" value={draft.progressive ? 'phrases' : 'sentence'} disabled={busy}
+        options={[{ id: 'sentence', label: '整句显示' }, { id: 'phrases', label: '智能渐显（实验性）' }]}
+        onChange={v => change({ progressive: v === 'phrases' })}/></div>
+      <div className="setting-row"><span>字幕翻译服务</span><Select label="字幕翻译服务" value={draft.translationProvider} disabled={busy}
+        options={[{id:'assistant',label:'沿用 AI 助手'},{id:'indexTranslate',label:'哔哩哔哩 · Index-Translate'}]}
+        onChange={translationProvider=>change({translationProvider})}/></div>
+      <p className="setting-hint">开启双语听译、原片或外挂字幕翻译时，仅将字幕文字发送至{draft.translationProvider==='indexTranslate'?'哔哩哔哩 Index-Translate':'助手配置的翻译服务'}。音频在本机处理。</p>
+      <DisclosureBody id="subtitle-assistant-link" open={draft.translationProvider !== 'indexTranslate'}>
+        <button type="button" className="text-button settings-related" disabled={saving} onClick={onAssistant}>配置 AI 翻译服务 →</button>
+      </DisclosureBody>
       </>}
       {section === 'appearance' && <>
       <CaptionAppearanceSettings value={draft.appearance} bilingual={draft.bilingual} disabled={busy} onChange={appearance => change({ appearance })}/>

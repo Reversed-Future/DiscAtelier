@@ -7,7 +7,8 @@ const recent = new Map<string, number>();
 function detailOf(value: unknown): string {
   if (typeof value === 'string') return value;
   if (value instanceof Error) return value.stack || value.message;
-  try { return JSON.stringify(value); } catch { return String(value); }
+  if (value && typeof value === 'object' && 'message' in value && typeof value.message === 'string') return value.message;
+  return '未处理的前端异常';
 }
 
 /** Fire-and-forget frontend logging. Logging must never interrupt the UI. */

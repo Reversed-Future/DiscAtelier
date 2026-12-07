@@ -1,4 +1,4 @@
-import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '../invoke';
 import { mountModel, type ModelHandle } from '../../../../packages/atelier-model-runtime';
 import { readModelWorker } from './worker-client';
 import type { ModelPreparation } from './assets';

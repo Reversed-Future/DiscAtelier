@@ -13,6 +13,23 @@ use std::{
 };
 
 pub const WINDOW: u64 = 12;
+
+// A seek alone starts raw PCM on a packet boundary, which can be later than
+// the requested time. Trim while source PTS still exist and resample relative
+// to the window origin, including silence if this track starts late. Restore
+// media time for mpv's seek gate before the raw muxer discards timestamps.
+fn audio_window(start: u64) -> Result<(u64, String), AppError> {
+    let end = start
+        .checked_add(WINDOW)
+        .ok_or_else(|| error("字幕片段时间无效。"))?;
+    let seek = start.saturating_sub(1);
+    let filter = format!(
+        "--af=lavfi=[atrim=start={start}:end={end},asetpts=PTS-{start}/TB,\
+         aresample=16000:async=1:first_pts=0,asetpts=PTS+{start}/TB]"
+    );
+    Ok((seek, filter))
+}
+
 fn run(
     cmd: &mut Command,
     stop: &AtomicBool,
@@ -86,6 +103,18 @@ impl Engine {
         start: u64,
         stop: &AtomicBool,
     ) -> Result<Vec<Cue>, AppError> {
+        let data = self.decode_window(video, track, start, stop)?;
+        self.transcribe(&data, start, stop)
+    }
+
+    fn decode_window(
+        &self,
+        video: &Path,
+        track: usize,
+        start: u64,
+        stop: &AtomicBool,
+    ) -> Result<Vec<u8>, AppError> {
+        let (seek, filter) = audio_window(start)?;
         let mut decode = Command::new(&self.mpv);
         decode
             .args([
@@ -103,9 +132,10 @@ impl Engine {
                 "--of=s16le",
                 "--oac=pcm_s16le",
             ])
+            .arg(filter)
             .arg(format!("--aid={track}"))
-            .arg(format!("--start={start}"))
-            .arg(format!("--length={WINDOW}"))
+            .arg(format!("--start={seek}"))
+            .arg(format!("--length={}", WINDOW + (start - seek)))
             .arg("--")
             .arg(video);
         let begin = Instant::now();
@@ -119,13 +149,13 @@ impl Engine {
             "info",
             "whisper",
             &format!(
-                "decode={}ms start={start}s pcm={}ms",
+                "decode={}ms seek={seek}s start={start}s timeline=pts pcm={}ms",
                 begin.elapsed().as_millis(),
                 data.len() / 32
             ),
             None,
         );
-        self.transcribe(&data, start, stop)
+        Ok(data)
     }
     pub fn recognize_live(&self, samples: &[i16], stop: &AtomicBool) -> Result<Vec<Cue>, AppError> {
         let data: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
@@ -146,11 +176,13 @@ impl Engine {
             .whisper
             .parent()
             .ok_or_else(|| error("无法定位识别组件。"))?;
-        if let Some(detector) = &self.detector {
-            if !detector.has_voice(dir, data, stop)? {
-                return Ok(vec![]);
-            }
-        }
+        let frames = match &self.detector {
+            Some(detector) => match detector.analyze(dir, data, stop)? {
+                Some(frames) => frames,
+                None => return Ok(vec![]),
+            },
+            None => Vec::new(),
+        };
         let mut rows = self
             .resident
             .recognize(dir, &self.model, &self.language, data, offset, start, stop)?
@@ -158,6 +190,8 @@ impl Engine {
         if let Some(cue) = rows.first_mut() {
             align_onset(data, first, start, cue);
         }
+        super::speech_onset::delay_early_lines(data, start, &mut rows);
+        super::speech_onset::align_voice(&frames, start, &mut rows);
         Ok(rows)
     }
 }
@@ -207,6 +241,16 @@ fn align_onset(data: &[u8], first: usize, start: u64, cue: &mut Cue) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pts_windows_include_preroll_without_moving_the_origin() {
+        assert_eq!(audio_window(0).unwrap().0, 0);
+        let (seek, filter) = audio_window(336).unwrap();
+        assert_eq!(seek, 335);
+        assert!(filter.contains("atrim=start=336:end=348,asetpts=PTS-336/TB"));
+        assert!(audio_window(u64::MAX).is_err());
+    }
+
     #[test]
     #[ignore = "requires the bundled runtime, a real Whisper model and a two-track speech/silence fixture"]
     fn real_speech_seek_and_silent_track() {
@@ -232,6 +276,37 @@ mod tests {
         assert!(engine.recognize(&movie, 1, 0, &stop).is_err());
     }
     #[test]
+    #[ignore = "requires an explicitly selected local dialogue excerpt and bundled speech workers"]
+    fn probe_dialogue_onsets() {
+        let file = |name| std::path::PathBuf::from(std::env::var_os(name).expect(name));
+        let engine = Engine {
+            resident: Resident::default(),
+            detector: Some(super::super::resident::Detector::default()),
+            mpv: file("SUBTITLE_TEST_MPV"),
+            whisper: file("SUBTITLE_TEST_CLI"),
+            model: file("SUBTITLE_TEST_MODEL"),
+            language: std::env::var("SUBTITLE_TEST_LANGUAGE").unwrap(),
+        };
+        let stop = AtomicBool::new(false);
+        let movie = file("SUBTITLE_TEST_VIDEO");
+        let first: u64 = std::env::var("SUBTITLE_TEST_START")
+            .unwrap()
+            .parse()
+            .unwrap();
+        let end: u64 = std::env::var("SUBTITLE_TEST_END").unwrap().parse().unwrap();
+        assert!(first < end && end - first <= 120);
+        for start in (first..end).step_by(WINDOW as usize) {
+            let mut pcm = engine.decode_window(&movie, 1, start, &stop).unwrap();
+            pcm.truncate((end - start) as usize * 32000);
+            for cue in engine.transcribe(&pcm, start, &stop).unwrap() {
+                let onset = cue.marks.first().map_or(cue.start, |m| m.start);
+                assert!(onset >= start as f64 && onset <= cue.end);
+                println!("window={start} onset={onset:.3} end={:.3}", cue.end);
+            }
+        }
+    }
+
+    #[test]
     #[ignore = "requires the 48-second timed dialogue fixture and a local model"]
     fn timed_speech_windows() {
         let file = |name| std::path::PathBuf::from(std::env::var_os(name).expect(name));
@@ -246,9 +321,18 @@ mod tests {
         };
         for (start, onset) in [(0, 1.32), (12, 14.), (24, 27.), (36, 37.5)] {
             let now = Instant::now();
-            let rows = engine
-                .recognize(&movie, 1, start, &AtomicBool::new(false))
+            let stop = AtomicBool::new(false);
+            let pcm = engine.decode_window(&movie, 1, start, &stop).unwrap();
+            // The fixture has a faint transient before the first spoken word.
+            // Check the known loud attacks independently of model alignment.
+            let sample = pcm
+                .chunks_exact(2)
+                .position(|s| i16::from_le_bytes([s[0], s[1]]).unsigned_abs() >= 1000)
                 .unwrap();
+            let actual = start as f64 + sample as f64 / 16000.;
+            println!("block={start} pcm_onset={actual:.5}");
+            assert!((actual - onset).abs() < 0.02);
+            let rows = engine.transcribe(&pcm, start, &stop).unwrap();
             let first = &rows[0];
             println!(
                 "block={start} elapsed={:?} voice={onset} first={} mark={:?}",

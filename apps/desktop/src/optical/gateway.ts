@@ -1,4 +1,4 @@
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '../invoke';
 
 export interface CdTrack { number: number; durationSeconds: number }
 export interface CdTrackMetadata {
@@ -48,7 +48,7 @@ export interface OpticalCandidate {
   copyId: string; editionId: string; title: string; creator: string;
   editionLabel: string; categoryId: string; inTransit: boolean; score: number; matchKind: 'title' | 'edition' | 'catalog' | 'barcode' | 'creator' | 'none';
 }
-export interface PlaybackSettings { mpvExecutable: string; makeMkvLibrary: string; vlcLibrary: string; makeMkvFallback: boolean; smtcEnabled: boolean }
+export interface PlaybackSettings { mpvExecutable: string; makeMkvLibrary: string; vlcLibrary: string; makeMkvFallback: boolean; smtcEnabled: boolean; videoSeekSeconds: number }
 export const optical = {
   list: () => invoke<OpticalDrive[]>('optical_list'),
   eject: (mountPoint: string) => invoke<void>('optical_eject', { mountPoint }),

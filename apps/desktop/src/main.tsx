@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { EqualizerWindow } from './playback/EqualizerWindow';
 import { ExchangeProvider } from './exchange/ExchangeContext';
-import { logError, logEvent } from './logging';
+import { logError } from './logging';
 import './styles/exchange.css';
 import './video/video.css';
 import './video/parts.css';
@@ -30,7 +30,6 @@ window.addEventListener('error', event => {
   if (event.error || event.message) logError('window', event.error || event.message, `${event.filename || ''}:${event.lineno || 0}:${event.colno || 0}`);
 });
 window.addEventListener('unhandledrejection', event => logError('unhandled-rejection', event.reason));
-logEvent('info', 'app', 'frontend started');
 
 const windowLabel = (() => {
   try { return getCurrentWindow().label; } catch { return ''; }

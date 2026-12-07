@@ -1,4 +1,4 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri, wasReported } from '../invoke';
 import type { LibraryGateway } from './types';
 import { logEvent } from '../logging';
 
@@ -35,8 +35,6 @@ export function errorMessage(error: unknown): string {
     // Tauri and a few native bridges wrap the AppError one level deeper.
     else if (value.error !== undefined && value.error !== error) message = errorMessage(value.error);
   }
-  let detail = '';
-  try { detail = typeof error === 'object' ? JSON.stringify(error) : String(error); } catch { /* keep the readable message only */ }
-  logEvent('warn', 'ui', message, detail);
+  if (!wasReported(error)) logEvent('warn', 'ui', message);
   return message;
 }

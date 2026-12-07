@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { MediaRelocation } from './MediaRelocation';
 import { save } from '@tauri-apps/plugin-dialog';
 import { library, errorMessage } from '../library/gateway';
 import { settings, type DataLocation, type LogInfo } from './gateway';
 import { BackupManager } from './BackupManager';
+import { LogViewer } from './LogViewer';
 
 export function DataSettings({ section, libraryAvailable, onRestore, onBusy }: {
   section: 'backups' | 'logs'; libraryAvailable: boolean; onRestore(): void; onBusy(value: boolean): void;
@@ -21,8 +22,6 @@ export function DataSettings({ section, libraryAvailable, onRestore, onBusy }: {
   useEffect(() => {
     let active = true;
     void settings.location().then(value => { if (active) setLocation(value); })
-      .catch(cause => { if (active) setError(errorMessage(cause)); });
-    void settings.logsInfo().then(value => { if (active) setLogs(value); })
       .catch(cause => { if (active) setError(errorMessage(cause)); });
     return () => { active = false; };
   }, []);
@@ -83,9 +82,8 @@ export function DataSettings({ section, libraryAvailable, onRestore, onBusy }: {
       <div className="setting-row"><span>诊断日志</span><button className="text-button" disabled={logBusy} onClick={() => {
         void settings.openLogs().catch(cause => setError(errorMessage(cause)));
       }}>打开日志目录 ↗</button></div>
-      <p className="data-path">{logs?.file || '读取中'}</p>
-      <p className="setting-hint">遇到报错时，复制最近日志或导出后发送给开发者。日志包含本地路径和错误信息，不包含密码或 Token。</p>
-      <div className="setting-row"><span>日志操作</span><span className="settings-inline-actions">
+      <LogViewer logs={logs} onRead={setLogs}/>
+      <div className="setting-row"><span className="setting-hint">分享前请核对日志中的个人信息。</span><span className="settings-inline-actions">
         <button className="text-button" disabled={!logs?.recent || logBusy} onClick={() => void copyLogs()}>复制最近日志</button>
         <button className="text-button" disabled={logBusy} onClick={() => void exportLogs()}>{logBusy ? '导出中…' : '导出诊断日志'}</button>
       </span></div>

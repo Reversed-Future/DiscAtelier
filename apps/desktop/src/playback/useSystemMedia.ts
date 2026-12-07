@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { listen } from '@tauri-apps/api/event';
 import { desktopAvailable, errorMessage } from '../library/gateway';
 import type { Control, Snapshot } from './gateway';

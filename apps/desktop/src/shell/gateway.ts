@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 export type CloseAction = 'ask' | 'tray' | 'quit';
 export type TrayAction = 'show' | 'player' | 'settings' | 'quit' | 'dismiss' | 'toggle' | 'previous' | 'next' | 'repeat';
 export interface TrayState { sessionId: string; title: string; artist: string; active: boolean; paused: boolean; busy: boolean; previous: boolean; next: boolean; repeat: 'list' | 'one' | null }

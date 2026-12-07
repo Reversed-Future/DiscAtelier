@@ -143,16 +143,23 @@ enum Detection {
 #[derive(Default)]
 pub struct Detector(Mutex<Detection>);
 impl Detector {
-    pub fn has_voice(&self, dir: &Path, pcm: &[u8], stop: &AtomicBool) -> Result<bool, AppError> {
+    // None skips recognition. An empty frame list keeps the original Whisper
+    // timings on older workers or when detection is unavailable.
+    pub fn analyze(
+        &self,
+        dir: &Path,
+        pcm: &[u8],
+        stop: &AtomicBool,
+    ) -> Result<Option<Vec<u8>>, AppError> {
         let mut state = self.0.lock().map_err(|_| error("人声检测进程不可用。"))?;
         if stop.load(Ordering::Acquire) {
             return Err(error("字幕任务已切换。"));
         }
         if matches!(*state, Detection::Bypass) {
-            return Ok(true);
+            return Ok(Some(Vec::new()));
         }
         let begin = Instant::now();
-        let result = (|| -> Result<bool, String> {
+        let result = (|| -> Result<Option<Vec<u8>>, String> {
             if matches!(*state, Detection::Idle) {
                 *state = Detection::Running(Worker::spawn(
                     dir,
@@ -164,11 +171,20 @@ impl Detector {
                 )?);
             }
             let Detection::Running(worker) = &mut *state else {
-                return Ok(true);
+                return Ok(Some(Vec::new()));
             };
             match worker.request(pcm, 0, stop)?.as_slice() {
-                b"speech\n" => Ok(true),
-                b"quiet\n" => Ok(false),
+                b"speech\n" => Ok(Some(Vec::new())),
+                b"quiet\n" => Ok(None),
+                bytes if bytes.starts_with(b"speech:") => {
+                    let flags = &bytes[7..bytes.len() - 1];
+                    if flags.len() != pcm.len().div_ceil(1024)
+                        || !flags.iter().all(|v| matches!(v, b'0' | b'1'))
+                    {
+                        return Err("人声检测时间轴异常".into());
+                    }
+                    Ok(Some(flags.to_vec()))
+                }
                 _ => Err("人声检测响应异常".into()),
             }
         })();
@@ -182,7 +198,8 @@ impl Detector {
                     "info",
                     "whisper",
                     &format!(
-                        "Silero CPU voice={voice} elapsed={}ms",
+                        "Silero CPU voice={} elapsed={}ms",
+                        voice.is_some(),
                         begin.elapsed().as_millis()
                     ),
                     None,
@@ -197,7 +214,7 @@ impl Detector {
                     "人声检测不可用，本次听译继续识别所有片段",
                     Some(&reason),
                 );
-                Ok(true)
+                Ok(Some(Vec::new()))
             }
         }
     }
@@ -282,11 +299,12 @@ mod vad_tests {
         let detector = Detector::default();
         let stop = AtomicBool::new(false);
         assert!(detector
-            .has_voice(Path::new("missing-silero-runtime"), &[1, 0], &stop)
-            .unwrap());
+            .analyze(Path::new("missing-silero-runtime"), &[1, 0], &stop)
+            .unwrap()
+            .is_some());
         assert!(matches!(*detector.0.lock().unwrap(), Detection::Bypass));
         stop.store(true, Ordering::Release);
-        assert!(detector.has_voice(Path::new(""), &[1, 0], &stop).is_err());
+        assert!(detector.analyze(Path::new(""), &[1, 0], &stop).is_err());
     }
 
     #[test]
@@ -314,7 +332,10 @@ mod vad_tests {
             (&noise, false),
             (&speech, true),
         ] {
-            assert_eq!(detector.has_voice(&dir, pcm, &stop).unwrap(), expected);
+            assert_eq!(
+                detector.analyze(&dir, pcm, &stop).unwrap().is_some(),
+                expected
+            );
         }
     }
 }

@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 export interface NeteaseAccountState { state: 'loggedOut' | 'loggedIn' | 'expired'; nickname: string | null; avatarUrl: string | null }
 export interface LoginPoll { phase: 'waiting' | 'confirming' | 'loggedIn' | 'expired'; account: NeteaseAccountState | null }
 export const accountApi = {

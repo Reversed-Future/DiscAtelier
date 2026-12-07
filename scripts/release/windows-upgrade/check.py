@@ -100,6 +100,14 @@ if len(origins) == 2:
     assert snapshot() == before
 if target:
     assert install(target, package) == app
+    if tuple(map(int, target.split("."))) > (0, 7, 1):
+        models = app.parent / "bundled-models" / "rife-v4.6"
+        for filename, digest in {
+            "flownet.param": "724569596bcd1e7b9fa50455c604777ebed99746d2ef40aa86e31b5725f1053c",
+            "flownet.bin": "f334ed2260149ce0188a6dcf049844e8b0cdd912e01cbcfb63553157d2508958",
+        }.items():
+            assert hashlib.sha256((models / filename).read_bytes()).hexdigest() == digest, filename
+        print("Bundled RIFE v4.6 verified", package, flush=True)
     for _ in range(2):
         launch(app, "collection")
         assert snapshot() == before

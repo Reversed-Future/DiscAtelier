@@ -1,6 +1,6 @@
 import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useId, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { errorMessage } from '../library/gateway';
 import { deleteSelectedBackups, fileSize, type BackupInventory } from './backupFiles';
 import '../styles/backups.css';

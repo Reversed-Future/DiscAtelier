@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { BackupEntry, RestorePreview } from '../library/types';
 import { library, errorMessage } from '../library/gateway';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { open } from '@tauri-apps/plugin-dialog';
 import { MediaRelocation, chooseMediaDirectory } from '../settings/MediaRelocation';
 import { Modal } from '../ui/Modal';

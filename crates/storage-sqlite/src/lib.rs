@@ -214,15 +214,19 @@ impl LibraryRepository for SqliteLibrary {
         Ok(saved)
     }
 }
+#[track_caller]
 fn db_error(error: rusqlite::Error) -> AppError {
-    eprintln!("SQLite: {error}");
+    if let rusqlite::Error::SqliteFailure(cause, _) = &error {
+        AppError::diagnostic("sqlite", format!("SQLite {:?} extended={}", cause.code, cause.extended_code));
+    }
     AppError::new(
         "storage",
         "数据库操作失败，数据未提交。请检查磁盘空间和文件权限。",
     )
 }
+#[track_caller]
 fn io_error(error: std::io::Error) -> AppError {
-    eprintln!("Storage: {error}");
+    AppError::diagnostic("filesystem", format!("I/O {:?} os={:?}", error.kind(), error.raw_os_error()));
     AppError::new(
         "storage",
         "无法访问收藏数据目录，请检查磁盘空间和文件权限。",

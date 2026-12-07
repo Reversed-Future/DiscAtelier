@@ -1,7 +1,7 @@
 import '../ui/paneSwitch.css';
 import '../ui/segmentedPair.css';
 import { useEffect, useState, type ReactNode } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import type { LibraryCopy } from '../library/types';
 import type { VideoMetadata } from './gateway';
 import type { PlaybackController } from '../playback/usePlayback';

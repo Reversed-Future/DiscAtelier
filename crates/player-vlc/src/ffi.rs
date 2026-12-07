@@ -143,6 +143,7 @@ api! {
     libvlc_audio_equalizer_set_amp_at_index: unsafe extern "C" fn(Handle, c_float, c_uint) -> c_int,
     libvlc_media_player_set_equalizer: unsafe extern "C" fn(Handle, Handle) -> c_int,
 }
+#[track_caller]
 pub fn error(message: impl Into<String>) -> AppError {
     AppError::new("dvd", message)
 }

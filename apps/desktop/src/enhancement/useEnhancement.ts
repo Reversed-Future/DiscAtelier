@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { errorMessage } from '../library/gateway';
 import type { Snapshot } from '../playback/gateway';
 
@@ -14,7 +14,7 @@ export interface Options {
   flash: boolean;
   hold: boolean;
 }
-interface Status { preferences: Options; remembered: boolean; installed: boolean; runtime: boolean }
+interface Status { preferences: Options; remembered: boolean; installed: boolean; canRestore: boolean; runtime: boolean; externalVlc: boolean }
 
 // Serialize writes across rapid changes and component exits. Responses from
 // previous views may finish, but cannot replace a newer draft.
@@ -69,7 +69,28 @@ export function useEnhancement(video?: Snapshot) {
         }
       });
   }
-  return { data, change, error, refresh, setError };
+  const [switching, setSwitching] = useState(false);
+  const switchingRef = useRef(false);
+  async function switchEngine() {
+    if (!sessionId || switchingRef.current) return;
+    switchingRef.current = true;
+    setSwitching(true);
+    setError('');
+    try {
+      await pending;
+      const preferences = draft.current?.preferences;
+      if (!preferences) return;
+      await invoke('enhancement_switch_vlc', { sessionId, preferences });
+      await refresh();
+    } catch (cause) {
+      await refresh();
+      setError(errorMessage(cause));
+    } finally {
+      switchingRef.current = false;
+      setSwitching(false);
+    }
+  }
+  return { data, change, error, refresh, setError, switching, switchEngine };
 }
 
 interface Metrics { values: number[]; fps: number | null; sourceFps:number | null }

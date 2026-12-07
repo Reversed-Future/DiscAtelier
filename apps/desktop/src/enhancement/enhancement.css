@@ -13,6 +13,7 @@
 .enhancement-model-actions, .enhancement-summary, .enhancement-summary label, .enhancement-choices { display:flex; align-items:center; gap:14px; }
 .enhancement-summary { justify-content:space-between; font-size:12px; min-height:28px; flex-wrap:wrap; row-gap:4px; }
 .enhancement-readout { display:flex; align-items:baseline; flex-wrap:wrap; column-gap:12px; }
+.enhancement-readout .engine-switch { display:inline-flex; align-items:center; gap:6px; padding:4px 0; border-bottom:1px solid var(--muted); font-size:12px; }
 .enhancement-source, .enhancement-fps { white-space:nowrap; }
 .enhancement-source { min-width:calc(3em + 11ch); }
 .enhancement-fps { min-width:calc(2em + 10ch); }

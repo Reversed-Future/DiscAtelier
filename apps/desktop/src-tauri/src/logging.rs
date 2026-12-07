@@ -34,32 +34,34 @@ fn clean(value: &str) -> String {
         .collect::<String>()
 }
 
-/// Keep common credential forms out of support logs. The UI should never log
-/// tokens, but third-party error text occasionally embeds request details.
-fn redact(value: &str) -> String {
-    let mut safe = value.to_owned();
-    for marker in [
-        "token=",
-        "authorization:",
-        "password=",
-        "passwd=",
-        "api_key=",
-    ] {
-        let mut search = 0;
-        while let Some(found) = safe[search..].to_ascii_lowercase().find(marker) {
-            let start = search + found + marker.len();
-            let end = safe[start..]
-                .find([' ', '&', '\n', '\r', '\t'])
-                .map(|offset| start + offset)
-                .unwrap_or(safe.len());
-            safe.replace_range(start..end, "***");
-            search = start + 3;
-            if search >= safe.len() {
-                break;
-            }
-        }
+mod privacy;
+use privacy::redact;
+
+pub fn native_error(error: &AppError, location: &'static std::panic::Location<'static>) {
+    if error.code == "logging" {
+        return;
     }
-    clean(&safe)
+    let file = location
+        .file()
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("unknown");
+    static LAST: OnceLock<
+        Mutex<std::collections::HashMap<(&'static str, u32, String), std::time::Instant>>,
+    > = OnceLock::new();
+    if let Ok(mut seen) = LAST.get_or_init(Default::default).lock() {
+        let key = (location.file(), location.line(), error.code.clone());
+        if seen.get(&key).is_some_and(|t| t.elapsed().as_secs() < 3) {
+            return;
+        }
+        seen.insert(key, std::time::Instant::now());
+    }
+    write(
+        "error",
+        &format!("native.{}", error.code),
+        &format!("{}:{} {}", file, location.line(), error.message),
+        None,
+    );
 }
 
 impl LogStore {
@@ -83,7 +85,7 @@ impl LogStore {
         };
         let timestamp = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, false);
         let level = clean(level).to_ascii_uppercase();
-        let scope = clean(scope);
+        let scope = redact(scope);
         let message = redact(message);
         let _ = writeln!(file, "{timestamp} [{level}] [{scope}] {message}");
         if let Some(detail) = detail.filter(|value| !value.is_empty()) {
@@ -105,10 +107,9 @@ pub fn init(directory: &Path) -> Result<(), AppError> {
         "info",
         "app",
         &format!(
-            "DiscAtelier {} started on {}; data directory: {}",
+            "DiscAtelier {} · {}",
             env!("CARGO_PKG_VERSION"),
             std::env::consts::OS,
-            directory.display()
         ),
         None,
     );
@@ -145,13 +146,27 @@ fn store() -> Result<&'static LogStore, AppError> {
         .ok_or_else(|| AppError::new("logging", "日志系统尚未初始化。"))
 }
 
-fn recent(store: &LogStore) -> String {
-    let Ok(bytes) = fs::read(&store.file) else {
-        return String::new();
-    };
-    let text = String::from_utf8_lossy(&bytes);
-    let lines: Vec<&str> = text.lines().collect();
-    lines[lines.len().saturating_sub(RECENT_LINES)..].join("\n")
+fn contents(store: &LogStore, limit: Option<usize>) -> String {
+    let _guard = store.lock.lock().ok();
+    let mut lines = Vec::new();
+    for path in [
+        store.file.clone(),
+        store.directory.join("discatelier.1.log"),
+    ] {
+        if let Ok(bytes) = fs::read(path) {
+            for line in String::from_utf8_lossy(&bytes).lines().rev() {
+                lines.push(redact(line));
+                if limit == Some(lines.len()) {
+                    break;
+                }
+            }
+        }
+        if limit == Some(lines.len()) {
+            break;
+        }
+    }
+    lines.reverse();
+    lines.join("\n")
 }
 
 #[cfg(test)]
@@ -163,7 +178,7 @@ mod tests {
         let value = redact("request token=abc123&path=C:\\Music password=hunter2");
         assert!(!value.contains("abc123"));
         assert!(!value.contains("hunter2"));
-        assert!(value.contains("path=C:\\Music"));
+        assert!(!value.contains("Music"));
     }
 
     #[test]
@@ -201,7 +216,7 @@ pub fn logs_info() -> Result<LogInfo, AppError> {
         bytes: fs::metadata(&store.file)
             .map(|value| value.len())
             .unwrap_or(0),
-        recent: recent(store),
+        recent: contents(store, Some(RECENT_LINES)),
     })
 }
 
@@ -224,6 +239,7 @@ pub fn logs_export(path: String) -> Result<String, AppError> {
     if !store.file.is_file() {
         return Err(AppError::new("logging", "还没有可导出的日志。"));
     }
-    fs::copy(&store.file, &destination).map_err(|_| AppError::new("logging", "无法导出日志。"))?;
+    fs::write(&destination, contents(store, None))
+        .map_err(|_| AppError::new("logging", "无法导出日志。"))?;
     Ok(destination.to_string_lossy().into_owned())
 }

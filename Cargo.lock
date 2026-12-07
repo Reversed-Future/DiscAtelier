@@ -987,6 +987,7 @@ dependencies = [
  "keyring",
  "local-ip-address",
  "qrcode",
+ "regex",
  "reqwest",
  "semver",
  "serde",

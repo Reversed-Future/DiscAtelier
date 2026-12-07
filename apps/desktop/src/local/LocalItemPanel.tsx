@@ -1,6 +1,6 @@
 import type { PlaybackController } from '../playback/usePlayback';
 import { useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { open } from '@tauri-apps/plugin-dialog';
 import { errorMessage, library } from '../library/gateway';
 import { netease } from '../integrations/gateway';

@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Clone)]
 pub struct Start {
     pub path: PathBuf,
     pub location: String,
@@ -80,7 +81,7 @@ pub fn run(
         shared,
         checkpoint,
         bookmark: None,
-        awaiting_resume: start.title.is_some() || start.seconds > 0.0,
+        awaiting_resume: start.title.is_some() || (start.seconds > 0.0 && snapshot.source.media_token != "local-video"),
     };
     let result = Player::open(
         &start.path,
@@ -93,6 +94,7 @@ pub fn run(
         false,
         (start.dvd || start.bluray_direct || snapshot.source.media_token == "local-video")
             .then_some(snapshot.session_id.as_str()),
+        (snapshot.source.media_token == "local-video" && start.seconds > 0.0).then_some(&snapshot),
     )
     .and_then(|player| {
         let result = playing(
@@ -184,7 +186,10 @@ fn playing(
     let mut progress = PlaybackProgress::default();
     let mut resume = start.title.map(|title| TitleResume::new(title, start.seconds));
     let mut loaded = false;
-    let mut cd_resume = !start.dvd && start.seconds > 0.0;
+    let mut cd_resume = !start.dvd && start.seconds > 0.0 && snapshot.source.media_token != "local-video";
+    let watched_before = snapshot.watched_seconds;
+    let mut restore = (snapshot.source.media_token == "local-video" && start.seconds > 0.0)
+        .then(|| snapshot.clone());
     let music = crate::audio_fade::music(&snapshot.source) && !start.silent;
     let menu_session = start.bluray_menu || start.dvd;
     let mut menu_reopens = 0u32;
@@ -300,6 +305,30 @@ fn playing(
         snapshot.seekable =
             !snapshot.dvd_menu && unsafe { (api.libvlc_media_player_is_seekable)(handle) } != 0;
         snapshot.paused = state == 4;
+        if let Some(previous) = restore.as_ref() {
+            if !loaded || (snapshot.position_seconds + 0.35 < previous.position_seconds
+                && started.elapsed() < Duration::from_secs(5)) {
+                snapshot.position_seconds = previous.position_seconds;
+                snapshot.paused = previous.paused;
+            } else {
+                if snapshot.position_seconds + 0.35 < previous.position_seconds {
+                    player.control(PlaybackControl::Seek { seconds: previous.position_seconds }, snapshot)?;
+                    snapshot.position_seconds = previous.position_seconds;
+                }
+                if previous.paused && !snapshot.paused {
+                    player.control(PlaybackControl::Pause { paused: true }, snapshot)?;
+                    snapshot.paused = true;
+                }
+                if previous.rate != 1.0 {
+                    player.control(PlaybackControl::Rate { rate: previous.rate }, snapshot)?;
+                }
+                if let Some(id) = previous.selected_audio {
+                    let _ = player.control(PlaybackControl::Audio { id }, snapshot);
+                }
+                let _ = player.control(PlaybackControl::Subtitle { id: previous.selected_subtitle.unwrap_or(-1) }, snapshot);
+                restore = None;
+            }
+        }
         if let Some(seek) = resume.as_mut() {
             let listed = loaded && titles.iter().any(|(id, menu, _)| Some(*id) == start.title && !menu);
             match seek.step(started.elapsed(), listed, snapshot.dvd_title, snapshot.duration_seconds,
@@ -332,7 +361,7 @@ fn playing(
         if cd_resume && started.elapsed() > Duration::from_secs(60) {
             return Err(ffi::error("光盘续播超时，请从头播放。"));
         }
-        snapshot.phase = if !loaded || resume.is_some() || cd_resume {
+        snapshot.phase = if !loaded || resume.is_some() || cd_resume || restore.is_some() {
             PlaybackPhase::Loading
         } else if snapshot.paused {
             PlaybackPhase::Paused
@@ -362,7 +391,7 @@ fn playing(
             started.elapsed().as_secs_f64(),
             snapshot.phase == PlaybackPhase::Playing && !snapshot.dvd_menu,
         );
-        snapshot.watched_seconds = progress.watched();
+        snapshot.watched_seconds = watched_before + progress.watched();
         // DVD menus can loop or return automatically; never infer whole-disc completion.
         snapshot.completed = false;
         let save = saved.elapsed() >= Duration::from_secs(5)

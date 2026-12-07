@@ -14,8 +14,35 @@ export function keepBlock(start: number, position: number) {
   return delta >= -5 * WINDOW && delta <= 4 * WINDOW;
 }
 
-// Interpolate between VLC clock samples, never between rendered RIFE frames.
-// Coarse or repeated samples cannot advance captions while video is parked.
-export function captionPosition(sample: number, elapsedMs: number, rate: number, running: boolean) {
-  return sample + (running ? Math.min(350, Math.max(0, elapsedMs)) * rate / 1000 : 0);
+// A missing sample denotes a seek or a stale session.
+export function captionPosition(sample: number | null, seeking: boolean) {
+  return !seeking && sample !== null && Number.isFinite(sample) && sample >= 0 ? sample : null;
+}
+
+// VLC reports media time less frequently than it presents frames. Only bridge
+// short gaps with observed render progress. Never run on a free-running timer.
+export function frameClock() {
+  let anchor = -1, previous = -1, lastRead = 0, elapsed = 0, tracking = false;
+  return (sample: [number, number | null] | null, now: number, rate: number) => {
+    const time = captionPosition(sample?.[0] ?? null, false);
+    const frames = sample?.[1] ?? null;
+    if (time === null || frames === null) {
+      anchor = previous = -1;
+      tracking = false;
+      elapsed = 0;
+      return time;
+    }
+    const interval = (now - lastRead) / 1000;
+    if (time !== anchor || frames < previous || interval > 0.2) {
+      tracking = anchor >= 0 && time > anchor && time - anchor <= 0.6 * rate
+        && frames >= previous && interval <= 0.2;
+      elapsed = tracking ? Math.max(0, anchor + elapsed - time) : 0;
+      anchor = time;
+    } else if (tracking && frames > previous) {
+      elapsed = Math.min(0.18 * Math.min(rate, 1), elapsed + interval * rate);
+    }
+    previous = frames;
+    lastRead = now;
+    return time + elapsed;
+  };
 }

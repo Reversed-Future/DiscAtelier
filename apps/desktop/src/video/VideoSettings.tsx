@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { errorMessage } from '../library/gateway';
 import { Select } from '../ui/Select';
 const tmdbLogo = new URL('../assets/tmdb.svg', import.meta.url).href;

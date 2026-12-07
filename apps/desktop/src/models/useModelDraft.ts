@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import type { ModelChange } from './assets';
 
 /** Own the prepared asset for the whole form, including AddCopy's purchase step. */

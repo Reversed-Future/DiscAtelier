@@ -15,12 +15,13 @@ const seekKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Ho
 const chapterCache = new Map<string, DvdChapter[]>();
 const blurayCache = new Map<string, BlurayPlaylist | null>();
 
-function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean) {
+function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean, keyboardTarget?: number | null) {
   const [position, setPosition] = useState(0);
+  const keyboardActive = useRef(false);
   const clock = useRef({ display: 0, base: 0, baseAt: 0, playing: false, session: '' });
   // A single animation clock survives snapshot updates. Restarting the clock
   // on every 100ms position sample made the bar speed up and slow down.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!s) {
       clock.current = { display: 0, base: 0, baseAt: 0, playing: false, session: '' };
       setPosition(0);
@@ -28,7 +29,16 @@ function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean) {
     }
     const c = clock.current;
     const now = performance.now();
-    if (c.session !== s.sessionId) {
+    if (keyboardTarget != null) {
+      keyboardActive.current = true;
+      c.session = s.sessionId;
+      c.display = c.base = keyboardTarget;
+      c.playing = false;
+      setPosition(c.display);
+      return;
+    }
+    if (keyboardActive.current || c.session !== s.sessionId) {
+      keyboardActive.current = false;
       c.session = s.sessionId;
       c.display = s.positionSeconds;
     } else if (Math.abs(c.display - s.positionSeconds) > 2.5) {
@@ -41,7 +51,7 @@ function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean) {
     c.base = c.playing ? Math.max(c.display, s.positionSeconds) : s.positionSeconds;
     c.baseAt = now;
     setPosition(c.display);
-  }, [s?.sessionId, s?.positionSeconds, s?.paused, s?.phase, active]);
+  }, [s?.sessionId, s?.positionSeconds, s?.paused, s?.phase, active, keyboardTarget]);
   useEffect(() => {
     let frame = 0;
     const tick = () => {
@@ -67,7 +77,8 @@ function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean) {
   return position;
 }
 
-export function PlaybackControls({ player, onMenu, onStop, title, extended = false, showVolume = false, showTitle = true, showEqualizer = false, fullscreen = false, onToggleFullscreen, onPrevious, onNext, canPrevious = true, canNext = true, repeat, onRepeat, navigation = 'track', onToggleEnhancement, enhancing, onToggleEpisodes, episodesOpen = false, volumeLayout = 'horizontal' }: {
+export function PlaybackControls({ player, keyboardSeek, onMenu, onStop, title, extended = false, showVolume = false, showTitle = true, showEqualizer = false, fullscreen = false, onToggleFullscreen, onPrevious, onNext, canPrevious = true, canNext = true, repeat, onRepeat, navigation = 'track', onToggleEnhancement, enhancing, onToggleEpisodes, episodesOpen = false, volumeLayout = 'horizontal' }: {
+  keyboardSeek?: { position: number | null; cancel(): void };
   player: PlaybackController; onStop?(): void; onMenu?(): void; title?: string | null; extended?: boolean; showVolume?: boolean; showTitle?: boolean; showEqualizer?: boolean; fullscreen?: boolean; onToggleFullscreen?(): void;
   onPrevious?(): void; onNext?(): void; canPrevious?: boolean; canNext?: boolean; repeat?: 'list' | 'one'; onRepeat?(): void;
   onToggleEnhancement?(): void; enhancing?: boolean;
@@ -77,9 +88,12 @@ export function PlaybackControls({ player, onMenu, onStop, title, extended = fal
   const s = player.snapshot;
   const equalizerAvailable = showEqualizer && !!s;
   const previousLabel = navigation === 'episode' ? '上一集' : '上一首', nextLabel = navigation === 'episode' ? '下一集' : '下一首';
-  const smoothPosition = useSmoothPosition(s, player.active);
+  const smoothPosition = useSmoothPosition(s, player.active, keyboardSeek?.position);
   const [draft, setDraft] = useState<number | null>(null);
   const [pendingSeek, setPendingSeek] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (keyboardSeek?.position != null) { setDraft(null); setPendingSeek(null); }
+  }, [keyboardSeek?.position]);
   const [volume, setVolume] = useState<number | null>(null);
   const [rate, setRate] = useState<number | null>(null);
   const [chapters, setChapters] = useState<DvdChapter[]>([]);
@@ -176,7 +190,7 @@ export function PlaybackControls({ player, onMenu, onStop, title, extended = fal
   const transportUnavailable = !player.active || s.phase === 'stopping';
   const menu = s.source.playlist === 'dvd-menu' || s.source.playlist === 'bd-menu';
   const duration = s.durationSeconds || 0;
-  const position = draft ?? smoothPosition;
+  const position = keyboardSeek?.position ?? draft ?? smoothPosition;
   function chapterAt(seconds: number) {
     let index = -1;
     for (let at = 0; at < chapters.length; at++) if (seconds >= chapters[at].startSeconds) index = at;
@@ -289,6 +303,7 @@ export function PlaybackControls({ player, onMenu, onStop, title, extended = fal
         }}
         onPointerDown={event => {
           if (event.button !== 0 || !event.isPrimary) return;
+          keyboardSeek?.cancel();
           seekKey.current = null;
           setPendingSeek(null); seekStart.current = event.clientX; seekMoved.current = false;
         }}
@@ -321,6 +336,7 @@ export function PlaybackControls({ player, onMenu, onStop, title, extended = fal
           void commit();
         }}
         onKeyDown={event => {
+          if (keyboardSeek && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return;
           if (!event.altKey && !event.ctrlKey && !event.metaKey && seekKeys.has(event.key)) seekKey.current = event.key;
         }}
         onKeyUp={event => {

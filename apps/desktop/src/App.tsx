@@ -5,7 +5,7 @@ import { DeleteCollection } from './collection/DeleteCollection';
 import { DesktopShell } from './shell/DesktopShell';
 import { useVideoMetadata } from './video/useVideoMetadata';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './invoke';
 import type { LibraryCopy, LibraryQuery, LibrarySnapshot } from './library/types';
 import { library, desktopAvailable, errorMessage } from './library/gateway';
 import { Icon } from './ui/Icon';

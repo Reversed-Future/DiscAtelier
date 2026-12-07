@@ -14,6 +14,8 @@ pub mod interpolation;
 #[cfg(all(windows, feature = "rife-preview"))]
 mod preroll;
 mod stream;
+#[cfg(all(windows, feature = "rife-preview"))]
+mod switch_engine;
 #[cfg(test)]
 mod tests;
 mod title_resume;
@@ -34,6 +36,8 @@ pub(crate) struct Request {
     reply: mpsc::Sender<Result<(), AppError>>,
 }
 pub struct VlcSession {
+    #[cfg(all(windows, feature = "rife-preview"))]
+    local: Option<(worker::Start, Checkpoint)>,
     #[cfg(feature = "rife-preview")]
     frames: Arc<Mutex<frame_rate::Window>>,
     snapshot: Arc<Mutex<PlaybackSnapshot>>,
@@ -132,6 +136,7 @@ pub fn capture_menu(
         None,
         true,
         false,
+        None,
         None,
     )?;
     std::thread::sleep(wait);
@@ -232,6 +237,11 @@ impl VlcSession {
             error: None,
         };
         checkpoint(&initial)?;
+        Self::spawn(start, initial, checkpoint)
+    }
+    fn spawn(start: worker::Start, initial: PlaybackSnapshot, checkpoint: Checkpoint) -> Result<Self, AppError> {
+        #[cfg(all(windows, feature = "rife-preview"))]
+        let local = (initial.source.media_token == "local-video").then(|| (start.clone(), checkpoint.clone()));
         let snapshot = Arc::new(Mutex::new(initial.clone()));
         let state = snapshot.clone();
         let (sender, receiver) = mpsc::sync_channel(8);
@@ -248,6 +258,8 @@ impl VlcSession {
             )
         });
         Ok(Self {
+            #[cfg(all(windows, feature = "rife-preview"))]
+            local,
             #[cfg(feature = "rife-preview")]
             frames,
             snapshot,

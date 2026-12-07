@@ -12,7 +12,7 @@ export const settingsGroups = [
       { id: 'backups', label: '存储与备份', keywords: '数据位置 目录 路径 创建 恢复 收藏 封面 模型 整库搬家 迁移包 导出 导入 媒体文件重定位 盘符' },
       { id: 'tags', label: '自定义标签', keywords: '管理 创建 新建 重命名 删除 音乐 影片 版本 多标签默认匹配方式 匹配任一 全部匹配 OR AND' },
       { id: 'trash', label: '最近删除', keywords: '回收站 还原 恢复 清空 永久删除 30 天' },
-      { id: 'logs', label: '诊断日志', keywords: '报错 复制 导出 log' },
+      { id: 'logs', label: '诊断日志', keywords: '报错 复制 导出 查看 搜索 错误 警告 log' },
     ] },
     { id: 'exchange', label: '汇率换算', icon: 'swap', sections: [
       { id: 'today', label: '今日汇率与计算器', keywords: '金额 币种 换算' },
@@ -21,14 +21,14 @@ export const settingsGroups = [
   ] },
   { label: '影音播放', pages: [
     { id: 'playback', label: '播放器与光驱', icon: 'disc', sections: [
-      { id: 'mediaKeys', label: '系统媒体控制', keywords: 'Windows SMTC 媒体键' },
+      { id: 'mediaKeys', label: '播放控制', keywords: 'Windows SMTC 系统媒体控制 媒体键 视频 方向键 左右 快进 快退 跳转间隔 秒' },
       { id: 'bluray', label: '蓝光读取', keywords: 'KEYDB.cfg FindVUK MakeMKV libaacs 密钥' },
       { id: 'engines', label: '播放器路径', keywords: 'mpv.exe VLC libvlc.dll 内核' },
     ] },
     ...(previewEnhancement ? [enhancement] : []),
     { id: 'subtitles', label: '视频字幕', icon: 'list', sections: [
       { id: 'appearance', label: '字幕外观', keywords: '字号 大小 背景 透明度 位置 预览 原片 外挂 PGS OCR' },
-      { id: 'speech', label: '对白听译', keywords: 'AI 字幕 识别 语言 原文 双语 中文 翻译 人声检测 Silero VAD' },
+      { id: 'speech', label: '对白听译', keywords: 'AI 字幕 识别 语言 原文 双语 中文 翻译 人声检测 Silero VAD 整句显示 智能渐显 实验性' },
       { id: 'models', label: 'Whisper 模型', keywords: 'AI 字幕 下载 卸载 导入 Hugging Face HF-Mirror Tiny Base Small Medium Large Turbo' },
     ] },
     { id: 'audio', label: '音效均衡器', icon: 'volume', sections: [

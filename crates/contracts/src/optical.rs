@@ -165,6 +165,8 @@ pub struct OpticalCandidate {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlaybackSettings {
+    #[serde(default = "default_video_seek_seconds")]
+    pub video_seek_seconds: f64,
     #[serde(default)]
     pub smtc_enabled: bool,
     pub mpv_executable: String,
@@ -174,12 +176,16 @@ pub struct PlaybackSettings {
     #[serde(default = "default_make_mkv_fallback")]
     pub make_mkv_fallback: bool,
 }
+fn default_video_seek_seconds() -> f64 {
+    2.0
+}
 fn default_make_mkv_fallback() -> bool {
     true
 }
 impl Default for PlaybackSettings {
     fn default() -> Self {
         Self {
+            video_seek_seconds: default_video_seek_seconds(),
             smtc_enabled: false,
             mpv_executable: String::new(),
             make_mkv_library: String::new(),
@@ -199,6 +205,7 @@ mod tests {
             serde_json::from_str(r#"{"mpvExecutable":"","makeMkvLibrary":"","vlcLibrary":""}"#)
                 .unwrap();
         assert!(value.make_mkv_fallback);
+        assert_eq!(value.video_seek_seconds, 2.0);
         assert!(!value.smtc_enabled);
     }
 }

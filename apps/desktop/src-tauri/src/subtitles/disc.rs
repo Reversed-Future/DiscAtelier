@@ -1,6 +1,6 @@
 use super::disc_ocr::recognize_bitmap;
 use super::{active_job, error, snapshot, translation, Jobs};
-use crate::{data_location::DataLocation, integration_settings, playback::PlaybackState};
+use crate::{data_location::DataLocation, playback::PlaybackState};
 use discatelier_contracts::AppError;
 use discatelier_player_vlc::captions::Capture;
 use serde::Serialize;
@@ -153,14 +153,12 @@ pub async fn subtitle_text_translation(
     {
         return Err(error("字幕或播放会话无效。"));
     }
-    let ai = integration_settings::read(&directory.0)?;
-    if ai.ai_base_url.is_empty() || ai.ai_model.is_empty() {
-        return Err(error("请在设置 → AI 助手与翻译配置翻译服务。"));
-    }
+    let provider = super::models::read(&directory.0)?.translation_provider;
+    let service = translation::service(&directory.0, provider)?
+        .ok_or_else(|| error("请在设置 → 视频字幕 → 对白听译选择翻译服务。"))?;
     tauri::async_runtime::spawn_blocking(move || {
         let result = translation::translate(
-            &ai.ai_base_url,
-            &ai.ai_model,
+            &service,
             &[text],
             &AtomicBool::new(false),
         )?;

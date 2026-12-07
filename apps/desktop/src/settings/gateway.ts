@@ -1,4 +1,4 @@
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '../invoke';
 import { shareUpdateCheck } from './startupUpdates';
 
 export interface UpdateStatus {

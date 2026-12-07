@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import type { CreateCopy, UpdateEdition } from '../library/types';
 export type VideoSource = 'tmdbMovie' | 'tmdbTv' | 'bangumi' | 'local';
 export interface VideoFact { label: string; values: { text: string; url: string }[] }

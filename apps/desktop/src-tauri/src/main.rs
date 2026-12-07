@@ -70,6 +70,7 @@ mod updates;
 mod video_input;
 mod video_metadata;
 mod video_surface;
+mod fullscreen_frame;
 mod window_layout;
 
 use std::sync::{Arc, Mutex};
@@ -111,6 +112,7 @@ fn main() {
                 .unwrap_or(directory);
             logging::init(&directory).map_err(|error| error.message)?;
             logging::install_panic_hook();
+            discatelier_contracts::AppError::observe_errors(logging::native_error);
             let service = library_startup::open(&directory);
             let service_ready = service.is_ok();
             let state: commands::LibraryState = Arc::new(Mutex::new(service));
@@ -264,6 +266,8 @@ fn main() {
             #[cfg(feature = "video-enhancement")]
             enhancement::enhancement_settings,
             #[cfg(feature = "video-enhancement")]
+            enhancement::engine::enhancement_switch_vlc,
+            #[cfg(feature = "video-enhancement")]
             enhancement::enhancement_metrics,
             #[cfg(feature = "video-enhancement")]
             enhancement::benchmark::enhancement_benchmark,
@@ -294,6 +298,7 @@ fn main() {
             subtitles::download::subtitle_download_cancel,
             subtitles::benchmark::subtitle_benchmark,
             subtitles::benchmark::subtitle_benchmark_cancel,
+            subtitles::subtitle_clock,
             subtitles::subtitle_start,
             subtitles::subtitle_stop,
             subtitles::subtitle_recognize,

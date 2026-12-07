@@ -115,7 +115,7 @@ pub fn preload_hits() -> i32 {
     function.map_or(0, |f| unsafe { f(4) })
 }
 
-pub(crate) fn presented() -> Option<i32> {
+pub fn presented() -> Option<i32> {
     let read = CONTROL.lock().ok()?.module.as_ref()?.presented;
     let count = unsafe { read() };
     (count >= 0).then_some(count)

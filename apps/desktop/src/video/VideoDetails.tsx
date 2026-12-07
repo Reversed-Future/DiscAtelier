@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { sourceLabel, workLink, type VideoMetadata } from './gateway';
 import { videoWorks, workKey } from './sources';
 import { mergedFacts } from './mergedPresentation';

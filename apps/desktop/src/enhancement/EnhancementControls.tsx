@@ -53,11 +53,14 @@ export function EnhancementQuick({ video, open }: {video:Snapshot; open:boolean}
   const data = editor.data;
   const preparing = video.phase === 'buffering' && video.paused;
   return <div className="enhancement-quick" inert={!open} data-open={open}>
-    <div className="enhancement-choices"><EnhancementControls editor={editor} compact/></div>
+    <div className="enhancement-choices" inert={editor.switching}><EnhancementControls editor={editor} compact/></div>
     <div className="enhancement-summary">
       <div className="enhancement-readout">
-        <span role="status">{editor.error || (preparing ? '正在预生成插帧' : data && !data.runtime ? '插帧组件不可用，请重新安装完整版本' :
+        <span role="status">{editor.error || (editor.switching ? '正在切换并恢复进度…' : data?.externalVlc ? '外置 VLC 不支持 AI 插帧' : preparing ? '正在预生成插帧' : data && !data.runtime ? '插帧组件不可用，请重新安装完整版本' :
         data && !data.installed ? '请在设置 → 影像增强中安装模型' : !data?.preferences.enabled ? '原帧播放' : stats.label)}</span>
+        {data?.externalVlc && <button type="button" className="text-button engine-switch" disabled={editor.switching || !video.seekable || video.seeking}
+          title="将默认播放器改为内置 VLC，并从当前进度继续" onClick={()=>void editor.switchEngine()}>
+          <LoadingIndicator active={editor.switching}/>切换到内置 VLC</button>}
         <span className="enhancement-source" title="视频轨标称帧率">原帧率 {sourceLabel(stats.sourceFps)} FPS</span>
         <span className="enhancement-fps" title="最近一秒视频输出帧率">
           实时 {preparing ? '—' : video.paused ? '0.0' : video.phase === 'playing' && !video.seeking ? stats.fps?.toFixed(1) ?? '—' : '—'} FPS

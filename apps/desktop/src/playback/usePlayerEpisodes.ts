@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { library } from '../library/gateway';
 import type { LibraryCopy } from '../library/types';
 import type { VideoMetadata } from '../video/gateway';

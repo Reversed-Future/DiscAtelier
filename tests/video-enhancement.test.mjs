@@ -57,7 +57,8 @@ test('enhancement controls preserve mode, quality, accessibility and model gatin
     assert.equal(report.match(/<td class="enhancement-target">/g)?.length,42);
     const models = renderToStaticMarkup(createElement(EnhancementSettings,{section:'rifeModels'}));
     assert.match(models,/从 GitHub 下载/);
-    assert.match(models,/可选模型/);
+    assert.match(models,/RIFE v4\.6 随应用安装，插帧默认关闭/);
+    assert.match(models,/离线恢复内置模型/);
     const summary = (paused, open, phase=paused ? 'paused' : 'playing') => renderToStaticMarkup(createElement(EnhancementQuick, {
       open, video: { sessionId:'preview', source:{ mountPoint:'test' }, paused, phase }
     }));

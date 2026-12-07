@@ -165,12 +165,29 @@ pub struct AppError {
     pub code: String,
     pub message: String,
 }
+type ErrorObserver = fn(&AppError, &'static std::panic::Location<'static>);
+static ERROR_OBSERVER: std::sync::OnceLock<ErrorObserver> = std::sync::OnceLock::new();
 impl AppError {
+    /// The desktop host supplies diagnostics. Other hosts need no logging dependency.
+    pub fn observe_errors(observer: ErrorObserver) {
+        let _ = ERROR_OBSERVER.set(observer);
+    }
+    #[track_caller]
+    pub fn diagnostic(code: &str, message: String) {
+        if let Some(observer) = ERROR_OBSERVER.get() {
+            observer(&Self { code: code.into(), message }, std::panic::Location::caller());
+        }
+    }
+    #[track_caller]
     pub fn new(code: &str, message: impl Into<String>) -> Self {
-        Self {
+        let error = Self {
             code: code.into(),
             message: message.into(),
+        };
+        if let Some(observer) = ERROR_OBSERVER.get() {
+            observer(&error, std::panic::Location::caller());
         }
+        error
     }
 }
 impl std::fmt::Display for AppError {

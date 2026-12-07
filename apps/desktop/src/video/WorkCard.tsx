@@ -4,7 +4,7 @@ import { VideoCharacters } from './VideoCharacters';
 import { visibleCharacters } from './characters';
 import { WorkFacts } from './WorkFacts';
 import { useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { posterUrl, sourceLabel, workLink, type VideoWork } from './gateway';
 export function WorkCard({ work, compact = false, showPoster = true, showTitle = true, showSummary = true }: { work: VideoWork; compact?: boolean; showPoster?: boolean; showTitle?: boolean; showSummary?: boolean }) {
   const [error, setError] = useState('');

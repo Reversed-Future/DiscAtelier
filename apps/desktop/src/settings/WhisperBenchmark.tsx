@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { DisclosureBody } from '../ui/DisclosureBody';
 import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { errorMessage } from '../library/gateway';

@@ -11,7 +11,7 @@ use std::{
 use tauri::ipc::Channel;
 use tokio::sync::Mutex;
 
-const MODEL: &str = "rife-v4.6";
+use super::model_source::{self, MODEL};
 const PARTS: [(&str, u64); 2] = [("flownet.param", 16532), ("flownet.bin", 10614320)];
 const TOTAL: u64 = PARTS[0].1 + PARTS[1].1;
 
@@ -43,7 +43,7 @@ fn check_unused(
         let s = session.snapshot()?;
         if s.phase.active()
             && s.source.media_token == "local-video"
-            && root.join(MODEL).join("flownet.bin").exists()
+            && model_source::active(root).join(MODEL).join("flownet.bin").exists()
         {
             return Err(error("请先停止本地视频，再更换或卸载插帧模型。"));
         }
@@ -65,7 +65,7 @@ fn install(root: &Path, player: &PlaybackState) -> Result<(), AppError> {
         for (name, _) in PARTS {
             fs::rename(incoming.join(MODEL).join(name), target.join(name)).map_err(io)?;
         }
-        Ok(())
+        model_source::select(root, false).map_err(io)
     })
 }
 
@@ -74,7 +74,7 @@ pub async fn enhancement_import(
     directory: State<'_, DataLocation>,
     player: State<'_, PlaybackState>,
     transfer: State<'_, Transfer>,
-    folder: String,
+    folder: Option<String>,
 ) -> Result<(), AppError> {
     let _guard = transfer
         .guard
@@ -83,6 +83,12 @@ pub async fn enhancement_import(
     let root = directory.0.clone();
     let player = player.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let Some(folder) = folder else {
+            if !model_source::bundled().is_some_and(|path| interpolation::models_verified(&path)) {
+                return Err(error("内置模型校验失败，请重新安装或导入模型。"));
+            }
+            return check_unused(&player, &root, || model_source::select(&root, true).map_err(io));
+        };
         let incoming = stage(&root).join(MODEL);
         fs::create_dir_all(&incoming).map_err(io)?;
         for (name, size) in PARTS {
@@ -123,8 +129,11 @@ pub fn enhancement_uninstall(
         .guard
         .try_lock()
         .map_err(|_| error("模型正在处理中。"))?;
-    // Remove only the weight file. The 16 KiB graph is safe to reuse.
+    // Never modify installed application resources.
     check_unused(&player, &directory.0, || {
+        if model_source::active(&directory.0) != directory.0 {
+            return model_source::select(&directory.0, false).map_err(io);
+        }
         fs::remove_file(directory.0.join(MODEL).join("flownet.bin")).map_err(io)
     })
 }

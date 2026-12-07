@@ -1,16 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { errorMessage } from '../library/gateway';
 import type { Snapshot } from './gateway';
 
 import { keepBlock, upcoming } from './subtitleWindow';
 import type { CaptionCue as Cue } from './captionTiming';
 import { defaultAppearance, type CaptionAppearance } from './captionAppearance';
-interface Started { id: string; bilingual: boolean; notice: string; appearance: CaptionAppearance }
+interface Started { id: string; bilingual: boolean; progressive: boolean; notice: string; appearance: CaptionAppearance }
 
 
 export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
   const [appearance, setAppearance] = useState(defaultAppearance);
+  const [progressive, setProgressive] = useState(false);
   const latest = useRef(snapshot);
   latest.current = snapshot;
   const [pages, setPages] = useState<Map<number, Cue[]>>(new Map());
@@ -59,9 +60,9 @@ export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
     }
     void invoke<Started>('subtitle_start', { session, trackId: track }).then(value => {
       if (disposed) { stop(value.id); return; }
-      job = value; setAppearance(value.appearance); setNotice(value.notice); void tick();
+      job = value; setAppearance(value.appearance); setProgressive(value.progressive); setNotice(value.notice); void tick();
     }).catch(e => { if (!disposed) setError(errorMessage(e)); });
     return () => { disposed = true; clearTimeout(timer); if (job) stop(job.id); };
   }, [eligible, session, track]);
-  return { pages, notice, error, appearance, eligible };
+  return { pages, notice, error, appearance, eligible, progressive };
 }

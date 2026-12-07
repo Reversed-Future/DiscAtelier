@@ -61,7 +61,10 @@
 .third-party-credits .settings-subheading { border-top: 0; padding-top: 0; }
 .third-party-credits > .settings-subheading:first-child { margin-top: 0; }
 .setting-row { display: flex; justify-content: space-between; align-items: center; gap: 18px; min-height: 44px; font-size: 12px; }
+.settings-content .setting-row > label[for] { margin: 0; font: inherit; color: inherit; }
 .setting-row .text-button { padding-right: 0; color: var(--muted); white-space: nowrap; }
+.video-seek-interval { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); }
+.settings-content .video-seek-interval input { width: 88px; margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .settings-inline-actions { display: flex; align-items: center; gap: 16px; }
 .settings-section { border-top: 1px solid var(--line); margin-top: 30px; padding-top: 16px; }
 .netease-account { margin-top: 24px; }

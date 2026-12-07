@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import type { CopyDraft, EditionDraft, EditionSource, LibraryCopy } from '../library/types';
 export interface ImportPreview { token: string; edition: EditionDraft; source: EditionSource; existing: LibraryCopy | null; cover: string | null; coverError?: string | null }
 export interface ImportCopyRequest {

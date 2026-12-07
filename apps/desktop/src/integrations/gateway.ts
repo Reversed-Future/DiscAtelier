@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 export interface IntegrationSettings { neteaseMode: 'builtin' | 'custom'; neteaseBaseUrl: string; aiBaseUrl: string; aiModel: string; musicbrainzBaseUrl: string; autoRecognizeMenu: boolean }
 export interface IntegrationStatus { settings: IntegrationSettings; hasKey: boolean }
 export interface MusicSupplement {

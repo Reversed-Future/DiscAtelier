@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { Modal } from '../ui/Modal';
 import { Select } from '../ui/Select';
 import { errorMessage } from '../library/gateway';

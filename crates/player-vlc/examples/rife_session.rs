@@ -41,8 +41,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let rates = env::var_os("DISCATELIER_RATE_TEST").is_some();
             let preload = rates || env::var_os("DISCATELIER_PREFILL_TEST").is_some();
             configure(&root, if preload { animation & !1 } else { animation });
-            let session = VlcSession::start_local(
-                root.join("vlc").join("libvlc.dll"),
+            let external = env::var_os("DISCATELIER_EXTERNAL_VLC_TEST");
+            let bundled = root.join("vlc").join("libvlc.dll");
+            let mut session = VlcSession::start_local(
+                external.clone().map(Into::into).unwrap_or_else(|| bundled.clone()),
                 hwnd,
                 PlaybackSource {
                     mount_point: "probe".into(),
@@ -85,6 +87,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 assert!(previous >= 40. && metrics()[1] > 0);
                 session.control(&id, Control::Stop)?;
+                return Ok(());
+            }
+            if external.is_some() {
+                session.control(&id, Control::Seek { seconds: 4.0 })?;
+                thread::sleep(Duration::from_millis(950));
+                let paused = env::var_os("DISCATELIER_SWITCH_PAUSED").is_some();
+                if paused {
+                    session.control(&id, Control::Pause { paused })?;
+                    thread::sleep(Duration::from_millis(400));
+                }
+                let before = session.snapshot()?;
+                assert!(session.switch_local_engine("stale", &bundled).is_err());
+                session.switch_local_engine(&id, &bundled)?;
+                thread::sleep(Duration::from_millis(950));
+                let after = session.snapshot()?;
+                println!("switch {} -> {} paused={} metrics={:?}", before.position_seconds, after.position_seconds, after.paused, metrics());
+                assert_eq!(after.session_id, id);
+                assert_eq!(after.paused, paused);
+                assert!(before.position_seconds > 3.0 && (after.position_seconds-before.position_seconds).abs() < 1.6);
+                assert!(after.watched_seconds >= before.watched_seconds);
+                if paused { session.control(&id, Control::Pause {paused:false})?; }
+                let ready = Instant::now();
+                while metrics()[1] == 0 && ready.elapsed() < Duration::from_secs(18) {
+                    thread::sleep(Duration::from_millis(100));
+                }
+                println!("metrics={:?}", metrics());
+                assert!(metrics()[1]>0);
                 return Ok(());
             }
             let start = Instant::now();

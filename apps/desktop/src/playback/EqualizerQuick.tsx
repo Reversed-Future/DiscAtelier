@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { allProfiles, profileState, useEqualizer } from './equalizer';
 import { Icon } from '../ui/Icon';
 

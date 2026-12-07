@@ -19,6 +19,7 @@ chrono.workspace = true
 sha2.workspace = true
 uuid.workspace = true
 serde_json.workspace = true
+regex = "1"
 tauri = { version = "2", features = ["tray-icon"] }
 discatelier-application.workspace = true
 discatelier-contracts.workspace = true

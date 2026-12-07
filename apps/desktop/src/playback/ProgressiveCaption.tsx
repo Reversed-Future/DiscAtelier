@@ -1,15 +1,16 @@
-import { useMemo } from 'react';
-import { captionSteps, type CaptionCue } from './captionTiming';
+import { captionAt, type CaptionCue } from './captionTiming';
+import { blockAt, WINDOW } from './subtitleWindow';
+import { useSubtitleClock } from './useSubtitleClock';
+import type { Snapshot } from './gateway';
 
-const emptyCue: CaptionCue = { start: 0, end: 0, marks: [], text: '' };
-export function useProgressiveCaption(position: number, cue: CaptionCue = emptyCue) {
-  const steps = useMemo(() => captionSteps(cue), [cue]);
-  if (position < cue.start || position >= cue.end) return ['', ''] as const;
-  let sourceEnd = 0, translationEnd = 0;
-  for (const step of steps) {
-    if (step.at > position) break;
-    sourceEnd = Math.max(sourceEnd, step.sourceEnd);
-    translationEnd = Math.max(translationEnd, step.translationEnd);
-  }
-  return [cue.text.slice(0, sourceEnd).trimEnd(), cue.translation?.slice(0, translationEnd).trimEnd() || ''] as const;
+// Use the same playback sample for page selection and the visible text.
+export function usePlaybackCaption(snapshot: Snapshot, pages: Map<number, CaptionCue[]>, eligible: boolean, progressive: boolean) {
+  const time = useSubtitleClock(snapshot, eligible);
+  if (!eligible || time === null) return { cue: undefined, loading: false };
+  const block = blockAt(time);
+  const rows = pages.get(block);
+  return {
+    cue: rows && captionAt(rows, pages.get(block - WINDOW), time, progressive),
+    loading: !rows,
+  };
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { prepareModelPreview } from './prepare-preview';
 import { type ModelChange, type ModelPreparation } from './assets';
 import { measureAsync } from './timing';

@@ -10,6 +10,7 @@ Push-Location -LiteralPath $root
 $previousRife = $env:VITE_RIFE_PREVIEW
 try {
     if ($Rife) {
+        & (Join-Path $root 'scripts/prepare-rife.ps1')
         $worker = Join-Path $root 'artifacts/rife-build/atelier-rife.exe'
         $filter = Join-Path $root 'artifacts/rife-build/libatelier_rife_plugin.dll'
         if (!(Test-Path -LiteralPath $worker) -or !(Test-Path -LiteralPath $filter)) {
@@ -50,6 +51,11 @@ try {
             throw 'Unexpected VLC runtime for RIFE.'
         }
         Copy-Item -LiteralPath $worker -Destination $output
+        $models = Join-Path $output 'bundled-models/rife-v4.6'
+        [IO.Directory]::CreateDirectory($models) | Out-Null
+        foreach ($modelFile in 'flownet.param','flownet.bin') {
+            Copy-Item -LiteralPath (Join-Path $root "artifacts/rife-models/rife-v4.6/$modelFile") -Destination $models
+        }
         Copy-Item -LiteralPath $filter -Destination (Join-Path $output 'vlc/plugins/video_filter')
     }
     foreach ($directory in @($build, $output)) {

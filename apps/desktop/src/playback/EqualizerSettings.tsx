@@ -1,7 +1,7 @@
 import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { Toast, useToast } from '../ui/Toast';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { listen } from '@tauri-apps/api/event';
 import { errorMessage } from '../library/gateway';
 import { Select } from '../ui/Select';

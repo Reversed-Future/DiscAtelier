@@ -222,7 +222,38 @@ pub async fn playback_viewport(
 
 #[tauri::command]
 pub fn playback_fullscreen(window: tauri::WebviewWindow, fullscreen: bool) -> Result<(), AppError> {
-    window.set_fullscreen(fullscreen).map_err(|_| error())
+    let main = window.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    window
+        .run_on_main_thread(move || {
+            let _ = tx.send(change_fullscreen(&main, fullscreen));
+        })
+        .map_err(|_| error())?;
+    rx.recv().map_err(|_| error())?
+}
+
+fn change_fullscreen(window: &tauri::WebviewWindow, fullscreen: bool) -> Result<(), AppError> {
+    if window.is_fullscreen().map_err(|_| error())? == fullscreen {
+        return Ok(());
+    }
+    let hwnd = windows::Win32::Foundation::HWND(window.state::<VideoSurface>().owner as _);
+    crate::fullscreen_frame::set(hwnd, fullscreen).map_err(|_| error())?;
+    if window.set_fullscreen(fullscreen).is_err() {
+        let _ = crate::fullscreen_frame::set(hwnd, !fullscreen);
+        return Err(error());
+    }
+    if let Ok(size) = window.inner_size() {
+        crate::logging::write(
+            "info",
+            "playback",
+            &format!(
+                "fullscreen={fullscreen} client={}x{}",
+                size.width, size.height
+            ),
+            None,
+        );
+    }
+    Ok(())
 }
 
 /// Native video occupies its own child HWND, so DOM mousemove is insufficient.

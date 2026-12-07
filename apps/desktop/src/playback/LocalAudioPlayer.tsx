@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import type { LibraryCopy } from '../library/types';
 import type { EditionContent } from '../metadata/gateway';
 import { errorMessage, library } from '../library/gateway';

@@ -80,7 +80,14 @@ static int detect(const char *model) {
                 break;
             }
         }
-        puts(speech ? "speech" : "quiet");
+        if (speech) {
+            // One flag per Silero analysis frame, on the original PCM timeline.
+            fputs("speech:", stdout);
+            for (int i = 0; i < n; ++i) putchar(probs[i] >= 0.35f ? '1' : '0');
+            putchar('\n');
+        } else {
+            puts("quiet");
+        }
         fflush(stdout);
     }
     whisper_vad_free(ctx);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '../invoke';
 import { open } from '@tauri-apps/plugin-dialog';
 import { errorMessage } from '../library/gateway';
 import { ModelDownloadProgress, type ModelProgress } from '../settings/ModelDownloadProgress';
@@ -43,11 +43,13 @@ export function EnhancementSettings({section}:{section:EnhancementSection}) {
   }
   const metrics=useMetrics(section==='rifePerformance');
   const [confirm,setConfirm]=useState(false);
-  async function run(action:'import'|'uninstall'|'download'|'benchmark') {
+  async function run(action:'import'|'restore'|'uninstall'|'download'|'benchmark') {
     if (operation || currentTest.current!==null) return;
     setError('');setOperation(action);setConfirm(false);
     try {
-      if (action==='import') {
+      if (action==='restore') {
+        await invoke('enhancement_import',{folder:null});
+      } else if (action==='import') {
         const folder=await open({directory:true,multiple:false,title:'选择 RIFE v4.6 模型目录'});
         if(!folder) return;
         await invoke('enhancement_import',{folder});
@@ -77,14 +79,17 @@ export function EnhancementSettings({section}:{section:EnhancementSection}) {
   }
   const testing=operation==='benchmark';
   return <section className="enhancement-settings">
+    {(section !== 'rifePerformance' || data?.externalVlc) && <p className="setting-hint">
+      {data?.externalVlc ? '外置 VLC 不支持 AI 插帧。可在播放时一键切换，或在「播放器与光驱 → 播放器路径」中清空 VLC 路径。' : 'AI 插帧仅支持内置 VLC。'}
+    </p>}
     {section==='interpolation' && <>
       <p className="setting-intro">支持 1920×1080、2048×1080 和 2560×1440 的逐行 SDR 视频，片源最高 30 FPS。推理最高支持 2K（1440p），不会超过片源尺寸。</p>
       {data && (!data.runtime || !data.installed) && <p className="setting-hint">
-        {!data.runtime?'缺少匹配的 NCNN Vulkan 组件，请重新安装完整版本。':'先在「模型管理」下载或导入 RIFE v4.6。'}</p>}
+        {!data.runtime?'缺少匹配的 NCNN Vulkan 组件，请重新安装完整版本。':'请在「模型管理」中安装 RIFE v4.6。'}</p>}
       <EnhancementControls editor={editor}/>
     </>}
     {section==='rifeModels' && <>
-      <p className="setting-intro">RIFE 是可选模型。普通播放无需安装。点击下载后，软件才会连接 GitHub，校验 SHA-256 后保存在本机。安装后重新打开视频生效。</p>
+      <p className="setting-intro">RIFE v4.6 随应用安装，插帧默认关闭。卸载后仍可离线恢复内置模型。</p>
       <div className="setting-row"><span>NCNN Vulkan</span><span>{data ? data.runtime?'已安装':'未安装':'检查中'}</span></div>
       <div className="setting-row"><span>RIFE v4.6 · 10.1 MiB</span>
         <div className="enhancement-model-actions">
@@ -96,12 +101,14 @@ export function EnhancementSettings({section}:{section:EnhancementSection}) {
             <button className="text-button" disabled={!!operation} onClick={()=>confirm?void run('uninstall'):setConfirm(true)}>{confirm?'确认卸载':'卸载'}</button>
           </>:<>
             <button className="text-button" disabled={!!operation || !data} onClick={()=>void run('import')}>本地导入</button>
-            <button className="text-button" disabled={!!operation || !data} onClick={()=>void run('download')}>从 GitHub 下载</button>
+            {data?.canRestore
+              ? <button className="text-button" disabled={!!operation} onClick={()=>void run('restore')}>恢复内置模型</button>
+              : <button className="text-button" disabled={!!operation || !data} onClick={()=>void run('download')}>从 GitHub 下载</button>}
           </>}
         </div>
       </div>
       {progress && <ModelDownloadProgress progress={progress}/>}
-      <p className="setting-hint">本地导入请选择包含 flownet.param 和 flownet.bin 的文件夹。下载源为 GitHub 上的 nihui/rife-ncnn-vulkan。</p>
+      <p className="setting-hint">本地导入请选择包含 flownet.param 和 flownet.bin 的文件夹。更改后重新打开视频生效。</p>
     </>}
     <div hidden={section!=='rifePerformance'}>
       <p className="setting-intro">用 1080p 和 2K（2560×1440）的 24 FPS 画面测试 42 组配置。约需 1～2 分钟，测试期间请停止播放。</p>

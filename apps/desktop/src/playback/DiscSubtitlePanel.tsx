@@ -1,7 +1,8 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../library/gateway';
 import { Select } from '../ui/Select';
+import { useSubtitleClock } from './useSubtitleClock';
 import { CaptionLines } from './VideoCaptionOverlay';
 import { defaultAppearance, type CaptionAppearance } from './captionAppearance';
 import type { Snapshot } from './gateway';
@@ -81,7 +82,8 @@ export function DiscSubtitlePanel({s,open,localAI,setLocalAI,onError}: {
     void start().catch(e=>{if(alive){setNotice(errorMessage(e));setMode('native')}});
     return ()=>{alive=false;clearTimeout(timer);void capture(session,'off').catch(()=>{});if(job)void invoke('subtitle_stop',{id:job}).catch(()=>{});};
   },[mode,opticalActive,session,language,s.selectedAudio,nativeId,epoch,s.dvdTitle]);
-  const original=mode==='file' && file?fileTextAt(file.cues,s.positionSeconds):opticalActive?lines:'';
+  const fileTime = useSubtitleClock(s, local && mode === 'file' && !!file);
+  const original = mode === 'file' && file && fileTime !== null ? fileTextAt(file.cues, fileTime) : opticalActive ? lines : '';
   const cache=useRef(new Map<string,string>());
   const desired=useRef(''),pending=useRef(false);
   desired.current=translate?original:'';

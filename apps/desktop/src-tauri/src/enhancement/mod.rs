@@ -1,5 +1,7 @@
 pub mod benchmark;
+pub mod engine;
 mod measurement;
+mod model_source;
 pub mod models;
 mod preferences;
 
@@ -19,7 +21,10 @@ fn error(message: &str) -> AppError {
 // preferences must not prevent playback or reuse the previous work's options.
 pub fn prepare(directory: &Path, copy: &str) {
     let choices = Library::read(directory).unwrap_or_default();
-    interpolation::configure(directory, choices.for_copy(copy).word());
+    interpolation::configure(
+        &model_source::active(directory),
+        choices.for_copy(copy).word(),
+    );
 }
 
 #[derive(Serialize)]
@@ -28,25 +33,42 @@ pub struct Status {
     preferences: Options,
     remembered: bool,
     installed: bool,
+    can_restore: bool,
     runtime: bool,
+    external_vlc: bool,
 }
 
 #[tauri::command]
 pub async fn enhancement_settings(
     directory: State<'_, DataLocation>,
+    player: State<'_, PlaybackState>,
     copy_id: Option<String>,
 ) -> Result<Status, AppError> {
     let directory = directory.0.clone();
+    let player = player.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let external_vlc = if copy_id.is_some() {
+            let current = player.lock().map_err(|_| error("播放服务不可用。"))?;
+            matches!(current.as_ref(), Some(crate::playback_backend::PlaybackSession::Vlc(v)) if v.local_engine().is_some_and(engine::external))
+        } else {
+            engine::external(Path::new(&crate::playback_settings::read(&directory)?.vlc_library))
+        };
         let choices = Library::read(&directory)?;
         let custom = copy_id.as_ref().and_then(|id| choices.copies.get(id));
         let runtime = std::env::current_exe()
             .ok()
             .is_some_and(|exe| exe.parent().is_some_and(interpolation::runtime_verified));
+        let active = model_source::active(&directory);
+        let installed = interpolation::models_verified(&active);
+        let can_restore = !installed
+            && active == directory
+            && model_source::bundled().is_some_and(|root| interpolation::models_verified(&root));
         Ok(Status {
             preferences: custom.copied().unwrap_or(choices.global),
             remembered: custom.is_some(),
-            installed: interpolation::models_verified(&directory),
+            installed,
+            can_restore,
+            external_vlc,
             runtime,
         })
     })
@@ -109,7 +131,11 @@ pub async fn enhancement_save(
             choices.write(&directory.0)?;
         }
         // Removing the override only changes the next playback.
-        interpolation::configure_live(&directory.0, preferences.word(), &s.session_id);
+        interpolation::configure_live(
+            &model_source::active(&directory.0),
+            preferences.word(),
+            &s.session_id,
+        );
         return Ok(preferences);
     } else {
         choices.global = preferences;
@@ -117,7 +143,11 @@ pub async fn enhancement_save(
     choices.write(&directory.0)?;
     if let Some(s) = active {
         let applied = choices.for_copy(&s.source.mount_point);
-        interpolation::configure_live(&directory.0, applied.word(), &s.session_id);
+        interpolation::configure_live(
+            &model_source::active(&directory.0),
+            applied.word(),
+            &s.session_id,
+        );
     }
     Ok(preferences)
 }

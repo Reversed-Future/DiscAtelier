@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 
 export interface ExchangeSettings { enabled: boolean; developerId: string; target: string }
 export interface Quote { from: string; to: string; rate: string; updatedAt: string; fetchedDate: string }

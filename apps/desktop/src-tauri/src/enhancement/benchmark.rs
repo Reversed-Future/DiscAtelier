@@ -25,7 +25,7 @@ pub async fn enhancement_benchmark(
         .map_err(|_| error("模型正在处理中。"))?;
     let stopped = transfer.stopped_test.clone();
     let player = player.inner().clone();
-    let directory = directory.0.clone();
+    let directory = super::model_source::active(&directory.0);
     tauri::async_runtime::spawn_blocking(move || {
         let fail = || error("性能测试未完成，请检查显卡驱动和插帧组件。");
         if crate::playback::active(&player)? {

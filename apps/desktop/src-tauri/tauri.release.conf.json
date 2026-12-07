@@ -12,6 +12,8 @@
     "homepage": "https://github.com/Reversed-Future/DiscAtelier",
     "shortDescription": "个人实体影音收藏与播放工具",
     "resources": {
+      "../../../artifacts/rife-models/rife-v4.6/flownet.param": "bundled-models/rife-v4.6/flownet.param",
+      "../../../artifacts/rife-models/rife-v4.6/flownet.bin": "bundled-models/rife-v4.6/flownet.bin",
       "../../../artifacts/rife-build/atelier-rife.exe": "atelier-rife.exe",
       "../../../artifacts/rife-build/libatelier_rife_plugin.dll": "vlc/plugins/video_filter/libatelier_rife_plugin.dll",
       "../public/legal/": "legal/",

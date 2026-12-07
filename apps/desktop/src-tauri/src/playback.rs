@@ -240,6 +240,10 @@ pub async fn playback_start_local(
     #[cfg(feature = "video-enhancement")]
     if !audio {
         crate::enhancement::prepare(&directory, &copy_id);
+        let external = crate::enhancement::engine::external(&vlc);
+        crate::logging::write("info", "playback", if external {
+            "本地视频 · 外置 VLC，无法加载 AI 插帧滤镜"
+        } else { "本地视频 · 内置 VLC" }, None);
     }
     let session = discatelier_player_vlc::VlcSession::start_local(
         vlc,

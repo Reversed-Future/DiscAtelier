@@ -1,4 +1,4 @@
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '../invoke';
 import type { CopyDraft } from '../library/types';
 export interface Proposal { title: string; before: CopyDraft; request: { requestId: string; id: string; expectedRevision: number; copy: CopyDraft } }
 export interface ActionPreview { id: string; title: string; kind: 'add' | 'supplement' | 'cover'; changes: { label: string; before: string; after: string }[]; hasImages: boolean }

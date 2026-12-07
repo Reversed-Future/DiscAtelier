@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../library/gateway';
 

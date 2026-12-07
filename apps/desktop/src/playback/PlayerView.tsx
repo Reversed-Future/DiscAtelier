@@ -7,6 +7,7 @@ import { playback } from './gateway';
 import { useVideoSurface } from './useVideoSurface';
 import { usePlayerChrome } from './usePlayerChrome';
 import { useNativeVideoKeys } from './useNativeVideoKeys';
+import { useVideoSeek } from './useVideoSeek';
 import { PlayerEpisodes } from './PlayerEpisodes';
 import { usePlayerEpisodes } from './usePlayerEpisodes';
 import type { MenuDirection } from './gateway';
@@ -47,6 +48,9 @@ export function PlayerView({ player }: { player: PlaybackController }) {
   live.current = { player, fullscreen, closing, episodesOpen: expanded };
   const chrome = usePlayerChrome(fullscreen, expanded, !!player.snapshot?.paused);
   const confirming = player.confirmation.title !== null;
+  const seek = useVideoSeek(player, closing || confirming);
+  const seekStep = useRef(seek.step);
+  seekStep.current = seek.step;
   const menu = player.snapshot?.source.playlist === 'dvd-menu' || player.snapshot?.source.playlist === 'bd-menu';
   // The native picture is above WebView2. Only hide it while the media clock
   // is parked for pre-generation. Ordinary network buffering keeps its frame.
@@ -105,6 +109,13 @@ export function PlayerView({ player }: { player: PlaybackController }) {
     return true;
   }
   useNativeVideoKeys(menu && player.active && !closing && !confirming, key => {
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      // The native sampler also sees keys already handled by WebView2.
+      if (document.hasFocus() || document.querySelector('[popover]:popover-open')) return;
+      chrome.wake();
+      if (!seek.step(key)) navigate(key);
+      return;
+    }
     if (key === ' ') {
       const paused = !!live.current.player.snapshot?.paused;
       // Resuming from a hidden paused state should not pop the controls open.
@@ -118,13 +129,23 @@ export function PlayerView({ player }: { player: PlaybackController }) {
     } else if (key === 'f') void toggleFullscreen();
     else navigate(key);
   });
+  const changingFullscreen = useRef(false);
   async function toggleFullscreen() {
-    try { await playback.fullscreen(!live.current.fullscreen); setFullscreen(value => !value); if (menu) surface.current?.focus(); }
+    if (changingFullscreen.current || live.current.closing) return;
+    changingFullscreen.current = true;
+    const target = !live.current.fullscreen;
+    try {
+      await playback.fullscreen(target);
+      live.current.fullscreen = target;
+      setFullscreen(target);
+      if (menu) surface.current?.focus();
+    }
     catch (cause) { setError(errorMessage(cause)); }
+    finally { changingFullscreen.current = false; }
   }
   async function close(stop = false) {
     const current = live.current;
-    if (current.closing || current.player.busy) return;
+    if (current.closing || current.player.busy || changingFullscreen.current) return;
     setEpisodesOpen(false);
     setClosing(true);
     if (stop || current.player.snapshot?.phase === 'loading') {
@@ -152,6 +173,14 @@ export function PlayerView({ player }: { player: PlaybackController }) {
       if (live.current.player.confirmation.title !== null || event.defaultPrevented || document.querySelector('[popover]:popover-open')) return;
       const { player: current } = live.current;
       const target = event.target as HTMLElement;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        if (live.current.closing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+            event.isComposing || target.isContentEditable ||
+            target.closest('input:not(.playback-seek), textarea, select, [role="combobox"], .player-episodes-scroller') ||
+            document.querySelector('.playback-seek:active')) return;
+        if (seekStep.current(event.key) || navigate(event.key)) event.preventDefault();
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         goBack();
@@ -197,7 +226,7 @@ export function PlayerView({ player }: { player: PlaybackController }) {
           onSelect={playEpisode} onClose={closeEpisodes}/>}
       </div>
       <div className="player-footer-inner">
-        <PlaybackControls player={player} onStop={() => void close(true)} extended showTitle={false} fullscreen={fullscreen} onToggleFullscreen={() => void toggleFullscreen()} onMenu={() => surface.current?.focus()}
+        <PlaybackControls player={player} keyboardSeek={seek} onStop={() => void close(true)} extended showTitle={false} fullscreen={fullscreen} onToggleFullscreen={() => void toggleFullscreen()} onMenu={() => surface.current?.focus()}
           onToggleEnhancement={canEnhance ? toggleEnhancement : undefined} enhancing={enhancementOpen}
           navigation="episode" episodesOpen={episodesExpanded} onToggleEpisodes={canEpisodes ? () => {setEnhancing(false);setSubtitlePanel(false);setEpisodesOpen(value => !value)} : undefined}
           onPrevious={canEpisodes ? () => playEpisode(episodes.currentIndex - 1, player.snapshot?.sessionId) : undefined}

@@ -22,6 +22,9 @@ pub fn read(directory: &Path) -> Result<PlaybackSettings, AppError> {
 }
 
 pub fn save(directory: &Path, settings: &PlaybackSettings) -> Result<(), AppError> {
+    if !settings.video_seek_seconds.is_finite() || settings.video_seek_seconds < 0.1 {
+        return Err(AppError::new("validation", "视频跳转间隔至少为 0.1 秒。"));
+    }
     if settings.mpv_executable.len() > 4096
         || settings.make_mkv_library.len() > 4096
         || settings.vlc_library.len() > 4096
@@ -48,6 +51,21 @@ pub fn save(directory: &Path, settings: &PlaybackSettings) -> Result<(), AppErro
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn video_seek_interval_defaults_and_round_trips() {
+        let directory = std::env::temp_dir().join(format!("discatelier-seek-{}", uuid::Uuid::new_v4()));
+        let mut settings = read(&directory).unwrap();
+        assert_eq!(settings.video_seek_seconds, 2.0);
+        settings.video_seek_seconds = 5.5;
+        save(&directory, &settings).unwrap();
+        for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            settings.video_seek_seconds = invalid;
+            assert!(save(&directory, &settings).is_err());
+        }
+        assert_eq!(read(&directory).unwrap().video_seek_seconds, 5.5);
+        std::fs::remove_file(directory.join(FILE)).unwrap();
+        std::fs::remove_dir(directory).unwrap();
+    }
     #[test]
     fn smtc_is_opt_in_and_round_trips_without_replacing_other_preferences() {
         let directory = std::env::temp_dir().join(format!(

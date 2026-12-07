@@ -1,6 +1,6 @@
 import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { errorMessage } from '../library/gateway';
 import type { PlaybackController } from './usePlayback';
 import { activeLyric, lyricLines, type Lyrics } from './lyrics';

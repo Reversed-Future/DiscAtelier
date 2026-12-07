@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 export type Phase = 'loading' | 'playing' | 'paused' | 'buffering' | 'stopping' | 'stopped' | 'ended' | 'failed' | 'interrupted';
 export interface PlaybackGuard { sessionId: string | null }
 export interface Source { mountPoint: string; mediaToken: string; playlist: string; label: string }

@@ -93,6 +93,7 @@ impl Player {
         silent: bool,
         fade_in: bool,
         caption_session: Option<&str>,
+        resume: Option<&discatelier_contracts::PlaybackSnapshot>,
     ) -> Result<Self, AppError> {
         if bluray_menu {
             configure_bluray_classpath(path);
@@ -153,6 +154,13 @@ impl Player {
             if interpolation {
                 (api.libvlc_media_add_option)(media, c":avcodec-hw=none".as_ptr());
             }
+            if let Some(previous) = resume {
+                let option = CString::new(format!(":start-time={:.3}", previous.position_seconds)).unwrap();
+                (api.libvlc_media_add_option)(media, option.as_ptr());
+                if previous.paused {
+                    (api.libvlc_media_add_option)(media, c":start-paused".as_ptr());
+                }
+            }
             if let Some(number) = track {
                 let option = CString::new(format!("cdda-track={number}")).unwrap();
                 (api.libvlc_media_add_option)(media, option.as_ptr());
@@ -182,6 +190,9 @@ impl Player {
             (player.api.libvlc_video_set_mouse_input)(handle, 1);
             (player.api.libvlc_video_set_key_input)(handle, 0);
             (player.api.libvlc_media_player_set_video_title_display)(handle, -1, 0);
+            if let Some(previous) = resume {
+                (player.api.libvlc_audio_set_volume)(handle, previous.volume.into());
+            }
             if fade_in && (player.api.libvlc_audio_set_volume)(handle, 0) != 0 {
                 return Err(ffi::error("无法初始化音乐音量。"));
             }

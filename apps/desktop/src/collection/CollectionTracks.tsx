@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../invoke';
 import { videoDiscPages } from '../video/physicalContents';
 import { discPages } from '../metadata/discTracks';
 import { DiscTabs, DiscTrackPanel } from '../metadata/DiscTrackView';

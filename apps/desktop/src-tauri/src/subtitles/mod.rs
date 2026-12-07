@@ -5,11 +5,12 @@ pub mod download;
 pub mod models;
 pub mod overlay;
 mod recognition;
+mod speech_onset;
 mod resident;
 pub mod benchmark;
 mod timing;
 mod translation;
-use crate::{data_location::DataLocation, integration_settings, playback::PlaybackState};
+use crate::{data_location::DataLocation, playback::PlaybackState};
 use discatelier_contracts::AppError;
 
 use recognition::{Engine, WINDOW};
@@ -35,7 +36,7 @@ struct Job {
     track: usize,
     video: PathBuf,
     engine: Engine,
-    translation: Option<(String, String)>,
+    translation: Option<translation::Service>,
     stop: AtomicBool,
 }
 #[derive(Default)]
@@ -67,6 +68,7 @@ impl Jobs {
 pub struct Started {
     id: String,
     bilingual: bool,
+    progressive: bool,
     notice: String,
     appearance: appearance::Appearance,
 }
@@ -121,9 +123,7 @@ pub fn subtitle_start(
         return Err(error("字幕运行组件缺失，请重新安装应用。"));
     }
     let translation = if p.bilingual {
-        let ai = integration_settings::read(&directory.0)?;
-        (!ai.ai_base_url.is_empty() && !ai.ai_model.is_empty())
-            .then_some((ai.ai_base_url, ai.ai_model))
+        translation::service(&directory.0, p.translation_provider)?
     } else {
         None
     };
@@ -151,6 +151,7 @@ pub fn subtitle_start(
     Ok(Started {
         id,
         bilingual,
+        progressive: p.progressive,
         notice: notice.into(),
         appearance: p.appearance,
     })
@@ -163,6 +164,36 @@ fn snapshot(playback: &PlaybackState) -> Result<discatelier_contracts::PlaybackS
         .ok_or_else(|| error("视频已关闭。"))?
         .snapshot()
 }
+// Read the post-preroll media clock without decorating a full playback
+// response. A seek target is not a confirmed display position.
+#[tauri::command]
+pub async fn subtitle_clock(
+    playback: tauri::State<'_, PlaybackState>,
+    session: String,
+    track_id: Option<i64>,
+) -> Result<Option<(f64, Option<i32>)>, AppError> {
+    let state = playback.lock().map_err(|_| error("播放器不可用。"))?;
+    let Some(player) = state.as_ref() else { return Ok(None) };
+    let s = player.snapshot()?;
+    if s.session_id != session
+        || s.selected_audio != track_id
+        || s.seeking
+        || s.source.media_token != "local-video"
+        || !s.phase.active()
+    {
+        return Ok(None);
+    }
+    #[cfg(all(windows, feature = "video-enhancement"))]
+    let frames = if matches!(s.phase, discatelier_contracts::PlaybackPhase::Playing) && !s.paused {
+        discatelier_player_vlc::interpolation::presented()
+    } else {
+        None
+    };
+    #[cfg(not(all(windows, feature = "video-enhancement")))]
+    let frames = None;
+    Ok(Some((s.position_seconds, frames)))
+}
+
 fn active_job(jobs: &Jobs, id: &str, playback: &PlaybackState) -> Result<Arc<Job>, AppError> {
     let job = jobs.current(id)?;
     let s = snapshot(playback)?;
@@ -206,11 +237,11 @@ pub async fn subtitle_translate(
         return Err(error("字幕文本长度异常。"));
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let (base, model) = job
+        let service = job
             .translation
             .as_ref()
             .ok_or_else(|| error("未启用中文翻译。"))?;
-        translation::translate(base, model, &lines, &job.stop)
+        translation::translate(service, &lines, &job.stop)
     })
     .await
     .map_err(|_| error("翻译任务中断。"))?

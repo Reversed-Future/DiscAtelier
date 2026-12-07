@@ -5,6 +5,7 @@ import { optical, type KeydbProgress, type KeydbStatus, type PlaybackSettings as
 import SquishSwitch from '../ui/SquishSwitch';
 
 const initial: Settings = {
+  videoSeekSeconds: 2,
   smtcEnabled: false,
   mpvExecutable: '',
   makeMkvLibrary: '',
@@ -16,6 +17,7 @@ let cachedSettings: Settings | null = null;
 let cachedKeydb: KeydbStatus | null = null;
 function sameSettings(left: Settings, right: Settings) {
   return left.mpvExecutable === right.mpvExecutable
+    && left.videoSeekSeconds === right.videoSeekSeconds
     && left.smtcEnabled === right.smtcEnabled
     && left.makeMkvLibrary === right.makeMkvLibrary
     && left.vlcLibrary === right.vlcLibrary
@@ -49,6 +51,7 @@ async function base64(file: File) {
 
 export function PlaybackSettings({ section, onBusy }: { section: 'mediaKeys' | 'bluray' | 'engines'; onBusy(value: boolean): void }) {
   const [value, setValue] = useState<Settings>(() => cachedSettings || initial);
+  const [intervalDraft, setIntervalDraft] = useState<string | null>(null);
   const [keydb, setKeydb] = useState<KeydbStatus | null>(cachedKeydb);
   const [checking, setChecking] = useState(!cachedKeydb);
   const [busy, setBusy] = useState(true);
@@ -117,12 +120,30 @@ export function PlaybackSettings({ section, onBusy }: { section: 'mediaKeys' | '
   return <form onSubmit={async event => {
     event.preventDefault(); if (busy) return;
     setBusy(true); onBusy(true); setError(''); setSaved(false);
-    try { await optical.saveSettings(value); cachedSettings = value; setSaved(true); }
+    const next = section === 'mediaKeys' && intervalDraft !== null
+      ? { ...value, videoSeekSeconds: Number(intervalDraft) } : value;
+    try {
+      await optical.saveSettings(next);
+      cachedSettings = next; setValue(next); setSaved(true);
+      if (section === 'mediaKeys') setIntervalDraft(null);
+    }
     catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); onBusy(false); }
   }}>
     {section === 'mediaKeys' && <><div className="setting-row"><span>Windows 媒体控制 · SMTC</span><SquishSwitch checked={value.smtcEnabled} disabled={busy} onChange={next => change('smtcEnabled', next)} ariaLabel="Windows 媒体控制 · SMTC" width={36} height={20} radius={0} trackColor="#27272a" trackOnColor="#f5f5f5" colorDuration={220}/></div>
-    <p className="setting-hint">在系统媒体面板显示当前播放，并支持媒体键控制。保存后生效。</p></>}
+    <p className="setting-hint">在系统媒体面板显示当前播放，并支持媒体键控制。保存后生效。</p>
+    <div className="settings-section">
+      <div className="setting-row">
+        <label htmlFor="video-seek-seconds">视频跳转间隔</label>
+        <span className="video-seek-interval">
+          <input id="video-seek-seconds" type="number" inputMode="decimal" required min="0.1" step="0.1"
+            disabled={busy} value={intervalDraft ?? value.videoSeekSeconds}
+            onChange={event => { setIntervalDraft(event.target.value); setSaved(false); }}/>
+          秒
+        </span>
+      </div>
+      <p className="setting-hint">播放视频时，按 ← 快退，按 → 快进。默认每次跳转 2 秒。</p>
+    </div></>}
     {section === 'bluray' && <><div className="setting-row bluray-key-row">
       <span>蓝光密钥文件</span>
       <span className="bluray-key-actions">
@@ -167,7 +188,8 @@ export function PlaybackSettings({ section, onBusy }: { section: 'mediaKeys' | '
     {section === 'engines' && <>
     <p className="setting-intro">需要指定其他播放器时，可在这里选择 MPV 或 VLC 的位置。</p>
     <label>MPV<div className="path-input"><input value={value.mpvExecutable} onChange={event => change('mpvExecutable', event.target.value)} disabled={busy} spellCheck={false} placeholder="mpv.exe 完整路径；留空自动检测"/><button type="button" className="text-button" disabled={busy} onClick={() => void choosePath('mpvExecutable', '选择 mpv.exe', ['exe'])}>浏览</button></div></label>
-    <label>VLC · CD / DVD / Blu-ray<div className="path-input"><input value={value.vlcLibrary} onChange={event => change('vlcLibrary', event.target.value)} disabled={busy} spellCheck={false} placeholder="留空使用内置 VLC；也可填写 libvlc.dll 完整路径"/><button type="button" className="text-button" disabled={busy} onClick={() => void choosePath('vlcLibrary', '选择 libvlc.dll', ['dll'])}>浏览</button></div></label>
+    <label>VLC · 本地视频 / CD / DVD / Blu-ray<div className="path-input"><input value={value.vlcLibrary} onChange={event => change('vlcLibrary', event.target.value)} disabled={busy} spellCheck={false} placeholder="留空使用内置 VLC；也可填写 libvlc.dll 完整路径"/><button type="button" className="text-button" disabled={busy} onClick={() => void choosePath('vlcLibrary', '选择 libvlc.dll', ['dll'])}>浏览</button></div></label>
+    <p className="setting-hint">外置 VLC 不支持 AI 插帧。清空 VLC 路径并保存，下次播放将使用内置 VLC。</p>
     </>}
     {error && <p className="form-error" role="alert">{error}</p>}
     <footer className="settings-actions"><button className="solid-button" disabled={busy}>{saved ? '已保存' : busy ? '读取中' : '保存'}</button></footer>

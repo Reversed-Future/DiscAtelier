@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../../invoke';
 import type { CopyDraft } from '../../library/types';
 import { errorMessage } from '../../library/gateway';
 import { Select } from '../../ui/Select';
