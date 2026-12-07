@@ -3,6 +3,9 @@ param(
     [string]$JavaVersion = '8u504b01'
 )
 $ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    Import-Module "$PSHOME/Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1"
+}
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $downloads = Join-Path $root 'artifacts/downloads'
 $vlcRoot = Join-Path $root "artifacts/vlc-runtime-$VlcVersion"

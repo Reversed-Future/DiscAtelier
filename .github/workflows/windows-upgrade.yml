@@ -6,6 +6,10 @@ on:
         description: Draft version (leave blank to verify the previous installations only)
         required: false
         type: string
+      legacy:
+        description: Test the 0.6.6 and withdrawn 0.7.0 recovery paths
+        type: boolean
+        default: false
 
 permissions:
   # GitHub requires push access to read draft releases. Never persist the token.
@@ -19,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        origin: ['0.6.6', '0.7.0', '0.6.6-to-0.7.0']
+        origin: ${{ fromJSON(inputs.legacy && '["0.6.6","0.7.0","0.6.6-to-0.7.0"]' || '["0.7.1"]') }}
         package: [setup, update]
     steps:
       - uses: actions/checkout@v7.0.1

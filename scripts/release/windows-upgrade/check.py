@@ -1,5 +1,6 @@
 """Exercise unmodified Windows installers only on disposable GitHub-hosted runners."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -75,9 +76,29 @@ def snapshot():
                              "copies", "purchases", "edition_tags", "tag_presets")]
 
 
+def check_components(root):
+    # Mirror the 0.7.1 updater's content checks against the installed components.
+    required = json.loads((temp / "latest.json").read_text(encoding="utf8"))["compact"]["requires"]
+    assert required and set(required) <= {"mpv", "netease-runtime", "vlc", "jre", "whisper"}
+    for group, expected in required.items():
+        directory = root / group
+        entries = {p.relative_to(directory).as_posix(): p for p in directory.rglob("*") if p.is_file()}
+        tree = hashlib.sha256()
+        for name, path in sorted(entries.items()):
+            if group == "vlc" and name in ("libaacs.dll", "libbdplus.dll"):
+                continue
+            tree.update(name.encode() + b"\0")
+            tree.update(hashlib.sha256(path.read_bytes()).digest())
+        assert tree.hexdigest() == expected, group
+        print("Verified installed component", group, flush=True)
+
+
 app = install(origins[0], "setup")
 launch(app, "home")
 library, = [path for path in libraries if path.exists()]
+settings = library.parent / "playback-settings.json"
+preferences = dict(smtcEnabled=False, mpvExecutable="", makeMkvLibrary="", vlcLibrary="", makeMkvFallback=False)
+settings.write_text(json.dumps(preferences), encoding="utf8")
 with sqlite3.connect(library) as db:
     db.executescript("""
         INSERT INTO works VALUES ('w','music','UpgradeSample','Artist');
@@ -99,7 +120,22 @@ if len(origins) == 2:
     launch(app, "migration-error")
     assert snapshot() == before
 if target:
+    if package == "update" and origins == ["0.7.1"]:
+        check_components(app.parent)
     assert install(target, package) == app
+    if package == "update" and origins == ["0.7.1"]:
+        check_components(app.parent)
+    if tuple(map(int, target.split("."))) >= (0, 8, 0):
+        runtime = app.parent / "whisper"
+        for backend in ("cpu", "vulkan"):
+            assert (runtime / f"atelier-speech-{backend}.exe").stat().st_size > 0
+        sample = (runtime / "benchmark.pcm").read_bytes()
+        assert len(sample) == 384000
+        result = subprocess.run([runtime / "atelier-speech-cpu.exe", runtime / "ggml-silero-v5.1.2.bin", "en", "vad"],
+                                input=(len(sample) // 2).to_bytes(4, "little") + bytes(4) + sample,
+                                capture_output=True, check=True, timeout=30)
+        assert result.stdout.splitlines()[1].startswith(b"speech:")
+        print("Verified speech workers and Silero on bundled sample", flush=True)
     if tuple(map(int, target.split("."))) > (0, 7, 1):
         models = app.parent / "bundled-models" / "rife-v4.6"
         for filename, digest in {
@@ -111,4 +147,6 @@ if target:
     for _ in range(2):
         launch(app, "collection")
         assert snapshot() == before
+        stored = json.loads(settings.read_text(encoding="utf8"))
+        assert all(stored[k] == v for k, v in preferences.items())
     print("Upgrade and restart passed. Migration history, collection, tags and purchase unchanged.")

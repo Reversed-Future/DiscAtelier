@@ -35,6 +35,14 @@ def fetch(version, kind):
     if asset["digest"] != "sha256:" + digest or asset["size"] != dest.stat().st_size:
         raise ValueError(f"Asset mismatch: {name}")
     print(name, digest, flush=True)
+    if version == target and kind == "update":
+        manifest, = [a for a in release["assets"] if a["name"] == "latest.json"]
+        data = subprocess.check_output(api(f"releases/assets/{manifest['id']}") +
+                                       ["-H", "Accept: application/octet-stream"])
+        assert manifest["digest"] == "sha256:" + hashlib.sha256(data).hexdigest()
+        info = json.loads(data)
+        assert info["version"] == version and info["compact"]["url"] == asset["url"]
+        (root / "latest.json").write_bytes(data)
 
 
 for origin in os.environ["ORIGIN"].split("-to-"):
