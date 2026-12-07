@@ -27,7 +27,7 @@ export function IntegrationSettings({ kind, onBusy }: { kind: 'netease' | 'assis
     let live = true;
     void integrations.settings().then(value => {
       if (!live) return;
-      const changed = !sameStatus(cachedStatus, value);
+      const changed = !sameStatus(status, value);
       cachedStatus = value;
       if (changed) { setStatus(value); setSavedMode(value.settings.neteaseMode); }
     }).catch(e => { if (live) setError(errorMessage(e)); });
@@ -44,7 +44,12 @@ export function IntegrationSettings({ kind, onBusy }: { kind: 'netease' | 'assis
     if (!status || busy) return;
     setBusy(true); onBusy(true); setError('');
     try {
-      const value = await integrations.save(status.settings, forget ? null : key || null, forget);
+      // The assistant draft stays mounted while music services can be edited elsewhere.
+      const { aiBaseUrl, aiModel, autoRecognizeMenu } = status.settings;
+      const settings = kind === 'assistant' && cachedStatus
+        ? { ...cachedStatus.settings, aiBaseUrl, aiModel, autoRecognizeMenu }
+        : status.settings;
+      const value = await integrations.save(settings, forget ? null : key || null, forget);
       cachedStatus = value;
       setStatus(value); setSavedMode(value.settings.neteaseMode); setKey(''); setSaved(true);
     }

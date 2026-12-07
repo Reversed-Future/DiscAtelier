@@ -1,5 +1,7 @@
 import { EnhancementSettings, type EnhancementSection } from '../enhancement/EnhancementSettings';
 import { useRef, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { SwitchPane } from '../ui/SwitchPane';
 import { WindowSettings } from '../shell/WindowSettings';
 import { VideoSettings } from '../video/VideoSettings';
 import { Modal } from '../ui/Modal';
@@ -27,6 +29,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
   const [section, setSection] = useState<SectionId>(entryPoints[initialPage]);
   const [enhancementSection,setEnhancementSection] = useState<EnhancementSection>();
   const [subtitleSection, setSubtitleSection] = useState<SubtitleSection>();
+  const [assistantVisited, setAssistantVisited] = useState(false);
   const [busy, setBusy] = useState(false);
   const page = settingsPages.find(item => item.sections.some(tab => tab.id === section))!;
   const showTabs = page.sections.length > 1 || page.sections[0].label !== page.label;
@@ -36,6 +39,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
   function navigate(id: SectionId) {
     if (busy || id === section) return;
     switchPane(id);
+    if (id === 'assistant') setAssistantVisited(true);
     if (id === 'appearance' || id === 'speech' || id === 'models') setSubtitleSection(id);
     if (id === 'interpolation' || id === 'rifeModels' || id === 'rifePerformance') setEnhancementSection(id);
     setSection(id);
@@ -48,13 +52,12 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
       case 'window': return <WindowSettings/>;
       case 'backups': case 'logs': return <DataSettings section={section} libraryAvailable={libraryAvailable} onRestore={onRestore} onBusy={setBusy}/>;
       case 'discogs': case 'musicbrainz': case 'netease': return <MusicSettings section={section} onBusy={setBusy}/>;
-      case 'assistant': return <IntegrationSettings kind="assistant" onBusy={setBusy}/>;
       case 'tmdb': case 'bangumi': return <VideoSettings section={section} onBusy={setBusy}/>;
       case 'today': case 'ratesApi': return <ExchangeSettings section={section} onBusy={setBusy}/>;
       case 'mediaKeys': case 'bluray': case 'engines': return <PlaybackSettings section={section} onBusy={setBusy}/>;
       case 'equalizer': return <EqualizerSettings/>;
       case 'app': case 'credits': return <AboutSettings section={section} onBusy={setBusy}/>;
-      case 'appearance': case 'speech': case 'models': return null;
+      case 'assistant': case 'appearance': case 'speech': case 'models': return null;
     }
   }
   return <Modal title="设置" onClose={onClose} busy={busy} className="settings-panel">
@@ -63,13 +66,20 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
       <div className="settings-workspace">
         <header className="settings-page-heading">
           <h3 ref={heading} tabIndex={-1} id="settings-page-title">{page.label}</h3>
-          {showTabs && <SettingsTabs page={page} section={section} busy={busy} onSelect={navigate}/>}
         </header>
         <div className="settings-viewport">
+          <AnimatePresence initial={false}>
+            {showTabs && <SwitchPane key="tabs" className="settings-tab-strip">
+              <SettingsTabs page={page} section={section} busy={busy} onSelect={navigate}/>
+            </SwitchPane>}
+          </AnimatePresence>
           <div ref={content} id="settings-section" className="settings-content" data-long-scroll
             role={showTabs ? 'tabpanel' : 'region'}
             aria-labelledby={showTabs ? `settings-tab-${section}` : 'settings-page-title'}>
             {controls()}
+            {assistantVisited && <div hidden={section !== 'assistant'}>
+              <IntegrationSettings kind="assistant" onBusy={setBusy}/>
+            </div>}
             {enhancementSection && <div hidden={page.id !== 'enhancement'}>
               <EnhancementSettings section={enhancementSection}/>
             </div>}

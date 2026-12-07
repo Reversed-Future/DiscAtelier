@@ -7,6 +7,9 @@ import type { SectionId } from './settingsDirectory';
 function freezeViewport(node: HTMLElement) {
   const copy = document.createElement('div');
   copy.className = 'settings-content settings-echo';
+  // The tab strip can appear, wrap or disappear. Keep the outgoing form at
+  // its original height, anchored to the unchanged bottom of the workspace.
+  copy.style.height = `${node.getBoundingClientRect().height}px`;
   copy.inert = true;
   copy.setAttribute('aria-hidden', 'true');
   for (const child of node.children) {
