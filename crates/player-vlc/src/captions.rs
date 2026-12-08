@@ -6,7 +6,7 @@ use std::{
     ffi::c_char,
     path::Path,
     sync::{
-        atomic::{AtomicI32, Ordering},
+        atomic::{AtomicI32, AtomicU64, Ordering},
         Arc, Mutex, Weak,
     },
 };
@@ -25,6 +25,7 @@ pub struct Capture {
     read: Read,
     pcm: Pcm,
     mode: Mutex<i32>,
+    generation: AtomicU64,
     _library: Library,
 }
 pub struct Frame {
@@ -46,6 +47,7 @@ impl Capture {
                 read: *library.get(b"atelier_read\0").ok()?,
                 pcm: *library.get(b"atelier_pcm\0").ok()?,
                 mode: Mutex::new(0),
+                generation: AtomicU64::new(0),
                 _library: library,
             })
         };
@@ -64,12 +66,14 @@ impl Capture {
     pub fn set_mode(&self, mode: i32) -> Result<(), AppError> {
         let mut guard = self.mode.lock().map_err(|_| error("字幕服务不可用。"))?;
         unsafe { (self.configure)(self.number, mode) };
+        self.generation.fetch_add(1, Ordering::Release);
         *guard = mode;
         Ok(())
     }
     pub(crate) fn flush(&self) {
         if let Ok(mode) = self.mode.lock() {
             unsafe { (self.configure)(self.number, *mode) }
+            self.generation.fetch_add(1, Ordering::Release);
         }
     }
     pub fn frame(&self, previous: i32, paused: bool) -> Frame {
@@ -119,9 +123,34 @@ impl Capture {
             bitmap,
         }
     }
-    pub fn audio(&self) -> Option<Vec<i16>> {
-        let mut wave = vec![0; 16000 * 4];
-        let n = unsafe { (self.pcm)(self.number, wave.as_mut_ptr(), wave.len() as i32) };
-        (n == wave.len() as i32).then_some(wave)
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+
+    // Consume complete half-seconds only. When model startup or slow inference
+    // fills the five-second tap, resume at the latest two seconds.
+    pub fn audio(&self) -> Option<(u64, Vec<i16>)> {
+        let mode = self.mode.lock().ok()?;
+        if *mode != 2 {
+            return None;
+        }
+        const STEP: usize = 8000;
+        let mut block = [0i16; STEP];
+        let mut wave = Vec::new();
+        for _ in 0..10 {
+            let n = unsafe { (self.pcm)(self.number, block.as_mut_ptr(), STEP as i32) };
+            if n != STEP as i32 {
+                break;
+            }
+            wave.extend_from_slice(&block);
+        }
+        if wave.is_empty() {
+            return None;
+        }
+        if wave.len() > 4 * STEP {
+            wave.drain(..wave.len() - 4 * STEP);
+            self.generation.fetch_add(1, Ordering::Release);
+        }
+        Some((self.generation(), wave))
     }
 }

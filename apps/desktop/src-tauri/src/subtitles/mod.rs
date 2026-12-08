@@ -1,6 +1,7 @@
 pub mod appearance;
 pub mod disc;
 mod disc_ocr;
+mod live;
 pub mod download;
 pub mod models;
 pub mod overlay;
@@ -36,6 +37,8 @@ struct Job {
     track: usize,
     video: PathBuf,
     engine: Engine,
+    live: Mutex<live::Window>,
+    warming: AtomicBool,
     translation: Option<translation::Service>,
     stop: AtomicBool,
 }
@@ -142,9 +145,19 @@ pub fn subtitle_start(
         track,
         video,
         engine,
+        live: Mutex::default(),
+        warming: AtomicBool::new(false),
         translation,
         stop: AtomicBool::new(false),
     });
+    if job.video.as_os_str().is_empty() {
+        let warm = job.clone();
+        warm.warming.store(true, Ordering::Release);
+        tauri::async_runtime::spawn_blocking(move || {
+            warm.engine.preload_live(&warm.stop);
+            warm.warming.store(false, Ordering::Release);
+        });
+    }
     if let Some(old) = current.replace(job) {
         old.stop.store(true, Ordering::Release)
     }

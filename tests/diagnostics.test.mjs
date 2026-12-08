@@ -33,6 +33,12 @@ test('command errors keep their identity and timing without request arguments or
   response = [{ error: null }];
   await invoke('optical_list');
   assert.equal(events.at(-1).message, '光驱读取已恢复');
+  for (const cmd of ['subtitle_translate', 'subtitle_text_translation']) {
+    response = cmd === 'subtitle_translate' ? ['private-value'] : 'private-value';
+    await invoke(cmd, cmd === 'subtitle_translate' ? { lines: ['private-value'] } : { text: 'private-value' });
+    assert.equal(events.at(-1).scope, cmd);
+    assert.match(events.at(-1).message, /^完成 · \d+ ms$/);
+  }
   const count = events.length;
   await invoke('logs_info');
   assert.equal(events.length, count);

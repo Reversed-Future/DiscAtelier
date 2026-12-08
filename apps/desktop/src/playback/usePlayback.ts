@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSubtitleSession } from './useSubtitleSession';
 import { useCdPlayback } from './useCdPlayback';
 import { usePlaybackConfirmation } from './usePlaybackConfirmation';
 import { choosePlayback, type PlaybackTarget } from './playbackSelection';
@@ -25,6 +26,7 @@ function rememberVolume(value: number) {
 export function usePlayback() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const cd = useCdPlayback(snapshot);
+  const subtitleMemory = useSubtitleSession(isActive(snapshot?.phase) ? snapshot?.sessionId : undefined);
   const display = useMemo(() => snapshot && cd.title && cd.title !== snapshot.title
     ? { ...snapshot, title: cd.title } : snapshot, [snapshot, cd.title]);
   const [busy, setBusy] = useState(false);
@@ -188,7 +190,7 @@ export function usePlayback() {
   });
   const systemMedia = useSystemMedia(display, busy || musicQueue.busy, control, musicQueue);
   return {
-    confirmation, snapshot: display, cd, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
+    subtitleMemory, confirmation, snapshot: display, cd, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
     stopAccepted: snapshot != null && stopAcceptedFor === snapshot.sessionId,
     show: () => { musicQueue.setOpen(false); setOpen(true); systemMedia.refresh(); },
     hide: () => { setOpen(false); systemMedia.refresh(); }, active: isActive(snapshot?.phase), musicQueue,

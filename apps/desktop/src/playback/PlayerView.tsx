@@ -27,7 +27,7 @@ export function PlayerView({ player }: { player: PlaybackController }) {
   const [enhancing,setEnhancing] = useState(false);
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [subtitlePanel,setSubtitlePanel]=useState(false);
-  const [subtitleSession, setSubtitleSession] = useState('');
+  const [subtitleSession, setSubtitleSession] = useState(() => player.subtitleMemory?.localAI ? player.snapshot?.sessionId : '');
   const localVideo = player.snapshot?.source.mediaToken === 'local-video';
   const captionsOn = localVideo && player.active && !closing && subtitleSession === player.snapshot?.sessionId;
   const subtitles = useVideoSubtitles(player.snapshot, captionsOn);
@@ -63,10 +63,13 @@ export function PlayerView({ player }: { player: PlaybackController }) {
     const panel = host?.querySelector<HTMLElement>('.disc-subtitle-panel');
     if (!host || !panel) return;
     const measure = () => host.style.setProperty('--subtitle-height', panel.offsetHeight + 'px');
-    const observer = new ResizeObserver(measure);
+    let frame=0;
+    const observer = new ResizeObserver(()=>{
+      if (!frame) frame=requestAnimationFrame(()=>{frame=0; measure();});
+    });
     observer.observe(panel);
     measure();
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, [player.active, closing, player.snapshot?.sessionId, footer]);
   useLayoutEffect(() => {
     const area = quick.current;
@@ -147,6 +150,7 @@ export function PlayerView({ player }: { player: PlaybackController }) {
     const current = live.current;
     if (current.closing || current.player.busy || changingFullscreen.current) return;
     setEpisodesOpen(false);
+    if (current.player.subtitleMemory) current.player.subtitleMemory.leaving = !stop;
     setClosing(true);
     if (stop || current.player.snapshot?.phase === 'loading') {
       if (!await current.player.control({ action: 'stop' })) { setClosing(false); return; }
@@ -220,7 +224,10 @@ export function PlayerView({ player }: { player: PlaybackController }) {
           <EnhancementQuick key={player.snapshot.sessionId} video={player.snapshot} open={enhancementOpen}/>
         </div>}
         {player.active && !closing && player.snapshot && <DiscSubtitlePanel key={player.snapshot.sessionId}
-          s={player.snapshot} open={subtitlePanel} localAI={captionsOn} setLocalAI={on=>setSubtitleSession(on ? player.snapshot!.sessionId : '')} onError={setError}/>}
+          s={player.snapshot} open={subtitlePanel} memory={player.subtitleMemory} localAI={captionsOn} setLocalAI={on=>{
+            if (player.subtitleMemory) player.subtitleMemory.localAI=on;
+            setSubtitleSession(on ? player.snapshot!.sessionId : '');
+          }} onError={setError}/>}
 
         {canEpisodes && <PlayerEpisodes open={episodesExpanded} items={episodes.items} currentIndex={episodes.currentIndex} loading={episodes.loading}
           onSelect={playEpisode} onClose={closeEpisodes}/>}

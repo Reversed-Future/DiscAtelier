@@ -23,25 +23,32 @@ export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
     if (!eligible || !session || track == null) return;
     let disposed = false, job: Started | undefined, timer: ReturnType<typeof setTimeout>;
     const cache = new Map<number, Cue[]>(), translated = new Set<number>();
-    let translating = false, translateFailed = false;
+    let translating = false;
+    const retryAfter = new Map<number, number>();
     const stop = (id: string) => { void invoke('subtitle_stop', { id }).catch(() => {}); };
     async function translate(start: number, rows: Cue[]) {
-      if (!job?.bilingual || translating || translateFailed || translated.has(start) || !rows.length) return;
+      if (!job?.bilingual || translating || (retryAfter.get(start) ?? 0) > Date.now() || translated.has(start) || !rows.length) return;
       translating = true;
       try {
         const lines = await invoke<string[]>('subtitle_translate', { id: job.id, lines: rows.map(r => r.text) });
         if (!disposed && cache.get(start) === rows) {
           cache.set(start, rows.map((r, i) => ({ ...r, translation: lines[i] })));
+          retryAfter.delete(start); setNotice(job.notice);
           translated.add(start); setPages(new Map(cache));
         }
-      } catch (e) { if (!disposed) { translateFailed = true; setNotice(`中文翻译已暂停，继续显示原文。 ${errorMessage(e)}`); } }
+      } catch (e) {
+        if (!disposed && cache.get(start) === rows) {
+          retryAfter.set(start, retryAfter.has(start) ? Infinity : Date.now() + 1000);
+          setNotice(`此段暂时显示原文。 ${errorMessage(e)}`);
+        }
+      }
       finally { translating = false; }
     }
     async function tick() {
       const s = latest.current;
       if (disposed || !job || !s || s.sessionId !== session || s.selectedAudio !== track) return;
       const blocks = upcoming(s.positionSeconds, s.durationSeconds, s.paused);
-      for (const old of cache.keys()) if (!keepBlock(old, s.positionSeconds)) { cache.delete(old); translated.delete(old); }
+      for (const old of cache.keys()) if (!keepBlock(old, s.positionSeconds)) { cache.delete(old); translated.delete(old); retryAfter.delete(old); }
       try {
         for (const start of blocks) {
           let rows = cache.get(start);

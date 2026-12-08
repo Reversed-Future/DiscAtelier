@@ -1,5 +1,6 @@
+import { useLineTranslation } from './useLineTranslation';
 import { invoke } from '../invoke';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { errorMessage } from '../library/gateway';
 import { Select } from '../ui/Select';
 import { useSubtitleClock } from './useSubtitleClock';
@@ -9,7 +10,7 @@ import type { Snapshot } from './gateway';
 import { playback } from './gateway';
 import { fileTextAt, parseSubtitleFile, type FileCue } from './subtitleFile';
 
-type Mode = 'native' | 'styled' | 'file' | 'listen';
+import type { LiveJob, SubtitleMode as Mode, SubtitleSession } from './useSubtitleSession';
 type Language = { tag: string; name: string };
 let captureQueue = Promise.resolve();
 function capture(session:string, mode:string) {
@@ -18,24 +19,32 @@ function capture(session:string, mode:string) {
   return request;
 }
 
-export function DiscSubtitlePanel({s,open,localAI,setLocalAI,onError}: {
+export function DiscSubtitlePanel({s,open,localAI,setLocalAI,onError,memory}: {
+  memory?: SubtitleSession;
   s:Snapshot;open:boolean;localAI:boolean;setLocalAI(on:boolean):void;onError(message:string):void;
 }) {
   const session=s.sessionId, local=s.source.mediaToken==='local-video';
-  const [mode,setMode]=useState<Mode>('native'), [busy,setBusy]=useState(false);
-  const [languages,setLanguages]=useState<Language[]>([]), [language,setLanguage]=useState('');
+  const [mode,setMode]=useState<Mode>(memory?.mode ?? 'native'), [busy,setBusy]=useState(false);
+  const [languages,setLanguages]=useState<Language[]>([]), [language,setLanguage]=useState(memory?.language ?? '');
   const [appearance,setAppearance]=useState<CaptionAppearance>(defaultAppearance);
-  const [translate,setTranslate]=useState(false), [lines,setLines]=useState(''), [translated,setTranslated]=useState('');
-  const [file,setFile]=useState<{name:string;cues:FileCue[]}>(), [notice,setNotice]=useState('');
+  const [override,setOverride]=useState<boolean|undefined>(memory?.override), [lines,setLines]=useState('');
+  const [bilingualJob,setBilingualJob]=useState<string>();
+  const translate=override ?? (mode==='listen' && !!bilingualJob);
+  const [file,setFile]=useState<{name:string;cues:FileCue[]}|undefined>(memory?.file), [notice,setNotice]=useState('');
+  useLayoutEffect(()=>{
+    if(memory) Object.assign(memory,{mode,file,override,language,leaving:false});
+  },[memory,mode,file,override,language]);
   const [selected,setSelected]=useState<number | undefined>();
   const input=useRef<HTMLInputElement>(null), latest=useRef(s);
   latest.current=s;
   const opticalActive=mode==='styled' || mode==='listen';
   const nativeId=selected ?? s.selectedSubtitle ?? -1;
   const [epoch,setEpoch]=useState(0);
+  const liveRevision=useRef(0);
   const prev=useRef(s.positionSeconds);
   useEffect(() => { setSelected(undefined); }, [s.dvdTitle, s.selectedSubtitle]);
   useEffect(() => {
+    if(!languages.length || mode==='listen' || (mode==='styled' && language)) return;
     const track=s.subtitleTracks?.find(t=>t.id===nativeId);
     const iso:Record<string,string>={eng:'en',jpn:'ja',zho:'zh',chi:'zh',kor:'ko',fra:'fr',fre:'fr',deu:'de',ger:'de',spa:'es'};
     const primary=track && (iso[track.language] ?? track.language.split('-')[0]);
@@ -43,9 +52,15 @@ export function DiscSubtitlePanel({s,open,localAI,setLocalAI,onError}: {
     setLanguage(match?.tag ?? '');
   },[nativeId,languages,s.dvdTitle]);
   useEffect(() => {
-    if (Math.abs(prev.current-s.positionSeconds)>3) setEpoch(n=>n+1);
+    if (s.seeking || Math.abs(prev.current-s.positionSeconds)>3) {
+      if (mode==='listen') {
+        // The VLC tap flushes on seek. Keep the resident model, drop old paints.
+        liveRevision.current++;
+        setLines('');
+      } else if(mode==='styled') setEpoch(n=>n+1);
+    }
     prev.current=s.positionSeconds;
-  },[s.positionSeconds]);
+  },[s.positionSeconds,s.seeking,mode]);
   useEffect(()=>{
     let alive=true;
     void invoke<{preferences:{appearance:CaptionAppearance}}>('subtitle_settings').then(v=>{if(alive)setAppearance(v.preferences.appearance)}).catch(e=>{if(alive)onError(errorMessage(e))});
@@ -55,65 +70,63 @@ export function DiscSubtitlePanel({s,open,localAI,setLocalAI,onError}: {
   useEffect(()=>{
     if(!opticalActive) return;
     let alive=true, timer:ReturnType<typeof setTimeout>, job='', previous=0;
-    setLines(''); setNotice('');
+    let liveJob:LiveJob|undefined;
+    setLines(''); setNotice(''); setBilingualJob(undefined);
     async function tick(){
       if(!alive) return;
       try {
         if(mode==='styled') {
           const f=await invoke<{version:number;text:string}>('subtitle_disc_frame',{session,previous,language});
           if(alive && f.version!==previous){ previous=f.version; setLines(f.text); }
-        } else if(job && !latest.current.paused){
+        } else if(job && !latest.current.paused && !latest.current.seeking){
+          const revision=liveRevision.current;
           const text=await invoke<string|null>('subtitle_live_dialogue',{id:job});
-          if(alive && text!==null) setLines(text);
+          if(alive && revision===liveRevision.current && !latest.current.seeking && text!==null) setLines(text);
         }
         if(alive) timer=setTimeout(()=>void tick(),150);
       } catch(e){if(alive){setNotice(errorMessage(e));setLines('');setMode('native');}}
     }
     async function start(){
       if(mode==='listen'){
-        const v=await invoke<{id:string;notice:string}>('subtitle_start',{session,trackId:s.selectedAudio});
-        job=v.id;
+        const v=memory?.take(s.selectedAudio) ?? await invoke<LiveJob>('subtitle_start',{session,trackId:s.selectedAudio});
+        liveJob=v; job=v.id;
         if(!alive){await invoke('subtitle_stop',{id:job});return}
+        if(v.bilingual) setBilingualJob(job);
+        setNotice(v.notice);
       }
       if(!alive) return;
       await capture(session,mode);
       if(alive) void tick();
     }
     void start().catch(e=>{if(alive){setNotice(errorMessage(e));setMode('native')}});
-    return ()=>{alive=false;clearTimeout(timer);void capture(session,'off').catch(()=>{});if(job)void invoke('subtitle_stop',{id:job}).catch(()=>{});};
-  },[mode,opticalActive,session,language,s.selectedAudio,nativeId,epoch,s.dvdTitle]);
+    return ()=>{
+      alive=false; clearTimeout(timer);
+      void capture(session,'off').catch(()=>{});
+      if(liveJob && memory?.leaving) memory.park(liveJob,s.selectedAudio);
+      else if(job) void invoke('subtitle_stop',{id:job}).catch(()=>{});
+    };
+  },[mode,opticalActive,session,language,s.selectedAudio,nativeId,epoch,s.dvdTitle,memory]);
   const fileTime = useSubtitleClock(s, local && mode === 'file' && !!file);
   const original = mode === 'file' && file && fileTime !== null ? fileTextAt(file.cues, fileTime) : opticalActive ? lines : '';
-  const cache=useRef(new Map<string,string>());
-  const desired=useRef(''),pending=useRef(false);
-  desired.current=translate?original:'';
-  useEffect(()=>{
-    let alive=true;
-    setTranslated('');
-    if(!translate || !original) return;
-    const cached=cache.current.get(original);
-    if(cached){setTranslated(cached);return}
-    let timer:ReturnType<typeof setTimeout>;
-    async function run(){
-      if(!alive || desired.current!==original) return;
-      if(pending.current){timer=setTimeout(()=>void run(),120);return}
-      pending.current=true;
-      try{
-        const text=await invoke<string>('subtitle_text_translation',{session,text:original});
-        if(cache.current.size>=128) cache.current.clear();
-        cache.current.set(original,text);
-        if(alive && desired.current===original) setTranslated(text);
-      }catch(e){if(alive){setNotice(errorMessage(e));setTranslate(false)}}
-      finally{pending.current=false}
-    }
-    void run();
-    return ()=>{alive=false;clearTimeout(timer)};
-  },[translate,original,session]);
+  const translation=useLineTranslation(session, translate ? original : '', mode==='listen' ? bilingualJob : undefined);
+  // A paused disc does not supply new PCM. Repaint the last visible line
+  // without sending it to a translation service again.
+  const [savedFrame,setSavedFrame]=useState(memory?.frame);
+  const restored=mode==='listen' && s.paused && !s.seeking && !lines && savedFrame
+    && savedFrame.track===s.selectedAudio && savedFrame.title===s.dvdTitle
+    && Math.abs(savedFrame.position-s.positionSeconds)<1 ? savedFrame : undefined;
+  useLayoutEffect(()=>{
+    if(!memory) return;
+    if(!restored && savedFrame) setSavedFrame(undefined);
+    memory.frame=mode==='listen' && lines ? {
+      source:lines,translation:translation?.text,position:s.positionSeconds,track:s.selectedAudio,title:s.dvdTitle,
+    } : restored;
+  },[memory,restored,savedFrame,mode,lines,translation,s.positionSeconds,s.selectedAudio,s.dvdTitle]);
   async function switchTrack(id:number,next:Mode) {
     setBusy(true);setNotice('');
     try{
       if(id!==(s.selectedSubtitle??-1) || next==='native') await playback.control(session,{action:'subtitle',id});
-      if(id!==nativeId || next!==mode) setTranslate(false);
+      if(id!==nativeId || next!==mode) setOverride(undefined);
       const localListen=local && next==='listen';
       setLocalAI(localListen);setSelected(id);setMode(localListen?'native':next);setLines('');
     }catch(e){setNotice(errorMessage(e))}
@@ -127,7 +140,7 @@ export function DiscSubtitlePanel({s,open,localAI,setLocalAI,onError}: {
       const cues=parseSubtitleFile(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()));
       if(!cues.length) throw new Error('没有读到字幕，请选择 UTF-8 编码的 SRT 或 WebVTT 文件。');
       if(s.selectedSubtitle!=null) await playback.control(session,{action:'subtitle',id:-1});
-      setTranslate(false);setFile({name:f.name,cues});setSelected(-1);setLocalAI(false);setMode('file');setNotice('');
+      setOverride(undefined);setFile({name:f.name,cues});setSelected(-1);setLocalAI(false);setMode('file');setNotice('');
     }catch(e){setNotice(errorMessage(e))}
     finally{setBusy(false)}
   }
@@ -146,7 +159,7 @@ export function DiscSubtitlePanel({s,open,localAI,setLocalAI,onError}: {
     else void switchTrack(Number(value),'native');
   }
   return <>
-    {(mode==='file'||opticalActive) && <CaptionLines source={original} translation={translated} appearance={appearance} onError={onError}/>}
+    {(mode==='file'||opticalActive) && <CaptionLines source={restored?.source ?? original} translation={translate ? restored?.translation ?? translation?.text : undefined} appearance={appearance} onError={onError}/>}
     <section className="disc-subtitle-panel player-drawer" inert={!open} aria-label="字幕来源">
       <div><strong>字幕来源</strong><Select label="字幕来源" value={source} options={trackOptions} disabled={busy} onChange={chooseSource}/>
         <button type="button" className="solid-button" disabled={busy} onClick={()=>input.current?.click()}>打开外挂字幕</button>
@@ -157,8 +170,8 @@ export function DiscSubtitlePanel({s,open,localAI,setLocalAI,onError}: {
           <button className="text-button" aria-pressed={mode==='styled'} disabled={busy} onClick={()=>void switchTrack(nativeId,mode==='styled'?'native':'styled')}>{mode==='styled'?'恢复原盘样式':'使用应用字幕样式'}</button>
         </>}
       </div>
-      {(mode==='file'||opticalActive) && <label><input type="checkbox" checked={translate} onChange={e=>setTranslate(e.target.checked)}/> 将字幕文字发送至所选翻译服务，翻译为简体中文</label>}
-      {notice && <p role="status">{notice}</p>}
+      {(mode==='file'||opticalActive) && <label><input type="checkbox" checked={translate} onChange={e=>setOverride(e.target.checked)}/> 将字幕文字发送至所选翻译服务，翻译为简体中文</label>}
+      {(notice || translation?.error) && <p role="status">{translation?.error || notice}</p>}
       {nativeId>=0 && !listening && mode!=='file' && !languages.length && <p>图形字幕重排需要在 Windows 语言设置中安装对应的文字识别组件。</p>}
     </section>
   </>;

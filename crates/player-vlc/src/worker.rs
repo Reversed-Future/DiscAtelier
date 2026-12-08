@@ -22,6 +22,7 @@ pub struct Start {
     pub bluray_menu: bool,
     pub bluray_direct: bool,
     pub playlist_duration: Option<f64>,
+    pub read_ahead: bool,
     pub silent: bool,
 }
 struct Publication {
@@ -86,6 +87,7 @@ pub fn run(
     let result = Player::open(
         &start.path,
         &start.location,
+        start.read_ahead,
         start.window,
         start.track,
         start.bluray_menu,

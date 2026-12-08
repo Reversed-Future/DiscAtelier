@@ -111,6 +111,8 @@ pub async fn playback_start(
             let root = std::path::PathBuf::from(format!("{}/", source.mount_point));
             Some(discatelier_optical_windows::bluray::playlist(&root, &source.playlist)?.duration_seconds)
         } else { None };
+        let read_ahead = vlc_video && crate::subtitles::models::read(directory)
+            .is_ok_and(|p| p.disc_read_ahead);
         let vlc_path = if vlc {
             Some(crate::playback_settings::vlc_path(window.app_handle(), &settings)?)
         } else {
@@ -133,6 +135,7 @@ pub async fn playback_start(
                     resume_seconds,
                     resume_title,
                     playlist_duration,
+                    read_ahead,
                     checkpoint,
                 )?)
             } else {

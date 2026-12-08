@@ -16,6 +16,12 @@ static int seek_stream(stream_t *s, uint64_t offset) {
     return vlc_stream_Seek(s->p_source, offset);
 }
 static int control_stream(stream_t *s, int query, va_list args) {
+    // The callback access module otherwise hardcodes DEFAULT_PTS_DELAY.
+    // Use the same cache budget as VLC's DVD and Blu-ray menu demuxers.
+    if (query == STREAM_GET_PTS_DELAY) {
+        *va_arg(args, int64_t *) = INT64_C(1000) * var_InheritInteger(s, "disc-caching");
+        return VLC_SUCCESS;
+    }
     if (query == STREAM_CAN_FASTSEEK) {
         *va_arg(args, bool *) = true;
         return VLC_SUCCESS;

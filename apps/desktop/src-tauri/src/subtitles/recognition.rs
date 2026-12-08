@@ -157,10 +157,6 @@ impl Engine {
         );
         Ok(data)
     }
-    pub fn recognize_live(&self, samples: &[i16], stop: &AtomicBool) -> Result<Vec<Cue>, AppError> {
-        let data: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
-        self.transcribe(&data, 0, stop)
-    }
     fn transcribe(&self, data: &[u8], start: u64, stop: &AtomicBool) -> Result<Vec<Cue>, AppError> {
         if data.len() > (WINDOW as usize + 2) * 32000 || data.len() % 2 != 0 {
             return Err(error("音频片段长度异常。"));

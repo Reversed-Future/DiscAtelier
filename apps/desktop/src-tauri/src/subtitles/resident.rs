@@ -229,6 +229,23 @@ pub struct Measurement {
     pub cues: Vec<Cue>,
 }
 impl Resident {
+    pub fn preload(&self, dir: &Path, model: &Path, language: &str, stop: &AtomicBool) {
+        let Ok(mut slot) = self.0.lock() else { return };
+        if slot.is_some() || stop.load(Ordering::Acquire) { return; }
+        let begin = Instant::now();
+        for gpu in [true, false] {
+            if stop.load(Ordering::Acquire) { return; }
+            if let Ok(worker) = Worker::launch(dir, model, language, gpu, stop) {
+                crate::logging::write("info", "whisper", &format!(
+                    "光盘听译预热 {} load={}ms", worker.device, begin.elapsed().as_millis()
+                ), None);
+                *slot = Some(worker);
+                return;
+            }
+        }
+        // Normal recognition reports the concrete error if startup still fails.
+    }
+
     pub fn recognize(
         &self,
         dir: &Path,

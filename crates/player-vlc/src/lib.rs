@@ -130,6 +130,7 @@ pub fn capture_menu(
     let player = player::Player::open(
         path,
         &location,
+        false,
         window,
         None,
         source.playlist == BD_MENU,
@@ -161,6 +162,7 @@ impl VlcSession {
         seconds: f64,
         title: Option<i32>,
         playlist_duration: Option<f64>,
+        read_ahead: bool,
         checkpoint: Checkpoint,
     ) -> Result<Self, AppError> {
         if window == 0 {
@@ -196,6 +198,7 @@ impl VlcSession {
                 bluray_menu: source.playlist == BD_MENU,
                 bluray_direct,
                 playlist_duration,
+                read_ahead: read_ahead && track.is_none(),
                 silent: false,
             },
             source,

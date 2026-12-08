@@ -18,7 +18,10 @@ export interface AlbumResult { id: number; title: string; artists: string[]; cov
 export interface AlbumSearchPage { items: AlbumResult[]; total: number; offset: number; limit: number }
 export const integrations = {
   settings: () => invoke<IntegrationStatus>('integration_settings_get'),
-  save: (settings: IntegrationSettings, apiKey: string | null, forgetKey = false) => invoke<IntegrationStatus>('integration_settings_save', { settings, apiKey, forgetKey }),
+  save: (settings: IntegrationSettings, apiKey: string | null, forgetKey = false) => invoke<IntegrationStatus>('integration_settings_save', { settings, apiKey, forgetKey }).then(status => {
+    window.dispatchEvent(new Event('discatelier-integrations-saved'));
+    return status;
+  }),
 };
 export interface MusicQueueContext { media: import('../library/types').MediumDraft[]; title: string; revision: number; albums: LinkedMusicAlbum[]; links: SongLink[]; bindings: DiscAlbumLink[]; tracks: import('../metadata/gateway').ReleaseTrack[] }
 export const netease = {

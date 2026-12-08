@@ -59,6 +59,8 @@ pub struct Preferences {
     pub bilingual: bool,
     #[serde(default, rename = "voiceDetection")]
     pub voice_detection: bool,
+    #[serde(default, rename = "discReadAhead")]
+    pub disc_read_ahead: bool,
     #[serde(default)]
     pub progressive: bool,
     #[serde(default, rename = "translationProvider")]
@@ -74,6 +76,7 @@ impl Default for Preferences {
             language: "ja".into(),
             bilingual: true,
             voice_detection: false,
+            disc_read_ahead: false,
             progressive: false,
             translation_provider: Default::default(),
             appearance: Default::default(),

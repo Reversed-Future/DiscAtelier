@@ -86,6 +86,7 @@ impl Player {
     pub fn open(
         path: &Path,
         location: &str,
+        read_ahead: bool,
         window: usize,
         track: Option<u8>,
         bluray_menu: bool,
@@ -118,6 +119,11 @@ impl Player {
             options.push(c"--video-filter=amf_frc:atelier_presented".to_owned());
         }
         let captions = caption_session.and_then(|s| crate::captions::Capture::open(path,s));
+        if read_ahead && captions.is_some() {
+            // The demuxer buffers both streams on one clock. Audio filters
+            // receive only the decoded portion, not all three seconds.
+            options.push(c"--disc-caching=3000".to_owned());
+        }
         if let Some(capture) = &captions {
             // libVLC owns audio-filter for equalization. Its independent visualization
             // filter chain also receives decoded PCM and survives equalizer changes.

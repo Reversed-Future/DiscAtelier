@@ -41,12 +41,13 @@ mod tests {
         let p: Preferences =
             serde_json::from_str(r#"{"model":"small","language":"en","bilingual":false}"#).unwrap();
         assert_eq!(p.model, "small");
+        assert!(!p.disc_read_ahead);
         assert!(!p.voice_detection && !Preferences::default().voice_detection);
         assert!(!p.progressive && !Preferences::default().progressive);
-        let enabled = Preferences { voice_detection: true, progressive: true, ..p.clone() };
+        let enabled = Preferences { voice_detection: true, progressive: true, disc_read_ahead: true, ..p.clone() };
         let json = serde_json::to_string(&enabled).unwrap();
         let restored = serde_json::from_str::<Preferences>(&json).unwrap();
-        assert!(restored.voice_detection && restored.progressive);
+        assert!(restored.voice_detection && restored.progressive && restored.disc_read_ahead);
         assert_eq!(p.appearance.font_size, 22);
         assert_eq!(p.appearance.vertical_position, 100);
     }

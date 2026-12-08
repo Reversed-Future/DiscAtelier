@@ -125,18 +125,20 @@ pub async fn subtitle_live_dialogue(
     if !job.video.as_os_str().is_empty() {
         return Err(error("当前为本地视频。"));
     }
-    let Some(samples) = Capture::current(&job.session)?.audio() else {
+    if job.warming.load(std::sync::atomic::Ordering::Acquire) {
+        return Ok(None);
+    }
+    let capture = Capture::current(&job.session)?;
+    let Some((generation, samples)) = capture.audio() else {
         return Ok(None);
     };
     tauri::async_runtime::spawn_blocking(move || {
-        Ok(Some(
-            job.engine
-                .recognize_live(&samples, &job.stop)?
-                .into_iter()
-                .map(|cue| cue.text)
-                .collect::<Vec<_>>()
-                .join(" "),
-        ))
+        let mut window = job.live.lock().map_err(|_| error("光盘听译缓存不可用。"))?;
+        let result = window.push(generation, &samples, &job.engine, &job.stop)?;
+        if capture.generation() != generation || job.stop.load(std::sync::atomic::Ordering::Acquire) {
+            return Ok(None);
+        }
+        Ok(result)
     })
     .await
     .map_err(|_| error("听译已中断。"))?

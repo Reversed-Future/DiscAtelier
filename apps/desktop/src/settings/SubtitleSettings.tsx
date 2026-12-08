@@ -12,7 +12,7 @@ import { CaptionAppearanceSettings } from './CaptionAppearanceSettings';
 import type { CaptionAppearance } from '../playback/captionAppearance';
 import { ModelDownloadProgress, type ModelProgress } from './ModelDownloadProgress';
 
-interface Preferences { model: string; language: string; bilingual: boolean; voiceDetection: boolean; progressive: boolean; appearance: CaptionAppearance; downloadSource: string; translationProvider: string }
+interface Preferences { model: string; language: string; bilingual: boolean; voiceDetection: boolean; discReadAhead: boolean; progressive: boolean; appearance: CaptionAppearance; downloadSource: string; translationProvider: string }
 interface Status { preferences: Preferences; models: { id: string; bytes: number }[]; installed: string[] }
 const labels: Record<string, string> = { tiny: 'Tiny', base: 'Base', small: 'Small', medium: 'Medium', 'large-v3-turbo': 'Large V3 Turbo', 'large-v3': 'Large V3' };
 const parameters: Record<string, string> = { tiny: '3900 万', base: '7400 万', small: '2.44 亿', medium: '7.69 亿', 'large-v3-turbo': '8.09 亿', 'large-v3': '15.5 亿' };
@@ -61,7 +61,7 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
   }
   async function save() {
     setSaving(true); setError(''); setMessage('');
-    try { await invoke('subtitle_settings_save', { preferences: draft }); setMessage('已保存，下次开启字幕时生效。'); }
+    try { await invoke('subtitle_settings_save', { preferences: draft }); window.dispatchEvent(new Event('discatelier-subtitles-saved')); setMessage('已保存。听译设置在下次开启字幕时生效，预读设置在下次播放光盘时生效。'); }
     catch (e) { setError(errorMessage(e)); } finally { setSaving(false); }
   }
   async function uninstall() {
@@ -122,6 +122,12 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
           trackColor="#27272a" trackOnColor="#f5f5f5" colorDuration={220}/>
       </div>
       <p className="setting-hint">Silero VAD 在本机跳过未检测到人声的片段。如果漏掉轻声对白，可关闭此项。</p>
+      <div className="setting-row"><span>光盘听译预读（实验性）</span>
+        <SquishSwitch ariaLabel="光盘听译预读" checked={draft.discReadAhead} disabled={busy}
+          onChange={discReadAhead => change({ discReadAhead })} width={36} height={20} radius={0}
+          trackColor="#27272a" trackOnColor="#f5f5f5" colorDuration={220}/>
+      </div>
+      <p className="setting-hint">下次用内置 VLC 播放 DVD 或蓝光时提前缓冲音画，为听译留出时间。启动和跳转可能稍慢。</p>
       <div className="setting-row"><span>字幕内容</span><Select label="字幕内容" value={draft.bilingual ? 'both' : 'original'} disabled={busy}
         options={[{ id: 'both', label: '原文＋简体中文' }, { id: 'original', label: '仅原文' }]} onChange={v => change({ bilingual: v === 'both' })}/></div>
       <div className="setting-row"><span>本地视频原文显示</span><Select label="本地视频原文显示" value={draft.progressive ? 'phrases' : 'sentence'} disabled={busy}

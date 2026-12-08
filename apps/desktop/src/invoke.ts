@@ -50,7 +50,7 @@ export async function invoke<T>(command:string, args?:InvokeArgs, options?:Invok
   try {
     const result = await dispatch<T>(command,args,options);
     const elapsed = Math.round(performance.now()-start);
-    if (trace || elapsed >= 5000) logEvent('info',label,'完成'+id+' · '+elapsed+' ms');
+    if (trace || elapsed >= 5000 || command === 'subtitle_translate' || command === 'subtitle_text_translation') logEvent('info',label,'完成'+id+' · '+elapsed+' ms');
     if (failures.delete(label)) logEvent('info',label,'已恢复');
     try { observe(command,result); } catch { /* telemetry cannot affect a successful command */ }
     return result;
