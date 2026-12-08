@@ -77,7 +77,7 @@ def snapshot():
 
 
 def check_components(root):
-    # Mirror the 0.7.1 updater's content checks against the installed components.
+    # Mirror the 0.8.0 updater's content checks against the installed components.
     required = json.loads((temp / "latest.json").read_text(encoding="utf8"))["compact"]["requires"]
     assert required and set(required) <= {"mpv", "netease-runtime", "vlc", "jre", "whisper"}
     for group, expected in required.items():
@@ -120,11 +120,14 @@ if len(origins) == 2:
     launch(app, "migration-error")
     assert snapshot() == before
 if target:
-    if package == "update" and origins == ["0.7.1"]:
+    if package == "update" and origins in (["0.7.1"], ["0.8.0"]):
         check_components(app.parent)
     assert install(target, package) == app
-    if package == "update" and origins == ["0.7.1"]:
+    if package == "update" and origins in (["0.7.1"], ["0.8.0"]):
         check_components(app.parent)
+    if tuple(map(int, target.split("."))) >= (0, 8, 1):
+        plugin = app.parent / "vlc/plugins/stream_filter/libatelier_playlist_seek_plugin.dll"
+        print("Installed VLC playlist filter SHA256", hashlib.sha256(plugin.read_bytes()).hexdigest(), flush=True)
     if tuple(map(int, target.split("."))) >= (0, 8, 0):
         runtime = app.parent / "whisper"
         for backend in ("cpu", "vulkan"):
