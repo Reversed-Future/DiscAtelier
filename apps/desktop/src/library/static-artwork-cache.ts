@@ -1,6 +1,6 @@
 import { library } from './gateway';
 
-export type ArtworkSource = 'cover' | 'model-preview';
+export type ArtworkSource = 'cover' | 'disc' | 'model-preview';
 interface DecodedArtwork { url: string; image: HTMLImageElement; bytes: number }
 const ready = new Map<string, DecodedArtwork>();
 const pending = new Map<string, Promise<DecodedArtwork>>();
@@ -21,7 +21,7 @@ export function loadStaticArtwork(source: ArtworkSource, assetId: string): Promi
   const key = keyFor(source, assetId), inFlight = pending.get(key);
   if (inFlight) return inFlight;
   const request = (async () => {
-    const url = await (source === 'cover' ? library.cover(assetId) : library.model(assetId, true));
+    const url = await (source === 'cover' ? library.cover(assetId) : source === 'disc' ? library.disc(assetId) : library.model(assetId, true));
     const image = new Image(); image.src = url;
     await image.decode();
     const value = { url, image, bytes: url.length * 2 + image.naturalWidth * image.naturalHeight * 4 };

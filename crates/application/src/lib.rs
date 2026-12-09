@@ -69,6 +69,9 @@ pub trait LibraryRepository: Send {
     ) -> Result<String, AppError>;
     fn model(&self, asset_id: &str, preview: bool) -> Result<String, AppError>;
     fn cover(&self, asset_id: &str) -> Result<String, AppError>;
+    fn disc(&self, asset_id: &str) -> Result<String, AppError>;
+    fn set_disc(&mut self, edition_id: &str, data_url: &str) -> Result<String, AppError>;
+    fn remove_disc(&mut self, edition_id: &str) -> Result<(), AppError>;
     fn optical_binding(&self, media_token: &str) -> Result<Option<OpticalBinding>, AppError>;
     fn save_optical_binding(
         &mut self,
@@ -381,6 +384,20 @@ impl<R: LibraryRepository> LibraryService<R> {
             return Err(validation("封面标识无效".into()));
         }
         self.repository.cover(&asset_id)
+    }
+    pub fn disc(&self, asset_id: String) -> Result<String, AppError> {
+        if asset_id.len() != 64 || !asset_id.bytes().all(|value| value.is_ascii_hexdigit()) {
+            return Err(validation("碟面标识无效".into()));
+        }
+        self.repository.disc(&asset_id)
+    }
+    pub fn set_disc(&mut self, edition_id: String, data_url: String) -> Result<String, AppError> {
+        request_id(&edition_id)?;
+        self.repository.set_disc(&edition_id, &data_url)
+    }
+    pub fn remove_disc(&mut self, edition_id: String) -> Result<(), AppError> {
+        request_id(&edition_id)?;
+        self.repository.remove_disc(&edition_id)
     }
 }
 fn validate_purchase_edits(edits: &[PurchaseEdit]) -> Result<(), AppError> {

@@ -146,6 +146,34 @@ pub async fn library_cover(
     .await
 }
 #[tauri::command]
+pub async fn library_disc(
+    state: tauri::State<'_, LibraryState>,
+    asset_id: String,
+) -> Result<String, AppError> {
+    run(state.inner().clone(), move |service| service.disc(asset_id)).await
+}
+#[tauri::command]
+pub async fn library_set_disc(
+    state: tauri::State<'_, LibraryState>,
+    edition_id: String,
+    data_url: String,
+) -> Result<String, AppError> {
+    run(state.inner().clone(), move |service| {
+        service.set_disc(edition_id, data_url)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn library_remove_disc(
+    state: tauri::State<'_, LibraryState>,
+    edition_id: String,
+) -> Result<(), AppError> {
+    run(state.inner().clone(), move |service| {
+        service.remove_disc(edition_id)
+    })
+    .await
+}
+#[tauri::command]
 pub async fn library_backups(
     state: tauri::State<'_, LibraryState>,
 ) -> Result<Vec<BackupEntry>, AppError> {

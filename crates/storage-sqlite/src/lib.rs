@@ -6,6 +6,7 @@ pub mod backup_management;
 mod content;
 mod create_music;
 mod deletes;
+mod discs;
 mod trash;
 mod disc_albums;
 mod editions;
@@ -165,6 +166,15 @@ impl LibraryRepository for SqliteLibrary {
     }
     fn cover(&self, asset_id: &str) -> Result<String, AppError> {
         artwork::read(&self.connection, asset_id)
+    }
+    fn disc(&self, asset_id: &str) -> Result<String, AppError> {
+        discs::read(&self.connection, asset_id)
+    }
+    fn set_disc(&mut self, edition_id: &str, data_url: &str) -> Result<String, AppError> {
+        discs::set(&mut self.connection, edition_id, data_url)
+    }
+    fn remove_disc(&mut self, edition_id: &str) -> Result<(), AppError> {
+        discs::remove(&mut self.connection, edition_id)
     }
     fn optical_binding(&self, media_token: &str) -> Result<Option<OpticalBinding>, AppError> {
         optical::binding(&self.connection, media_token)

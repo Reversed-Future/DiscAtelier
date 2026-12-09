@@ -58,6 +58,7 @@ fn read(
             "SELECT c.id,c.edition_id,c.revision,c.added_at,w.category_id,w.title,w.creator,
           e.edition_label,e.barcode,e.catalog_number,c.status,c.acquired_at,p.amount_minor,
           p.currency,p.seller,p.purchase_url,c.storage_location,c.notes,e.revision,e.cover_asset_id,
+          (SELECT asset_id FROM edition_discs WHERE edition_id=e.id),
           (SELECT count(*) FROM active_copies related WHERE related.edition_id=e.id),
           s.provider_id,s.external_id,s.fetched_at,e.model_asset_id,
           (SELECT title FROM model_assets WHERE id=e.model_asset_id)
@@ -80,9 +81,10 @@ fn read(
                     edition_id: edition_id.clone(),
                     edition_revision: row.get(18)?,
                     cover_asset_id: row.get(19)?,
-                    model_asset_id: row.get(24)?,
-                    model_title: row.get(25)?,
-                    edition_copy_count: row.get(20)?,
+                    disc_asset_id: row.get(20)?,
+                    model_asset_id: row.get(25)?,
+                    model_title: row.get(26)?,
+                    edition_copy_count: row.get(21)?,
                     revision: row.get(2)?,
                     added_at: row.get(3)?,
                     edition: EditionDraft {
@@ -106,12 +108,12 @@ fn read(
                         notes: row.get(17)?,
                     },
                     source: row
-                        .get::<_, Option<String>>(21)?
+                        .get::<_, Option<String>>(22)?
                         .map(|provider_id| -> rusqlite::Result<EditionSource> {
                             Ok(EditionSource {
                                 provider_id,
-                                external_id: row.get(22)?,
-                                fetched_at: row.get(23)?,
+                                external_id: row.get(23)?,
+                                fetched_at: row.get(24)?,
                             })
                         })
                         .transpose()?,

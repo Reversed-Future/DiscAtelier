@@ -59,6 +59,9 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   const source = player.snapshot?.source;
   const copyId = source?.mountPoint || '';
   const artwork = useStaticArtwork('cover', copy?.coverAssetId || null);
+  const discArtwork = useStaticArtwork('disc', copy?.discAssetId || null);
+  const display = discArtwork.url ? discArtwork : artwork;
+  const usingDisc = !!discArtwork.url;
 
   useEffect(() => { localStorage.setItem('discatelier.local-repeat', repeat); }, [repeat]);
   useEffect(() => {
@@ -219,8 +222,8 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   return <section className="player-view audio-player" aria-label="本地音乐播放器" aria-busy={closing} data-closing={closing} data-enter="soft">
     <header className="player-header"><button className="text-button" onClick={closePlayer} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
     <div className="audio-body">
-      <div className={`audio-disc${artwork.url ? ' has-artwork' : ''}`} aria-hidden="true">
-        {artwork.url && <img className="audio-disc-artwork" src={artwork.url} alt="" data-loaded="true" draggable={false}/>}
+      <div className={`audio-disc${display.url ? ' has-artwork' : ''}${usingDisc ? ' has-disc-artwork' : ''}`} aria-hidden="true">
+        {display.url && <img className="audio-disc-artwork" src={display.url} alt="" data-loaded="true" draggable={false}/>}
         <span/>
       </div>
       <div className="audio-cd-content">

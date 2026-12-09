@@ -20,12 +20,14 @@ pub fn error(message: impl Into<String>) -> AppError {
 pub enum Mode {
     Barcode,
     Screenshots,
+    Disc,
 }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Payload {
     Barcode { value: String },
     Screenshots { images: Vec<String> },
+    Disc { image: String },
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -74,6 +76,9 @@ impl Session {
                 if images.len() <= self.max_images =>
             {
                 crate::purchase_recognition::images::validate(images)
+            }
+            (Mode::Disc, Payload::Disc { image }) => {
+                crate::purchase_recognition::images::validate(std::slice::from_ref(image))
             }
             _ => Err(error("内容与当前接收入口不符，或条码／图片数量无效。")),
         }

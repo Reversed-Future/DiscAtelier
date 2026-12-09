@@ -86,6 +86,7 @@ mod tests {
             edition_revision: 1,
             edition_copy_count: 1,
             cover_asset_id: None,
+            disc_asset_id: None,
             model_asset_id: None,
             model_title: None,
             revision: 1,

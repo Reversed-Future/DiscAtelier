@@ -137,6 +137,8 @@ pub struct LibraryCopy {
     pub edition_revision: i64,
     pub edition_copy_count: i64,
     pub cover_asset_id: Option<String>,
+    #[serde(default)]
+    pub disc_asset_id: Option<String>,
     pub model_asset_id: Option<String>,
     pub model_title: Option<String>,
     pub revision: i64,
