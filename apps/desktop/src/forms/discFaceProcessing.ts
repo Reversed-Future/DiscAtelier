@@ -357,7 +357,7 @@ export function previewDiscFace(
   return canvas;
 }
 
-function computeAuto(imageData: ImageData) {
+export function computeAuto(imageData: ImageData) {
   const data = imageData.data;
   const hist = new Uint32Array(256);
   const sums = [0, 0, 0];

@@ -1,4 +1,4 @@
-﻿.disc-face-editor-modal {
+.disc-face-editor-modal {
   width: min(1280px, calc(100vw - 8px));
   height: min(820px, calc(100svh - 8px));
   max-width: min(1280px, calc(100vw - 8px));
@@ -25,6 +25,21 @@
 .disc-face-editor-subhead h3 { font-size: 10px; font-family: var(--mono); font-weight: 400; color: var(--muted); letter-spacing: 0.06em; }
 .disc-face-editor-heading .text-button,
 .disc-face-editor-subhead .text-button { font-size: 9px; white-space: nowrap; }
+.disc-face-editor-counter {
+  flex: none;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 7px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.disc-face-editor-counter[data-step="corrected"] { color: var(--ok); }
+.disc-face-editor-point-actions { display: flex; flex-wrap: wrap; gap: 12px; padding: 2px 0 4px; }
+.disc-face-editor-point-actions .text-button { font-size: 9px; padding: 2px 0; }
+.disc-face-editor-residual { margin: 2px 0 0; color: var(--faint); font-family: var(--mono); font-size: 7px; }
+.disc-face-editor-rotation-value { color: var(--faint); font-family: var(--mono); font-size: 8px; }
 .disc-face-editor-sliders { display: grid; grid-template-columns: minmax(0, 1fr); }
 .disc-face-editor-sliders label {
   display: grid;
