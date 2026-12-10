@@ -12,6 +12,7 @@ import type { CoverChange, Descriptor, LibraryCopy } from '../library/types';
 import { library, errorMessage } from '../library/gateway';
 import { Modal } from '../ui/Modal';
 import { CoverField } from './CoverField';
+import { DiscFaceField } from './DiscFaceField';
 import { useModelDraft } from '../models/useModelDraft';
 import { ModelField } from '../models/ModelField';
 import { modelChangeRequest } from '../models/assets';
@@ -98,6 +99,7 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
           <button type="button" className="text-button" onClick={() => setMusicOpen(true)}>管理网易云关联</button>
           {links.selection && <span className="form-note">关联修改将在保存更改后生效</span>}
         </div></>}>{identity}</EditionIdentity>}
+        {!isVideo && <DiscFaceField editionId={item.editionId} assetId={item.discAssetId} onSaved={() => onSaved(edition.categoryId)}/>}
       </> : page === 'discs' || page === 'content' ? <EditionDetails page={page} edition={edition} carriers={carriers} onEdition={setEdition}
         content={content.value} onContent={content.change} metadata={videoDraft} onMetadata={changeVideo} onBusy={setReading} focusDisc={navigation.target.disc} focusWork={navigation.target.work}/>
         : <ModelField value={model} title={item.modelTitle} assetId={item.modelAssetId} actionsHost={modelActionsHost} onChange={setModel} onBusy={setReading} disabled={locked}/>}

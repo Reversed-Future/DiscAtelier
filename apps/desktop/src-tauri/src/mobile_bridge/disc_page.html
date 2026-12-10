@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#121212"><meta name="color-scheme" content="dark"><meta name="referrer" content="no-referrer"><title>拍摄碟面 · DiscAtelier</title><link rel="stylesheet" href="/disc.css"></head>
+<body><main>
+  <header><span class="mark" aria-hidden="true">◉</span><span>DiscAtelier<span class="muted">.</span></span><span class="connection" id="status-text">连接中</span></header>
+  <h1>拍摄碟面</h1>
+  <p class="muted">手机只负责拍照。照片通过同一 Wi-Fi 发回电脑，碟沿校正、旋转、白平衡和材质清晰度都在电脑上完成。</p>
+
+  <section class="capture">
+    <div class="disc-stage" id="stage">
+      <div class="stage-empty" id="empty">
+        <span class="ghost-disc" aria-hidden="true"></span>
+        <strong>还没有照片</strong>
+        <span>把光碟放在深色台面上，尽量取出透明盒</span>
+      </div>
+      <canvas id="result" hidden></canvas>
+      <div class="processing" id="processing" hidden><span class="spin"></span><span>正在读取照片…</span></div>
+      <div class="success" id="success" hidden>
+        <span class="success-mark">✓</span>
+        <strong>照片已发送到电脑</strong>
+        <p>回到 DiscAtelier，在电脑上调整碟面；关闭本页即可。</p>
+      </div>
+    </div>
+
+    <button id="shoot" class="primary" type="button">拍摄碟面</button>
+    <input id="file" type="file" accept="image/*" capture="environment" hidden>
+    <p id="hint" class="muted small">拍摄时让碟面完整居中，避免闪光灯直射；透明盒会产生反光。发送后不会在手机上做裁切。</p>
+    <p id="send-note" class="muted small"></p>
+  </section>
+
+  <footer>
+    <button id="send" class="primary" type="button" disabled>发送到电脑</button>
+    <p class="muted small">仅传到本次连接的电脑，不会自动保存收藏。局域网 HTTP 传输，请使用可信 Wi-Fi。</p>
+  </footer>
+</main><div class="toast" id="toast" role="status"></div><script src="/disc.js"></script></body></html>

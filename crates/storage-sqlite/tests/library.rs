@@ -371,7 +371,7 @@ fn schema_20_gains_empty_tags_without_reimporting_old_media() {
     old.create(request()).unwrap();
     drop(old);
     let db = rusqlite::Connection::open(dir.join("library.sqlite3")).unwrap();
-    db.execute_batch("DROP TABLE tag_presets; DROP TABLE edition_tags; DELETE FROM schema_migrations WHERE version>=21; PRAGMA user_version=20;").unwrap();
+    db.execute_batch("DROP TABLE IF EXISTS edition_discs; DROP TABLE tag_presets; DROP TABLE edition_tags; DELETE FROM schema_migrations WHERE version>=21; PRAGMA user_version=20;").unwrap();
     drop(db);
     std::fs::write(dir.join("local-files.json"), b"obsolete sidecar").unwrap();
     let service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());

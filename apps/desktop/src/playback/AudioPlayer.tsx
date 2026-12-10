@@ -22,26 +22,30 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
   const { metadata, linked, currentMetadata, currentLink, title: currentTitle } = player.cd;
   const { copy: linkedCopy, tracks: linkedTracks, resolving } = linked;
   const artwork = useStaticArtwork('cover', linkedCopy?.coverAssetId || null);
+  const discArtwork = useStaticArtwork('disc', linkedCopy?.discAssetId || null);
+  const display = discArtwork.url ? discArtwork : artwork;
+  const displayId = discArtwork.url ? linkedCopy?.discAssetId : linkedCopy?.coverAssetId;
+  const usingDisc = !!discArtwork.url;
   const [artworkLoaded, setArtworkLoaded] = useState('');
   const [imageReady, setImageReady] = useState('');
   const artworkImage = useRef<HTMLImageElement>(null);
   const artworkStarted = useRef(0);
-  const coverLoading = !!linkedCopy?.coverAssetId && !artwork.failed && (!artwork.url || artworkLoaded !== artwork.url);
+  const coverLoading = !!displayId && !display.failed && (!display.url || artworkLoaded !== display.url);
   useEffect(() => {
     artworkStarted.current = performance.now();
     setImageReady('');
     setArtworkLoaded('');
-  }, [artwork.url]);
+  }, [display.url]);
   useEffect(() => {
     const image = artworkImage.current;
-    if (artwork.url && image?.complete && image.naturalWidth > 0) setImageReady(artwork.url);
-  }, [artwork.url]);
+    if (display.url && image?.complete && image.naturalWidth > 0) setImageReady(display.url);
+  }, [display.url]);
   useEffect(() => {
-    if (!artwork.url || imageReady !== artwork.url) return;
+    if (!display.url || imageReady !== display.url) return;
     const remaining = Math.max(0, 360 - (performance.now() - artworkStarted.current));
-    const timer = setTimeout(() => setArtworkLoaded(artwork.url), remaining);
+    const timer = setTimeout(() => setArtworkLoaded(display.url), remaining);
     return () => clearTimeout(timer);
-  }, [artwork.url, imageReady]);
+  }, [display.url, imageReady]);
   useEffect(() => {
     let active = true;
     setTracks([]); setError('');
@@ -59,9 +63,9 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
   return <section className="player-view audio-player" aria-label="CD 播放器" aria-busy={closing} data-closing={closing} data-enter="soft">
     <header className="player-header"><button className="text-button" onClick={() => void close()} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
     <div className="audio-body">
-      <div className={`audio-disc${artwork.url ? ' has-artwork' : ''}${coverLoading ? ' is-loading' : ''}`} aria-hidden="true">
-        {artwork.url && <img ref={artworkImage} className="audio-disc-artwork" src={artwork.url} alt="" draggable={false}
-          data-loaded={artworkLoaded === artwork.url} onLoad={() => setImageReady(artwork.url)}/>}
+      <div className={`audio-disc${display.url ? ' has-artwork' : ''}${usingDisc ? ' has-disc-artwork' : ''}${coverLoading ? ' is-loading' : ''}`} aria-hidden="true">
+        {display.url && <img ref={artworkImage} className="audio-disc-artwork" src={display.url} alt="" draggable={false}
+          data-loaded={artworkLoaded === display.url} onLoad={() => setImageReady(display.url)}/>}
         <span/>
       </div>
       <div className="audio-cd-content">

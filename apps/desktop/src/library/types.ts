@@ -12,6 +12,7 @@ export interface CopyDraft {
 export interface LibraryCopy {
   id: string; editionId: string; revision: number; addedAt: string;
   editionRevision: number; editionCopyCount: number; coverAssetId: string | null;
+  discAssetId: string | null;
   modelAssetId: string | null; modelTitle: string | null;
   edition: EditionDraft; copy: CopyDraft;
   source: EditionSource | null;
@@ -57,6 +58,9 @@ export interface LibraryGateway {
   updateEdition(request: UpdateEdition, content?: import('../metadata/gateway').EditionContent | null, musicLinks?: import('../integrations/gateway').MusicLinkSelection | null): Promise<string>;
   model(assetId: string, preview: boolean): Promise<string>;
   cover(assetId: string): Promise<string>;
+  disc(assetId: string): Promise<string>;
+  setDisc(editionId: string, dataUrl: string): Promise<string>;
+  removeDisc(editionId: string): Promise<void>;
   backup(): Promise<string>;
 }
 export interface BackupEntry { path: string; name: string; byteLength: number }
