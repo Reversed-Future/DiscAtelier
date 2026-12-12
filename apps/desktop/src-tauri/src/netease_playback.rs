@@ -21,6 +21,7 @@ pub async fn netease_play(
     window: tauri::WebviewWindow,
     edition_id: String,
     song_id: u64,
+    resume_seconds: Option<f64>,
     guard: Option<crate::playback::PlaybackGuard>,
 ) -> Result<PlaybackSnapshot, AppError> {
     let library = window.state::<LibraryState>().inner().clone();
@@ -114,6 +115,7 @@ pub async fn netease_play(
             video_window,
             source,
             stream.url,
+            resume_seconds.unwrap_or_default(),
             checkpoint,
         )?;
         let session = PlaybackSession::Vlc(session);

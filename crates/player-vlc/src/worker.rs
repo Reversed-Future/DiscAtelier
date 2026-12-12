@@ -76,13 +76,14 @@ pub fn run(
     receiver: mpsc::Receiver<Request>,
     checkpoint: Checkpoint,
     cancelled: Arc<AtomicBool>,
+    restore_engine: bool,
     #[cfg(feature = "rife-preview")] frames: Arc<Mutex<crate::frame_rate::Window>>,
 ) {
     let mut publication = Publication {
         shared,
         checkpoint,
         bookmark: None,
-        awaiting_resume: start.title.is_some() || (start.seconds > 0.0 && snapshot.source.media_token != "local-video"),
+        awaiting_resume: start.title.is_some() || (start.seconds > 0.0 && !restore_engine),
     };
     let result = Player::open(
         &start.path,
@@ -96,7 +97,7 @@ pub fn run(
         false,
         (start.dvd || start.bluray_direct || snapshot.source.media_token == "local-video")
             .then_some(snapshot.session_id.as_str()),
-        (snapshot.source.media_token == "local-video" && start.seconds > 0.0).then_some(&snapshot),
+        restore_engine.then_some(&snapshot),
     )
     .and_then(|player| {
         let result = playing(
@@ -106,6 +107,7 @@ pub fn run(
             &mut publication,
             receiver,
             &cancelled,
+            restore_engine,
             #[cfg(feature = "rife-preview")]
             &frames,
         );
@@ -172,6 +174,7 @@ fn playing(
     publication: &mut Publication,
     receiver: mpsc::Receiver<Request>,
     cancelled: &AtomicBool,
+    restore_engine: bool,
     #[cfg(feature = "rife-preview")] frames: &Mutex<crate::frame_rate::Window>,
 ) -> Result<(), AppError> {
     let api = &player.api;
@@ -188,10 +191,9 @@ fn playing(
     let mut progress = PlaybackProgress::default();
     let mut resume = start.title.map(|title| TitleResume::new(title, start.seconds));
     let mut loaded = false;
-    let mut cd_resume = !start.dvd && start.seconds > 0.0 && snapshot.source.media_token != "local-video";
+    let mut pending_seek = !start.dvd && start.seconds > 0.0 && !restore_engine;
     let watched_before = snapshot.watched_seconds;
-    let mut restore = (snapshot.source.media_token == "local-video" && start.seconds > 0.0)
-        .then(|| snapshot.clone());
+    let mut restore = restore_engine.then(|| snapshot.clone());
     let music = crate::audio_fade::music(&snapshot.source) && !start.silent;
     let menu_session = start.bluray_menu || start.dvd;
     let mut menu_reopens = 0u32;
@@ -347,7 +349,7 @@ fn playing(
                 Step::Wait => {}
             }
         }
-        if cd_resume && loaded && snapshot.seekable && snapshot.duration_seconds.is_some() {
+        if pending_seek && loaded && snapshot.seekable && snapshot.duration_seconds.is_some() {
             player.control(
                 PlaybackControl::Seek {
                     seconds: start
@@ -357,13 +359,13 @@ fn playing(
                 snapshot,
             )?;
             progress.reset_sample();
-            cd_resume = false;
+            pending_seek = false;
             publication.awaiting_resume = false;
         }
-        if cd_resume && started.elapsed() > Duration::from_secs(60) {
-            return Err(ffi::error("光盘续播超时，请从头播放。"));
+        if pending_seek && started.elapsed() > Duration::from_secs(60) {
+            return Err(ffi::error("恢复播放位置超时，请从头播放。"));
         }
-        snapshot.phase = if !loaded || resume.is_some() || cd_resume || restore.is_some() {
+        snapshot.phase = if !loaded || resume.is_some() || pending_seek || restore.is_some() {
             PlaybackPhase::Loading
         } else if snapshot.paused {
             PlaybackPhase::Paused

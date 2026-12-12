@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        origin: ${{ fromJSON(inputs.legacy && '["0.6.6","0.7.0","0.6.6-to-0.7.0"]' || '["0.8.0"]') }}
+        origin: ${{ fromJSON(inputs.legacy && '["0.6.6","0.7.0","0.6.6-to-0.7.0"]' || '["0.8.1"]') }}
         package: [setup, update]
     steps:
       - uses: actions/checkout@v7.0.1

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { netease } from '../integrations/gateway';
 import { errorMessage } from '../library/gateway';
-import { isActive, type Control, type Snapshot } from './gateway';
+import { isActive, type Control, type HistoryStart, type Snapshot } from './gateway';
 import { emptyHistory, historyKey, nextSong, parseHistory, rememberAlbum, type RepeatMode } from './musicQueue';
 
 import { collectionQueue } from './collectionQueue';
@@ -18,7 +18,7 @@ async function readQueue(editionId: string, songId: number) {
 
 interface Engine {
   snapshot: Snapshot | null; busy: boolean;
-  start(editionId: string, songId: number, transportSession?: string): Promise<boolean>;
+  start(editionId: string, songId: number, transportSession?: string, bookmark?: HistoryStart): Promise<boolean>;
   control(control: Control): Promise<boolean>;
 }
 export function useMusicQueue(engine: Engine) {
@@ -32,20 +32,20 @@ export function useMusicQueue(engine: Engine) {
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => { try { localStorage.setItem(historyKey, JSON.stringify(history)); } catch { /* Playback remains usable without persistent UI history. */ } }, [history]);
 
-  async function start(editionId: string, songId: number, transportSession?: string) {
+  async function start(editionId: string, songId: number, transportSession?: string, bookmark?: HistoryStart) {
     if (pending.current || latest.current.engine.busy) return false;
     pending.current = true; setBusy(true); setError('');
     try {
       const current = latest.current.engine.snapshot;
       if (current && isActive(current.phase) && current.source.mountPoint === editionId
         && current.source.playlist === `netease-song:${songId}`) {
-        return await latest.current.engine.start(editionId, songId, transportSession);
+        return await latest.current.engine.start(editionId, songId, transportSession, bookmark);
       }
       // Refresh saved metadata on every selection; deleted/relinked albums cannot play stale URLs.
       const row = await readQueue(editionId, songId);
       if (!live.current) return false;
       if (!row) throw new Error('歌曲关联已改变，请重新打开收藏资料。');
-      const success = await latest.current.engine.start(editionId, songId, transportSession);
+      const success = await latest.current.engine.start(editionId, songId, transportSession, bookmark);
       if (!live.current) return success;
       if (success) {
         setHistory(value => ({ ...value, albums: rememberAlbum(value.albums, row) }));

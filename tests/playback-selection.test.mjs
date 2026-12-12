@@ -11,6 +11,14 @@ const dvd = { mountPoint: 'F:', mediaToken: 'dvd-1', playlist: 'dvd-menu' };
 const session = source => ({ source, title: '当前内容', sessionId: 'session-1', dvdTitle: 3 });
 const unexpected = () => assert.fail('Unexpected confirmation');
 
+test('selecting an older history row for the same file preserves that row’s starting point', async () => {
+  const playing = session(local);
+  assert.equal(await choosePlayback(playing, { ...local, historySessionId: playing.sessionId }, true, unexpected), 'resume');
+  const older = { ...local, historySessionId: 'older' };
+  assert.equal(await choosePlayback(playing, older, true, () => true), 'start');
+  assert.equal(await choosePlayback(playing, older, true, () => false), 'cancel');
+});
+
 test('resumes the current source and asks before switching between all supported source types', async () => {
   const sources = [disc, dvd, cd, local, audio, online];
   for (const from of sources) {

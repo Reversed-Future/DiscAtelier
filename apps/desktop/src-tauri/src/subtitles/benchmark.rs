@@ -1,4 +1,4 @@
-use super::{error, models, resident::Resident, Jobs};
+use super::{catalog::Backend, error, models, resident::Resident, Jobs};
 use crate::data_location::DataLocation;
 use discatelier_contracts::AppError;
 use std::{
@@ -22,12 +22,21 @@ pub struct Report {
     seconds: u64,
 }
 
-fn measure(dir: &Path, model: &Path, stop: &AtomicBool) -> Result<Report, AppError> {
-    let pcm = std::fs::read(dir.join("benchmark.pcm")).map_err(|_| error("缺少听译测试样本。"))?;
+fn measure(
+    dir: &Path,
+    model: &Path,
+    backend: Backend,
+    stop: &AtomicBool,
+) -> Result<Report, AppError> {
+    let pcm = if backend == Backend::Anime {
+        include_bytes!("../../../../../crates/whisper-worker/fixtures/benchmark-ja.pcm").to_vec()
+    } else {
+        std::fs::read(dir.join("benchmark.pcm")).map_err(|_| error("缺少听译测试样本。"))?
+    };
     if pcm.len() != 384000 {
         return Err(error("听译测试样本不完整。"));
     }
-    let resident = Resident::default();
+    let resident = Resident::new(backend);
     let begin = Instant::now();
     let first = resident.recognize(dir, model, "en", &pcm, 0, 0, stop)?;
     let first_ms = begin.elapsed().as_millis() as u64;
@@ -48,8 +57,10 @@ pub async fn subtitle_benchmark(
     app: tauri::AppHandle,
     directory: tauri::State<'_, DataLocation>,
     jobs: tauri::State<'_, Jobs>,
+    downloads: tauri::State<'_, super::download::Download>,
     id: String,
 ) -> Result<Report, AppError> {
+    let _model_files = downloads.lock()?;
     let dir = app
         .path()
         .resource_dir()
@@ -58,6 +69,7 @@ pub async fn subtitle_benchmark(
     let mut p = models::read(&directory.0)?;
     p.model = id;
     let model = models::selected(&directory.0, &p)?;
+    let backend = models::model(&p.model)?.backend();
     let stop = Arc::new(AtomicBool::new(false));
     {
         let mut active = ACTIVE.lock().map_err(|_| error("测试服务不可用。"))?;
@@ -74,7 +86,8 @@ pub async fn subtitle_benchmark(
         }
         *active = Some(stop.clone());
     }
-    let result = tauri::async_runtime::spawn_blocking(move || measure(&dir, &model, &stop)).await;
+    let result =
+        tauri::async_runtime::spawn_blocking(move || measure(&dir, &model, backend, &stop)).await;
     if let Ok(mut active) = ACTIVE.lock() {
         *active = None;
     }
@@ -94,6 +107,13 @@ pub fn subtitle_benchmark_cancel() {
 fn real_benchmark() {
     let dir = std::env::var_os("SUBTITLE_WORKERS").unwrap();
     let model = std::env::var_os("SUBTITLE_TEST_MODEL").unwrap();
-    let result = measure(Path::new(&dir), Path::new(&model), &AtomicBool::new(false)).unwrap();
+    let id = std::env::var("SUBTITLE_TEST_ID").unwrap_or_else(|_| "base".into());
+    let result = measure(
+        Path::new(&dir),
+        Path::new(&model),
+        models::model(&id).unwrap().backend(),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
     println!("{result:?}");
 }

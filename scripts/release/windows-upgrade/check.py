@@ -120,10 +120,10 @@ if len(origins) == 2:
     launch(app, "migration-error")
     assert snapshot() == before
 if target:
-    if package == "update" and origins in (["0.7.1"], ["0.8.0"]):
+    if package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"]):
         check_components(app.parent)
     assert install(target, package) == app
-    if package == "update" and origins in (["0.7.1"], ["0.8.0"]):
+    if package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"]):
         check_components(app.parent)
     if tuple(map(int, target.split("."))) >= (0, 8, 1):
         plugin = app.parent / "vlc/plugins/stream_filter/libatelier_playlist_seek_plugin.dll"

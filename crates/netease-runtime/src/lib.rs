@@ -2,6 +2,8 @@
 mod failure;
 #[cfg(windows)]
 mod job;
+#[cfg(windows)]
+pub use job::Job as ChildProcessJob;
 mod process;
 #[cfg(test)]
 mod tests;

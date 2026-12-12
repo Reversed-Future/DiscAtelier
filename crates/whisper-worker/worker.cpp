@@ -103,7 +103,9 @@ int wmain(int argc, wchar_t **argv) {
     if (std::wstring(argv[3])==L"vad") return detect(model.c_str());
     const auto language=std::filesystem::path(argv[2]).u8string();
     auto params=whisper_context_default_params();
-    params.use_gpu=std::wstring(argv[3])==L"gpu";
+    const std::wstring mode(argv[3]);
+    const bool anime = mode == L"anime-gpu" || mode == L"anime-cpu";
+    params.use_gpu = mode == L"gpu" || mode == L"anime-gpu";
     std::string device="CPU";
     if (params.use_gpu) {
         int index=0;
@@ -133,7 +135,11 @@ int wmain(int argc, wchar_t **argv) {
         p.n_threads=std::clamp<int>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)/2,2,8);
         p.no_context=true;
         p.print_progress=p.print_realtime=p.print_timestamps=false;
-        p.token_timestamps=true;
+        // Anime Whisper is trained for plain text. Predicting timestamp tokens
+        // introduces junk prefixes. The caller supplies the utterance bounds.
+        p.no_timestamps=anime;
+        p.single_segment=anime;
+        p.token_timestamps=!anime;
         p.offset_ms=header[1];
         p.greedy.best_of=1;
         p.suppress_nst=true;

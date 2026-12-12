@@ -11,9 +11,10 @@ import { AudioContentTabs } from './AudioContentTabs';
 import { QueueTrackButton } from './QueueTrackButton';
 import { cdTitle } from './linkedLyricSong';
 import { useSystemMediaSource } from './useSystemMediaSource';
+import type { CdDiscOrigin } from './CdDiscSwitch';
 import { useSpacePause } from './useSpacePause';
 
-export function AudioPlayer({ player }: { player: PlaybackController }) {
+export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackController; onSwitchDisc?(origin: CdDiscOrigin): void }) {
   useSpacePause(player, player.open);
   const [tracks, setTracks] = useState<CdTrack[]>([]);
   const [error, setError] = useState('');
@@ -57,7 +58,11 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
   useSystemMediaSource(player, { title: currentTitle || '', artist: currentMetadata?.artist || linkedCopy?.edition.creator || '', album: currentMetadata?.album || linkedCopy?.edition.title || '', coverAssetId: linkedCopy?.coverAssetId || undefined, previous: current > 0 ? () => play(current - 1, player.snapshot?.sessionId) : undefined, next: current >= 0 && current < tracks.length - 1 ? () => play(current + 1, player.snapshot?.sessionId) : undefined });
   if (!player.open) return null;
   return <section className="player-view audio-player" aria-label="CD 播放器" aria-busy={closing} data-closing={closing} data-enter="soft">
-    <header className="player-header"><button className="text-button" onClick={() => void close()} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
+    <header className="player-header"><button className="text-button" onClick={() => void close()} disabled={closing || player.busy}><Icon name="back"/>返回</button>
+      {onSwitchDisc && linkedCopy && linkedCopy.edition.media.filter(row => row.carrierId === 'cd').length > 1 &&
+        <button type="button" className="text-button" disabled={closing || player.busy}
+          onClick={() => onSwitchDisc({ copy: linkedCopy, discKey: player.cd.discKey })}><Icon name="disc"/>切换碟片</button>}
+    </header>
     <div className="audio-body">
       <div className={`audio-disc${artwork.url ? ' has-artwork' : ''}${coverLoading ? ' is-loading' : ''}`} aria-hidden="true">
         {artwork.url && <img ref={artworkImage} className="audio-disc-artwork" src={artwork.url} alt="" draggable={false}

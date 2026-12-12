@@ -1,6 +1,7 @@
 //! One serialized worker per recognition session. Closing a session frees its
 //! model and GPU buffers. A failed GPU request retries the same PCM on CPU.
 use super::{
+    catalog::Backend,
     error,
     timing::{parse, Cue},
 };
@@ -49,28 +50,6 @@ impl Worker {
         }
         Err("任务取消".into())
     }
-    fn launch(
-        dir: &Path,
-        model: &Path,
-        language: &str,
-        gpu: bool,
-        stop: &AtomicBool,
-    ) -> Result<Self, String> {
-        let exe = if gpu {
-            "atelier-speech-vulkan.exe"
-        } else {
-            "atelier-speech-cpu.exe"
-        };
-        Self::spawn(
-            dir,
-            exe,
-            model,
-            language,
-            if gpu { "gpu" } else { "cpu" },
-            stop,
-        )
-    }
-
     fn spawn(
         dir: &Path,
         exe: &str,
@@ -79,7 +58,7 @@ impl Worker {
         mode: &str,
         stop: &AtomicBool,
     ) -> Result<Self, String> {
-        let gpu = mode == "gpu";
+        let gpu = matches!(mode, "gpu" | "anime-gpu");
         let mut child = Command::new(dir.join(exe))
             .arg(model)
             .arg(language)
@@ -114,7 +93,7 @@ impl Worker {
         };
         w.device = String::from_utf8_lossy(&w.line(stop)?).trim().to_owned();
         if (gpu && !w.device.starts_with("Vulkan"))
-            || (mode == "cpu" && w.device != "CPU")
+            || (matches!(mode, "cpu" | "anime-cpu") && w.device != "CPU")
             || (mode == "vad" && w.device != "Silero")
         {
             return Err("设备初始化失败".into());
@@ -221,7 +200,86 @@ impl Detector {
 }
 
 #[derive(Default)]
-pub struct Resident(Mutex<Option<Worker>>);
+pub struct Resident {
+    backend: Backend,
+    slot: Mutex<Option<Session>>,
+}
+enum Session {
+    Whisper(Worker),
+    Qwen {
+        worker: super::qwen::Session,
+        gpu: bool,
+    },
+}
+impl Session {
+    fn launch(
+        backend: Backend,
+        dir: &Path,
+        model: &Path,
+        lang: &str,
+        gpu: bool,
+        stop: &AtomicBool,
+    ) -> Result<Self, String> {
+        if backend == Backend::Qwen {
+            return super::qwen::Session::launch(model, lang, gpu, stop)
+                .map(|worker| Self::Qwen { worker, gpu });
+        }
+        let exe = if gpu {
+            "atelier-speech-vulkan.exe"
+        } else {
+            "atelier-speech-cpu.exe"
+        };
+        let mode = match (backend, gpu) {
+            (Backend::Anime, true) => "anime-gpu",
+            (Backend::Anime, false) => "anime-cpu",
+            (_, true) => "gpu",
+            (_, false) => "cpu",
+        };
+        Worker::spawn(
+            dir,
+            exe,
+            model,
+            if backend == Backend::Anime {
+                "ja"
+            } else {
+                lang
+            },
+            mode,
+            stop,
+        )
+        .map(Self::Whisper)
+    }
+    fn gpu(&self) -> bool {
+        match self {
+            Self::Whisper(w) => w.gpu,
+            Self::Qwen { gpu, .. } => *gpu,
+        }
+    }
+    fn device(&self) -> &str {
+        match self {
+            Self::Whisper(w) => &w.device,
+            Self::Qwen { gpu: true, .. } => "Vulkan · Qwen3-ASR",
+            Self::Qwen { .. } => "CPU · Qwen3-ASR",
+        }
+    }
+    fn recognize(
+        &mut self,
+        pcm: &[u8],
+        offset: u32,
+        start: u64,
+        stop: &AtomicBool,
+    ) -> Result<Vec<Cue>, String> {
+        match self {
+            Self::Whisper(w) => parse(
+                &w.request(pcm, offset, stop)?,
+                start,
+                pcm.len() as f64 / 32000.,
+            )
+            .map_err(|e| e.message),
+            Self::Qwen { worker, .. } => worker.recognize(pcm, offset, start, stop),
+        }
+    }
+}
 pub struct Measurement {
     pub device: String,
     pub load_ms: u64,
@@ -229,16 +287,39 @@ pub struct Measurement {
     pub cues: Vec<Cue>,
 }
 impl Resident {
+    pub(super) fn new(backend: Backend) -> Self {
+        Self {
+            backend,
+            slot: Mutex::default(),
+        }
+    }
+    pub(super) fn backend(&self) -> Backend {
+        self.backend
+    }
+
     pub fn preload(&self, dir: &Path, model: &Path, language: &str, stop: &AtomicBool) {
-        let Ok(mut slot) = self.0.lock() else { return };
-        if slot.is_some() || stop.load(Ordering::Acquire) { return; }
+        let Ok(mut slot) = self.slot.lock() else {
+            return;
+        };
+        if slot.is_some() || stop.load(Ordering::Acquire) {
+            return;
+        }
         let begin = Instant::now();
         for gpu in [true, false] {
-            if stop.load(Ordering::Acquire) { return; }
-            if let Ok(worker) = Worker::launch(dir, model, language, gpu, stop) {
-                crate::logging::write("info", "whisper", &format!(
-                    "光盘听译预热 {} load={}ms", worker.device, begin.elapsed().as_millis()
-                ), None);
+            if stop.load(Ordering::Acquire) {
+                return;
+            }
+            if let Ok(worker) = Session::launch(self.backend, dir, model, language, gpu, stop) {
+                crate::logging::write(
+                    "info",
+                    "whisper",
+                    &format!(
+                        "光盘听译预热 {} load={}ms",
+                        worker.device(),
+                        begin.elapsed().as_millis()
+                    ),
+                    None,
+                );
                 *slot = Some(worker);
                 return;
             }
@@ -256,8 +337,8 @@ impl Resident {
         start: u64,
         stop: &AtomicBool,
     ) -> Result<Measurement, AppError> {
-        let mut slot = self.0.lock().map_err(|_| error("识别进程不可用。"))?;
-        let mut gpu = slot.as_ref().is_none_or(|w| w.gpu);
+        let mut slot = self.slot.lock().map_err(|_| error("识别进程不可用。"))?;
+        let mut gpu = slot.as_ref().is_none_or(|w| w.gpu());
         let launch = Instant::now();
         let cold = slot.is_none();
         loop {
@@ -266,16 +347,21 @@ impl Resident {
             }
             let result = (|| -> Result<_, String> {
                 if slot.is_none() {
-                    *slot = Some(Worker::launch(dir, model, language, gpu, stop)?)
+                    *slot = Some(Session::launch(
+                        self.backend,
+                        dir,
+                        model,
+                        language,
+                        gpu,
+                        stop,
+                    )?)
                 }
                 let worker = slot.as_mut().unwrap();
                 let load_ms = launch.elapsed().as_millis() as u64;
                 let infer = Instant::now();
-                let bytes = worker.request(pcm, offset, stop)?;
+                let cues = worker.recognize(pcm, offset, start, stop)?;
                 let infer_ms = infer.elapsed().as_millis() as u64;
-                let cues =
-                    parse(&bytes, start, pcm.len() as f64 / 32000.).map_err(|e| e.message)?;
-                let device = worker.device.clone();
+                let device = worker.device().to_owned();
                 crate::logging::write("info","whisper",&format!(
                     "{device} cold={cold} load={load_ms}ms inference={infer_ms}ms start={start}s cues={}",cues.len()),None);
                 Ok(Measurement {
@@ -293,7 +379,7 @@ impl Resident {
                         return Err(error("字幕任务已切换。"));
                     }
                     if !gpu {
-                        return Err(error(format!("Whisper CPU 识别失败，{reason}。")));
+                        return Err(error(format!("CPU 识别失败，{reason}。")));
                     }
                     crate::logging::write(
                         "warn",

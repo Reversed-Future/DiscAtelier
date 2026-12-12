@@ -16,5 +16,5 @@ export function useCdPlayback(snapshot: Snapshot | null) {
   const currentLink = linked.tracks[number - 1];
   const nativeTitle = snapshot?.title === `${source?.label} · 曲目 ${number}` ? null : snapshot?.title;
   const title = number ? cdTitle(number, currentMetadata?.title || nativeTitle, currentLink?.title) : undefined;
-  return { metadata, linked, currentMetadata, currentLink, title };
+  return { metadata, linked, discKey: link?.discKey ?? null, currentMetadata, currentLink, title };
 }

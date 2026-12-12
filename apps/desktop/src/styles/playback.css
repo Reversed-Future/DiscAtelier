@@ -99,6 +99,10 @@ input.playback-volume-range:focus, input.playback-volume-range:focus-visible { b
 .playback-history-row:last-child { border-bottom: 0; }
 .playback-history-meta { display: flex; gap: 16px; margin-top: 10px; }
 .playback-history-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 7px; }
+.history-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.history-actions button:first-child:not(:only-child) { color: var(--muted); }
+.playback-history-bottom { flex-wrap: wrap; }
+.history-actions { margin-inline-start: auto; }
 .playback-return { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #191919; border: 1px solid var(--line); padding: 10px 18px; border-radius: 3px; max-width: 65vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; z-index: 5; }
 .playback-return { opacity: 1; transition: opacity 180ms cubic-bezier(.23,1,.32,1); }
 .playback-controls { opacity: 1; transition: opacity 180ms cubic-bezier(.23,1,.32,1); @starting-style { opacity: 0; } }

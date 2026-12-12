@@ -1,7 +1,7 @@
 {
   "build": {
     "beforeBuildCommand": "npm run build:release",
-    "frontendDist": "../dist-release/0.8.1"
+    "frontendDist": "../dist-release/0.8.2"
   },
   "bundle": {
     "active": true,
@@ -23,9 +23,7 @@
       "../../../artifacts/mpv-runtime/": "mpv/",
       "../../../artifacts/speech-runtime/": "whisper/",
       "../../../artifacts/java-runtime-8u504b01/jdk8u504-b01-jre/": "jre/",
-      "resources/aacs/": "aacs/",
-      "resources/aacs/libaacs.dll": "vlc/libaacs.dll",
-      "resources/aacs/libbdplus.dll": "vlc/libbdplus.dll"
+      "resources/aacs/": "aacs/"
     },
     "windows": {
       "allowDowngrades": false,

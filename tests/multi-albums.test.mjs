@@ -16,6 +16,7 @@ test('physical order overrides digital album association order and excludes digi
   const extra = linked(200,'AM',[song(99,'Digital bonus'),...am.album.tracks]);
   const queue = collectionQueue('physical',12,[extra,pm],[],rows);
   assert.deepEqual(queue.tracks.map(t=>t.id),[11,12,21,22]);
+  assert.deepEqual(queue.tracks.map(track => track.disc), ['1', '1', '2', '2']);
   assert.equal(nextSong(queue,12,'list'),21);
   assert.equal(nextSong(queue,22,'list'),11);
   assert.equal(nextSong(queue,12,'one',1,true),12);

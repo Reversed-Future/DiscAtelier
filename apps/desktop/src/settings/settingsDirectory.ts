@@ -29,7 +29,7 @@ export const settingsGroups = [
     { id: 'subtitles', label: '视频字幕', icon: 'list', sections: [
       { id: 'appearance', label: '字幕外观', keywords: '字号 大小 背景 透明度 位置 预览 原片 外挂 PGS OCR' },
       { id: 'speech', label: '对白听译', keywords: 'AI 字幕 识别 语言 原文 双语 中文 翻译 人声检测 Silero VAD 整句显示 智能渐显 实验性' },
-      { id: 'models', label: 'Whisper 模型', keywords: 'AI 字幕 下载 卸载 导入 Hugging Face HF-Mirror Tiny Base Small Medium Large Turbo' },
+      { id: 'models', label: '听译模型', keywords: 'AI 字幕 下载 卸载 导入 Hugging Face HF-Mirror Whisper Tiny Base Small Medium Large Turbo Anime Qwen3 ASR' },
     ] },
     { id: 'audio', label: '音效均衡器', icon: 'volume', sections: [
       { id: 'equalizer', label: '均衡器 · VLC', keywords: 'EQ 频段 预设 增益' },

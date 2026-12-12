@@ -11,6 +11,7 @@ import { Icon } from '../ui/Icon';
 import { PlaybackControls } from './PlaybackControls';
 import { usePlaybackLayer } from './usePlaybackLayer';
 import type { PlaybackController } from './usePlayback';
+import { useAudioDiscBrowser } from './useAudioDiscBrowser';
 import { AudioContentTabs } from './AudioContentTabs';
 import { QueueHistoryPages } from './QueueHistoryPages';
 import { QueueTrackButton } from './QueueTrackButton';
@@ -32,7 +33,7 @@ function trackTitle(binding: LocalBinding) {
   const parts = binding.label.split(' · ');
   return parts.length > 2 ? parts[parts.length - 1] : binding.path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || binding.label;
 }
-interface QueueTrack { binding: LocalBinding | null; title: string; number: number | null; order: number }
+interface QueueTrack { disc: string; discKey?: string; binding: LocalBinding | null; title: string; number: number | null; order: number }
 
 export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   useSpacePause(player, player.open);
@@ -109,7 +110,7 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
     });
     if (!contentReady) return [];
     if (!albumTracks.length) {
-      return sorted.map((binding, index) => ({ binding, title: trackTitle(binding), number: binding.track ?? index + 1, order: index }));
+      return sorted.map((binding, index) => ({ binding, disc: binding.disc ?? '', title: trackTitle(binding), number: binding.track ?? index + 1, order: index }));
     }
     const used = new Set<number>();
     const matched = new Map<number, LocalBinding>();
@@ -141,15 +142,22 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
     // The queue is the album itself. Tracks without a matched local file stay
     // visible as disabled placeholders instead of pulling in the whole folder.
     return albumTracks.map(entry => ({
+      disc: entry.disc === 'unassigned' || entry.medium === 'video' || (entry.discNumber && ['dvd', 'bd'].includes(copy?.edition.media[entry.discNumber - 1]?.carrierId ?? '')) ? '' : String(entry.discNumber ?? entry.disc),
+      discKey: entry.disc,
       binding: matched.get(entry.order) || null,
       title: entry.title || `曲目 ${entry.number ?? entry.order + 1}`,
       number: entry.number,
       order: entry.order,
     }));
-  }, [bindings, albumTracks, contentReady]);
+  }, [bindings, albumTracks, contentReady, copy]);
   const current = tracks.findIndex(item => !!item.binding && `local:${item.binding.path}` === source?.playlist);
   const currentTitle = current >= 0 ? tracks[current].title : undefined;
-  const lyric = useLinkedLyricSong(copy?.editionId, tracks[current]?.number ?? undefined);
+  const browser = useAudioDiscBrowser(copyId, tracks.map(track => track.disc), tracks[current]?.disc);
+  const currentTrack = tracks[current];
+  const discOrdinal = currentTrack?.discKey
+    ? tracks.slice(0, current + 1).filter(track => track.discKey === currentTrack.discKey).length
+    : currentTrack?.number;
+  const lyric = useLinkedLyricSong(copy?.editionId, discOrdinal, currentTrack?.discKey);
 
   function playable(from: number, direction: 1 | -1, wrap = false) {
     let index = from + direction;
@@ -228,7 +236,7 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
           <h2>{copy?.edition.title || '本地音乐'}</h2>
           <p>{copy?.edition.creator}</p>
         </div>
-        <AudioContentTabs player={player} {...lyric}><div className="audio-track-list" aria-label="本地曲目">{tracks.map((item, index) =>
+        <AudioContentTabs player={player} {...lyric} discPicker={browser.picker} discKey={browser.key}><div className="audio-track-list" aria-label="本地曲目">{tracks.map((item, index) => browser.includes(item.disc) &&
           <QueueTrackButton key={item.order} number={item.number || index + 1} title={item.title}
             current={index === current} onPlay={item.binding ? () => play(index) : undefined}/>)}
         </div>

@@ -38,6 +38,7 @@ import { PlaybackStatus } from './playback/PlaybackStatus';
 import { usePlayback } from './playback/usePlayback';
 import { AssistantDock } from './assistant/AssistantDock';
 import { useFadePresence } from './ui/useFadePresence';
+import { CdDiscSwitch, type CdDiscOrigin } from './playback/CdDiscSwitch';
 import { AudioPlayer } from './playback/AudioPlayer';
 import { LocalAudioPlayer } from './playback/LocalAudioPlayer';
 import { NeteaseAudioPlayer } from './playback/NeteaseAudioPlayer';
@@ -48,6 +49,7 @@ import { MusicDock } from './playback/MusicDock';
 
 export function App() {
   const player = usePlayback();
+  const [cdSwitch, setCdSwitch] = useState<CdDiscOrigin | null>(null);
   const opticalPresence = useOpticalPresence(true, 3000);
   const opticalInserted = useOpticalInserted(true, 3000);
   useZoom();
@@ -185,10 +187,10 @@ export function App() {
     for (const value of opticalPresence) {
       if (knownOptical.current.has(value.mediaToken)) continue;
       knownOptical.current.add(value.mediaToken);
-      if (!opticalOpen && !player.open && !waitingForDisc.current && inspected?.id !== value.copyId && selectedId !== value.copyId) setOpticalPrompt(value);
+      if (!opticalOpen && !player.open && !cdSwitch && !waitingForDisc.current && inspected?.id !== value.copyId && selectedId !== value.copyId) setOpticalPrompt(value);
     }
     for (const token of [...knownOptical.current]) if (!present.has(token)) knownOptical.current.delete(token);
-  }, [opticalPresence, opticalOpen, player.open, inspected?.id, selectedId]);
+  }, [opticalPresence, opticalOpen, player.open, cdSwitch, inspected?.id, selectedId]);
   async function markOwned(item: LibraryCopy) {
     if (item.copy.status !== 'transit' || marking.current.has(item.id)) return;
     marking.current.add(item.id);
@@ -297,7 +299,7 @@ export function App() {
       notify(titles.map(title => `《${title}》`).join('、') + '已标记为已购入');
     }} player={player} onClose={() => setOpticalOpen(false)}/>}
     {player.open && <PlayerLayer>
-      {player.snapshot?.source.playlist.startsWith('netease-song:') ? <NeteaseAudioPlayer player={player}/> : player.snapshot?.source.mediaToken === 'local-audio' ? <LocalAudioPlayer player={player}/> : player.snapshot?.source.playlist.startsWith('cd-track:') ? <AudioPlayer player={player}/> : <PlayerView player={player}/>}
+      {player.snapshot?.source.playlist.startsWith('netease-song:') ? <NeteaseAudioPlayer player={player}/> : player.snapshot?.source.mediaToken === 'local-audio' ? <LocalAudioPlayer player={player}/> : player.snapshot?.source.playlist.startsWith('cd-track:') ? <AudioPlayer player={player} onSwitchDisc={setCdSwitch}/> : <PlayerView player={player}/>}
     </PlayerLayer>}
     {!player.open && player.snapshot?.source.mediaToken === 'local-audio' && <LocalAudioPlayer player={player}/>}
     {!player.open && player.snapshot?.source.playlist.startsWith('cd-track:') && <AudioPlayer player={player}/>}
@@ -339,6 +341,7 @@ export function App() {
     <Toast {...notice}/>
     <MusicDock player={player}/>
     {player.snapshot?.source.playlist.startsWith('netease-song:') && <NeteaseMediaSource player={player}/>}
+    {cdSwitch && <CdDiscSwitch origin={cdSwitch} player={player} onClose={() => setCdSwitch(null)}/>}
     <PlaybackSwitchDialog confirmation={player.confirmation}/>
     <AssistantDock open={assistantOpen} hidden={player.open || player.confirmation.title !== null}
       copyId={assistantCopyId}

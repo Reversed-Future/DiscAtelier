@@ -6,6 +6,9 @@ use std::sync::atomic::AtomicBool;
 
 const HALF: usize = 16000; // 500 ms, mono 16-bit PCM at 16 kHz, in bytes
 const LIMIT: usize = 4 * HALF;
+const FRAME: usize = 1024; // 32 ms of PCM
+const SOFT_LIMIT: usize = 48 * FRAME; // look for a breath after 1.536 s
+const CONTEXT_LIMIT: usize = 2 * LIMIT;
 
 #[derive(Default)]
 pub(super) struct Window {
@@ -14,6 +17,7 @@ pub(super) struct Window {
     overlap: usize,
     previous: String,
     quiet: usize,
+    previewed: bool,
 }
 
 impl Engine {
@@ -37,8 +41,8 @@ impl Engine {
 enum Action {
     Quiet,
     Wait,
-    End,
-    Continue,
+    End(usize),
+    Continue(usize),
 }
 
 fn segment(flags: Option<&[u8]>, overlap: usize, fresh: usize) -> Action {
@@ -46,17 +50,43 @@ fn segment(flags: Option<&[u8]>, overlap: usize, fresh: usize) -> Action {
         return Action::Quiet;
     };
     if !flags.is_empty() {
-        let first = overlap.div_ceil(1024).min(flags.len());
-        let Some(last) = flags[first..].iter().rposition(|&v| v == b'1') else {
+        let first = overlap.div_ceil(FRAME).min(flags.len());
+        let Some(onset) = flags[first..].iter().position(|&v| v == b'1') else {
             return Action::Quiet;
         };
-        // Six complete quiet frames (~192 ms), excluding the padded final frame.
-        if flags.len() - (first + last + 1) >= 7 {
-            return Action::End;
+        // Inspect internal pauses too. Audio following a boundary belongs to
+        // the next utterance, even when both arrived in one read.
+        let complete = (overlap + fresh) / FRAME;
+        let mut quiet = 0;
+        let mut breath = None;
+        for (i, &flag) in flags
+            .iter()
+            .enumerate()
+            .take(complete)
+            .skip(first + onset + 1)
+        {
+            if flag == b'1' {
+                quiet = 0;
+                continue;
+            }
+            quiet += 1;
+            let end = (i + 1) * FRAME;
+            if quiet >= 8 {
+                return Action::End(end);
+            }
+            if quiet >= 4 && end >= overlap + HALF * 2 {
+                breath = Some(end);
+            }
+        }
+        if fresh >= SOFT_LIMIT {
+            if let Some(end) = breath {
+                return Action::End(end);
+            }
+            return Action::Continue(overlap + fresh);
         }
     }
     if fresh >= LIMIT {
-        Action::Continue
+        Action::Continue(overlap + fresh)
     } else {
         Action::Wait
     }
@@ -82,6 +112,7 @@ impl Window {
         samples: &[i16],
         engine: &Engine,
         stop: &AtomicBool,
+        complete_only: bool,
     ) -> Result<Option<String>, AppError> {
         if generation != self.generation {
             *self = Self {
@@ -104,20 +135,30 @@ impl Window {
             Some(Vec::new())
         };
         let action = segment(flags.as_deref(), self.overlap, fresh);
-        match action {
+        // A sustained utterance can be shown early. Keep the actual audio and
+        // revise that same line at the pause, instead of starting its second
+        // half with a fragment of the last word.
+        let provisional = matches!(action, Action::Continue(_))
+            && flags.as_ref().is_some_and(|f| !f.is_empty())
+            && fresh < CONTEXT_LIMIT;
+        if provisional && (self.previewed || complete_only) {
+            return Ok(None);
+        }
+        let end = match action {
             Action::Wait => return Ok(None),
             Action::Quiet => {
                 self.quiet += fresh;
                 self.previous.clear();
+                self.previewed = false;
                 self.keep_tail();
                 return Ok((self.quiet >= 3 * HALF).then(String::new));
             }
-            _ => {}
-        }
+            Action::End(end) | Action::Continue(end) => end,
+        };
         self.quiet = 0;
         // Whisper needs enough input for a short interjection. Pad locally
         // instead of waiting for a second of additional playback.
-        let mut input = self.pcm.clone();
+        let mut input = self.pcm[..end].to_vec();
         input.resize(input.len().max(2 * HALF), 0);
         let result =
             engine
@@ -131,13 +172,16 @@ impl Window {
             .collect::<Vec<_>>()
             .join(" ");
         let line = without_repeat(&self.previous, &full).to_owned();
-        if action == Action::Continue {
-            self.previous = full;
-            self.keep_tail();
-        } else {
-            self.previous.clear();
-            self.pcm.clear();
-            self.overlap = 0;
+        self.previewed = provisional;
+        if !provisional {
+            if matches!(action, Action::Continue(_)) {
+                self.previous = full;
+                self.keep_tail();
+            } else {
+                self.previous.clear();
+                self.pcm.drain(..end);
+                self.overlap = 0;
+            }
         }
         // A trailing punctuation token must not replace a readable caption.
         Ok(line.chars().any(char::is_alphanumeric).then_some(line))
@@ -154,18 +198,37 @@ mod tests {
     use super::*;
     #[test]
     fn speech_boundary_and_continuous_fallback() {
-        assert_eq!(segment(Some(b"1111111100000000"), 0, HALF), Action::End);
+        assert_eq!(
+            segment(Some(b"1111111100000000"), 0, 16 * FRAME),
+            Action::End(16 * FRAME)
+        );
+        assert_eq!(segment(Some(b"1111111100000000"), 0, HALF), Action::Wait);
         assert_eq!(segment(Some(b"0011111111111111"), 0, HALF), Action::Wait);
         assert_eq!(
-            segment(Some(b"0011111111111111"), 0, LIMIT),
-            Action::Continue
+            segment(Some(&[b'1'; 79]), 0, LIMIT + HALF),
+            Action::Continue(LIMIT + HALF)
         );
-        assert_eq!(segment(Some(b""), 0, LIMIT), Action::Continue);
+        assert_eq!(segment(Some(b""), 0, LIMIT), Action::Continue(LIMIT));
         assert_eq!(segment(None, 0, LIMIT), Action::Quiet);
         assert_eq!(
             segment(Some(b"11111111111111110000000000000000"), HALF, HALF),
             Action::Quiet
         );
+    }
+    #[test]
+    fn internal_pause_preserves_the_next_onset() {
+        let flags = b"00111111000000001111";
+        assert_eq!(
+            segment(Some(flags), 0, flags.len() * FRAME),
+            Action::End(16 * FRAME)
+        );
+        let mut flags = [b'1'; 64];
+        flags[42..47].fill(b'0');
+        assert_eq!(
+            segment(Some(&flags), 0, 64 * FRAME),
+            Action::End(47 * FRAME)
+        );
+        assert_eq!(segment(Some(&flags[..47]), 0, 47 * FRAME), Action::Wait);
     }
     #[test]
     fn overlap_is_removed_only_from_the_start() {
@@ -193,27 +256,56 @@ mod tests {
         let pcm = std::fs::read(dir.join("benchmark.pcm")).unwrap();
         let mut w = Window::default();
         let mut words = String::new();
-        for (i, chunk) in pcm.chunks_exact(HALF).enumerate() {
+        let mut audio = 0;
+        for chunk in pcm.chunks(4 * FRAME) {
+            audio += chunk.len();
             let samples = chunk
                 .chunks_exact(2)
                 .map(|b| i16::from_le_bytes([b[0], b[1]]))
                 .collect::<Vec<_>>();
             let start = Instant::now();
-            if let Some(text) = w.push(1, &samples, &engine, &stop).unwrap() {
+            if let Some(text) = w.push(1, &samples, &engine, &stop, false).unwrap() {
                 if !text.is_empty() {
                     println!(
                         "audio={}ms processing={:?} {}",
-                        (i + 1) * 500,
+                        audio / 32,
                         start.elapsed(),
                         text
                     );
                     assert!(text.chars().any(char::is_alphanumeric));
+                    if text.contains("in the morning") {
+                        assert!(
+                            text.to_lowercase().contains("station"),
+                            "detached ending: {text}"
+                        );
+                    }
                     words.push_str(&text.to_lowercase());
                 }
             }
         }
         for word in ["station", "library", "water"] {
             assert!(words.contains(word), "missing {word}");
+        }
+        let mut bilingual = Window::default();
+        let mut lines = Vec::new();
+        for chunk in pcm.chunks(4 * FRAME) {
+            let samples: Vec<_> = chunk
+                .chunks_exact(2)
+                .map(|b| i16::from_le_bytes([b[0], b[1]]))
+                .collect();
+            if let Some(line) = bilingual.push(2, &samples, &engine, &stop, true).unwrap() {
+                if !line.is_empty() {
+                    lines.push(line.to_lowercase());
+                }
+            }
+        }
+        assert_eq!(
+            lines.len(),
+            3,
+            "expected one translation request per utterance: {lines:?}"
+        );
+        for (line, ending) in lines.iter().zip(["morning", "lunch", "water"]) {
+            assert!(line.contains(ending), "{line}");
         }
         let now = Instant::now();
         let old = engine

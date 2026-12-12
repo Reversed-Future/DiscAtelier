@@ -42,12 +42,27 @@ const requires = Object.fromEntries(Object.entries(components).filter(([group, d
 mkdirSync(output, { recursive: true });
 writeFileSync(join(output, 'components.json'), JSON.stringify({ components, requires }, null, 2));
 if (!Object.keys(requires).length) { console.log('All runtime components changed; use the complete installer.'); process.exit(0); }
+// Tauri restores the unpatched executable after bundling. Use the exact
+// executable shipped in the full installer, including its NSIS type marker.
+const mainBinary = /^!define MAINBINARYNAME "([^"\\/]+)"\r?$/m.exec(rendered);
+if (!mainBinary) throw Error('Missing main executable name in the NSIS project');
+const executableName = mainBinary[1] + '.exe';
+const fullInstaller = join(output, `DiscAtelier_${version}_x64-setup.exe`);
+const executable = execFileSync(process.env.DISCATELIER_7ZIP || '7z.exe',
+  ['e', '-so', '-bd', fullInstaller, executableName], { maxBuffer: 256 * 1024 * 1024 });
+if (executable.toString('ascii', 0, 2) !== 'MZ') throw Error('Cannot extract the full installer executable');
+const mainDir = join(compiled, 'compact-main');
+mkdirSync(mainDir, { recursive: true });
+const mainPath = join(mainDir, executableName);
+writeFileSync(mainPath, executable);
 let outputs = 0;
+let mainInputs = 0;
 const script = lines.filter(line => !Object.hasOwn(requires, resource(line)?.group ?? '')).map(line => {
+  if (line.startsWith('!define MAINBINARYSRCPATH "')) { mainInputs++; return `!define MAINBINARYSRCPATH "${mainPath}"`; }
   if (line === '!define OUTFILE "nsis-output.exe"') { outputs++; return `!define OUTFILE "${join(output, name)}"`; }
   return line;
 }).join('\r\n');
-if (outputs !== 1 || !script.includes('!ifdef DA_COMPACT_UPDATE')) throw Error('Unexpected NSIS installer template');
+if (outputs !== 1 || mainInputs !== 1 || !script.includes('!ifdef DA_COMPACT_UPDATE')) throw Error('Unexpected NSIS installer template');
 const path = join(compiled, 'compact-installer.nsi');
 writeFileSync(path, script);
 execFileSync(join(process.env.LOCALAPPDATA, 'tauri/NSIS/makensis.exe'), ['/V2', '/DDA_COMPACT_UPDATE', path], { cwd: compiled, stdio: 'inherit' });

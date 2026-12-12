@@ -4,7 +4,7 @@ import { optical, type OpticalDrive } from '../optical/gateway';
 import { Icon } from '../ui/Icon';
 import { LoadingIndicator } from '../ui/LoadingIndicator';
 import { playback, time, type PlaybackRecord } from './gateway';
-import { discResume } from './discResume';
+import { discResume, historyResumeSeconds } from './discResume';
 import { historyTitle } from './historyTitle';
 import type { HistoryEntry } from './gateway';
 import { playbackSource } from './playbackSource';
@@ -30,16 +30,17 @@ export function PlaybackHistory({ drives, player, onResume, visible = true }: {
     setChecking(''); setError('');
     return () => { generation.current++; };
   }, [visible]);
-  async function play(row: PlaybackRecord) {
+  async function play(row: PlaybackRecord, seconds: number) {
     const version = generation.current;
     const source = playbackSource(row.source);
+    const bookmark = { sessionId: row.sessionId, seconds };
     setError('');
     try {
       let played: boolean;
       if (source.kind === 'online') {
-        played = await player.startNetease(row.source.mountPoint, Number(row.source.playlist.slice('netease-song:'.length)));
+        played = await player.startNetease(row.source.mountPoint, Number(row.source.playlist.slice('netease-song:'.length)), undefined, bookmark);
       } else if (source.kind === 'local') {
-        played = await player.startLocal(row.source.mountPoint, row.source.playlist.slice('local:'.length));
+        played = await player.startLocal(row.source.mountPoint, row.source.playlist.slice('local:'.length), undefined, bookmark);
       } else if (player.active && current?.sessionId === row.sessionId) {
         played = await player.start(row.source.mountPoint, row.source.mediaToken, row.source.playlist);
       } else {
@@ -47,7 +48,7 @@ export function PlaybackHistory({ drives, player, onResume, visible = true }: {
         const resume = discResume(row, drives ?? await optical.list());
         if (generation.current !== version) return;
         if (!resume) throw Error(`请放入「${row.source.label || row.title}」对应的光盘后重试。`);
-        played = await player.start(resume.mountPoint, row.source.mediaToken, row.source.playlist, resume.seconds, row.dvdTitle, row.durationSeconds);
+        played = await player.start(resume.mountPoint, row.source.mediaToken, row.source.playlist, seconds, row.dvdTitle, row.durationSeconds, undefined, row.sessionId);
       }
       if (played && generation.current === version) onResume();
     } catch (cause) { if (generation.current === version) setError(errorMessage(cause)); }
@@ -61,6 +62,7 @@ export function PlaybackHistory({ drives, player, onResume, visible = true }: {
     {records.map(row => {
       const source = playbackSource(row.source);
       const active = player.active && row.sessionId === current?.sessionId;
+      const seconds = historyResumeSeconds(row);
       return <article className="playback-history-row" key={row.sessionId}>
         <strong>{historyTitle(row)}</strong>
         <div className="playback-history-meta"><span className="history-source"><Icon name={source.icon}/>{source.label}</span>
@@ -70,9 +72,13 @@ export function PlaybackHistory({ drives, player, onResume, visible = true }: {
         <div className="playback-history-bottom">
           <span>{time(row.positionSeconds)} / {time(row.durationSeconds)} · {source.audio ? '已听' : '已看'} {time(row.watchedSeconds)}
             {row.completed ? source.audio ? ' · 听完' : ' · 看完' : row.phase === 'interrupted' ? ' · 中断' : row.phase === 'failed' ? ' · 失败' : ''}</span>
-          <button type="button" className="text-button" disabled={player.busy || !!checking} onClick={() => void play(row)}>
-            {checking === row.sessionId ? '读取光驱…' : active ? '返回播放' : source.kind === 'disc' ? '继续播放' : '重新播放'}
-          </button>
+          <div className="history-actions">
+            {!active && seconds > 0 && <button type="button" className="text-button" disabled={player.busy || !!checking}
+              onClick={() => void play(row, 0)}>从头播放</button>}
+            <button type="button" className="text-button" disabled={player.busy || !!checking} onClick={() => void play(row, seconds)}>
+              {checking === row.sessionId ? '读取光驱…' : active ? '返回播放' : seconds > 0 ? '继续播放' : '重新播放'}
+            </button>
+          </div>
         </div>
       </article>;
     })}

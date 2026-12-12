@@ -54,7 +54,7 @@ export function WindowChrome({ playerOpen = false, title, extra, className }: {
     } catch (cause) { setError(errorMessage(cause)); }
   }
   if (!desktopAvailable() || fullscreen) return null;
-  return createPortal(<div className={`window-chrome${className ? ` ${className}` : ''}`} aria-label="窗口控制">
+  return createPortal(<div className={`window-chrome${className ? ` ${className}` : ''}`} data-maximized={maximized} aria-label="窗口控制">
     <div className="window-drag-region" data-window-drag="true">
       {title && <span className="window-title">{title}</span>}
       {error && <span className="window-error" role="alert">{error}</span>}

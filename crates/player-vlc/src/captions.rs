@@ -127,17 +127,18 @@ impl Capture {
         self.generation.load(Ordering::Acquire)
     }
 
-    // Consume complete half-seconds only. When model startup or slow inference
+    // Read four complete Silero frames at a time. When model startup or slow inference
     // fills the five-second tap, resume at the latest two seconds.
     pub fn audio(&self) -> Option<(u64, Vec<i16>)> {
         let mode = self.mode.lock().ok()?;
         if *mode != 2 {
             return None;
         }
-        const STEP: usize = 8000;
+        const STEP: usize = 4 * 512;
+        const MAX_BACKLOG: usize = 2 * 16000;
         let mut block = [0i16; STEP];
         let mut wave = Vec::new();
-        for _ in 0..10 {
+        for _ in 0..(5 * 16000 / STEP) {
             let n = unsafe { (self.pcm)(self.number, block.as_mut_ptr(), STEP as i32) };
             if n != STEP as i32 {
                 break;
@@ -147,8 +148,8 @@ impl Capture {
         if wave.is_empty() {
             return None;
         }
-        if wave.len() > 4 * STEP {
-            wave.drain(..wave.len() - 4 * STEP);
+        if wave.len() > MAX_BACKLOG {
+            wave.drain(..wave.len() - MAX_BACKLOG);
             self.generation.fetch_add(1, Ordering::Release);
         }
         Some((self.generation(), wave))

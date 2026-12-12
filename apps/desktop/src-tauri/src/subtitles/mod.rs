@@ -3,6 +3,9 @@ pub mod disc;
 mod disc_ocr;
 mod live;
 pub mod download;
+mod catalog;
+mod qwen;
+mod qwen_runtime;
 pub mod models;
 pub mod overlay;
 mod recognition;
@@ -10,6 +13,7 @@ mod speech_onset;
 mod resident;
 pub mod benchmark;
 mod timing;
+mod utterance;
 mod translation;
 use crate::{data_location::DataLocation, playback::PlaybackState};
 use discatelier_contracts::AppError;
@@ -115,7 +119,7 @@ pub fn subtitle_start(
     // Keep model selection and session registration atomic with uninstall.
     let mut current = jobs.0.lock().map_err(|_| error("字幕服务不可用。"))?;
     let engine = Engine {
-        resident: resident::Resident::default(),
+        resident: resident::Resident::new(models::model(&p.model)?.backend()),
         detector: p.voice_detection.then(resident::Detector::default),
         mpv: plain(resource.join("mpv/mpv.exe")),
         whisper: plain(resource.join("whisper/atelier-speech-cpu.exe")),

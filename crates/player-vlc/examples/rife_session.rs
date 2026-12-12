@@ -52,6 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     playlist: format!("local:{}", path.display()),
                     label: "RIFE probe".into(),
                 },
+                0.0,
                 Arc::new(|_| Ok(())),
             )?;
             let id = session.snapshot()?.session_id;

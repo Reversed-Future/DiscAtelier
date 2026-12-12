@@ -13,16 +13,16 @@ import type { CaptionAppearance } from '../playback/captionAppearance';
 import { ModelDownloadProgress, type ModelProgress } from './ModelDownloadProgress';
 
 interface Preferences { model: string; language: string; bilingual: boolean; voiceDetection: boolean; discReadAhead: boolean; progressive: boolean; appearance: CaptionAppearance; downloadSource: string; translationProvider: string }
-interface Status { preferences: Preferences; models: { id: string; bytes: number }[]; installed: string[] }
-const labels: Record<string, string> = { tiny: 'Tiny', base: 'Base', small: 'Small', medium: 'Medium', 'large-v3-turbo': 'Large V3 Turbo', 'large-v3': 'Large V3' };
+interface Status { preferences: Preferences; models: { id: string; bytes: number }[]; installed: string[]; incomplete: string[] }
+const labels: Record<string, string> = { tiny: 'Tiny', base: 'Base', small: 'Small', medium: 'Medium', 'large-v3-turbo': 'Large V3 Turbo', 'large-v3': 'Large V3', 'anime-whisper': 'Anime Whisper', 'qwen3-asr-0.6b': 'Qwen3-ASR 0.6B' };
 const parameters: Record<string, string> = { tiny: '3900 万', base: '7400 万', small: '2.44 亿', medium: '7.69 亿', 'large-v3-turbo': '8.09 亿', 'large-v3': '15.5 亿' };
 const languages = [{ id: 'ja', label: '日语' }, { id: 'en', label: '英语' }, { id: 'zh', label: '中文' }, { id: 'auto', label: '自动检测' }];
 
 export type SubtitleSection = 'appearance' | 'speech' | 'models';
 const introductions: Record<SubtitleSection, string> = {
   appearance: '在播放器的字幕菜单选择原片字幕、外挂文件或 AI 听译。使用应用样式时，字幕会按下方预览显示。',
-  speech: '在视频播放器的字幕菜单中开启 AI 听译。首次使用请先在「Whisper 模型」中下载或导入模型。',
-  models: 'Whisper 在本机识别对白。模型越大，需要的内存和处理时间通常越多。',
+  speech: '在视频播放器的字幕菜单中开启 AI 听译。首次使用请先在「听译模型」中下载或导入模型。',
+  models: '选择并下载用于本机识别对白的模型。',
 };
 
 export function SubtitleSettings({ section, onAssistant, onBusy }: {
@@ -54,10 +54,16 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
     events.onmessage = value => { if (alive.current) setProgress(value); };
     try {
       await invoke('subtitle_download', { id: draft.model, source: draft.downloadSource, progress: events });
-      const updated = await invoke<Status>('subtitle_settings');
-      if (alive.current) { setStatus(updated); setMessage('模型已下载并校验。'); }
+      if (alive.current) setMessage('模型已下载并校验。');
     } catch (e) { if (alive.current) setError(errorMessage(e)); }
-    finally { downloading.current = false; if (alive.current) setProgress(null); }
+    finally {
+      try {
+        const updated = await invoke<Status>('subtitle_settings');
+        if (alive.current) setStatus(updated);
+      } catch (e) { if (alive.current) setError(errorMessage(e)); }
+      downloading.current = false;
+      if (alive.current) setProgress(null);
+    }
   }
   async function save() {
     setSaving(true); setError(''); setMessage('');
@@ -95,9 +101,11 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
     </div>
     {status && draft && <>
       {section === 'models' && <>
-      <div className="setting-row"><span>Whisper 模型</span><Select label="Whisper 模型" value={draft.model} disabled={busy} onChange={model => change({ model })}
+      <div className="setting-row"><span>听译模型</span><Select label="听译模型" value={draft.model} disabled={busy} onChange={model => change({ model })}
         options={status.models.map(m => ({ id: m.id, label: `${labels[m.id]} · ${Math.round(m.bytes / 1048576)} MiB${status.installed.includes(m.id) ? ' · 已下载' : ''}` }))}/></div>
-      <p className="setting-hint">{labels[draft.model]} 有 {parameters[draft.model]} 个参数。{draft.model === 'base' ? '建议从 Base 开始试听。' : draft.model === 'tiny' ? '适合优先考虑识别速度。' : '请根据这台电脑的实际识别速度选择。'}</p>
+      <p className="setting-hint">{draft.model === 'anime-whisper' ? '用于日语动画对白，识别语言固定为日语。' :
+        draft.model === 'qwen3-asr-0.6b' ? '多语言识别。模型和音频编码器来自所选下载源，本地运行组件从 GitHub 下载。' :
+        `${labels[draft.model]} 有 ${parameters[draft.model]} 个参数。${draft.model === 'base' ? '建议从 Base 开始试听。' : draft.model === 'tiny' ? '适合优先考虑识别速度。' : '可通过下方测试查看本机识别速度。'}`}</p>
       <div className="setting-row"><span>模型下载源</span><Select label="模型下载源" value={draft.downloadSource} disabled={busy}
         options={[{ id: 'hugging-face', label: 'Hugging Face' }, { id: 'hf-mirror', label: 'HF-Mirror' }]} onChange={downloadSource => change({ downloadSource })}/></div>
       </>}
@@ -109,13 +117,14 @@ export function SubtitleSettings({ section, onAssistant, onBusy }: {
       <div className="settings-actions">
         {status.installed.includes(draft.model)
           ? <button className="text-button" disabled={busy} onClick={() => void uninstall()}>卸载 {labels[draft.model]}</button>
-          : <><button className="text-button" disabled={busy} onClick={() => void importModel()}>导入本地模型</button>
+          : <>{draft.model !== 'qwen3-asr-0.6b' && <button className="text-button" disabled={busy} onClick={() => void importModel()}>导入本地模型</button>}
+            {status.incomplete?.includes(draft.model) && !progress && <button className="text-button" disabled={busy} onClick={() => void uninstall()}>清理未完成下载</button>}
             {progress ? <button className="text-button" onClick={() => void invoke('subtitle_download_cancel')}>取消下载</button>
               : <button className="text-button" disabled={busy} onClick={() => void download()}>下载 {labels[draft.model]}</button>}</>}
       </div>
       </>}
       {section === 'speech' && <>
-      <div className="setting-row"><span>对白语言</span><Select label="对白语言" value={draft.language} options={languages} disabled={busy} onChange={language => change({ language })}/></div>
+      <div className="setting-row"><span>对白语言</span><Select label="对白语言" value={draft.model === 'anime-whisper' ? 'ja' : draft.language} options={languages} disabled={busy || draft.model === 'anime-whisper'} onChange={language => change({ language })}/></div>
       <div className="setting-row"><span>人声检测</span>
         <SquishSwitch ariaLabel="人声检测" checked={draft.voiceDetection} disabled={busy}
           onChange={voiceDetection => change({ voiceDetection })} width={36} height={20} radius={0}

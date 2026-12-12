@@ -188,6 +188,7 @@ pub async fn playback_start_local(
     window: tauri::WebviewWindow,
     copy_id: String,
     path: String,
+    resume_seconds: Option<f64>,
     guard: Option<PlaybackGuard>,
 ) -> Result<PlaybackSnapshot, AppError> {
     if window
@@ -242,6 +243,7 @@ pub async fn playback_start_local(
         vlc,
         if audio { 0 } else { video_window },
         source,
+        resume_seconds.unwrap_or_default(),
         checkpoint,
     )?;
     let session = PlaybackSession::Vlc(session);

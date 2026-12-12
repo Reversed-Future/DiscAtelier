@@ -328,3 +328,28 @@ fn history_resolves_each_sources_collection_without_an_inserted_disc() {
         assert_eq!(name, item.edition.title);
     }
 }
+
+#[test]
+fn music_set_binds_each_cd_before_tracks_are_catalogued() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut service = LibraryService::new(SqliteLibrary::open(dir.path()).unwrap());
+    let mut create = draft();
+    let edition = create.edition.as_mut().unwrap();
+    edition.category_id = "music".into();
+    edition.media = ["cd", "dvd", "cd"]
+        .map(|carrier| MediumDraft {
+            carrier_id: carrier.into(),
+            label: carrier.into(),
+        })
+        .to_vec();
+    let copy = service.create(create).unwrap();
+    for (token, key) in [("first-cd", "manual:1"), ("second-cd", "manual:3")] {
+        service
+            .assign_playback_disc(token, &copy, key, "CD")
+            .unwrap();
+    }
+    assert_eq!(service.disc_bookmarks(&copy).unwrap().len(), 2);
+    assert!(service
+        .assign_playback_disc("first-cd", &copy, "manual:3", "CD")
+        .is_err());
+}

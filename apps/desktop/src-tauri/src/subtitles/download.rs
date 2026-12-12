@@ -20,15 +20,11 @@ pub enum DownloadSource {
     HfMirror,
 }
 impl DownloadSource {
-    fn url(self, model: &models::Model) -> String {
-        let host = match self {
+    fn host(self) -> &'static str {
+        match self {
             Self::HuggingFace => "huggingface.co",
             Self::HfMirror => "hf-mirror.com",
-        };
-        format!(
-            "https://{host}/ggerganov/whisper.cpp/resolve/main/ggml-{}.bin?download=true",
-            model.id
-        )
+        }
     }
 }
 
@@ -92,17 +88,27 @@ pub async fn subtitle_download(
     source: Option<DownloadSource>,
     progress: Channel<Progress>,
 ) -> Result<(), AppError> {
-    let m = models::model(&id)?;
+    install(&directory.0, &state, &id, source.unwrap_or_default(), |p| {
+        let _ = progress.send(p);
+    })
+    .await
+}
+async fn install(
+    root: &std::path::Path,
+    state: &Download,
+    id: &str,
+    source: DownloadSource,
+    progress: impl Fn(Progress),
+) -> Result<(), AppError> {
+    let m = models::model(id)?;
     let _operation = state.lock()?;
     state.cancelled.store(false, Ordering::Release);
-    if models::installed(&directory.0, m) {
+    if models::installed(root, m) {
         return Ok(());
     }
-    let url = source.unwrap_or_default().url(m);
-    let target = models::path(&directory.0, m);
-    let dir = target.parent().unwrap();
-    std::fs::create_dir_all(dir).map_err(|_| error("无法创建模型目录。"))?;
-    let mut out = tempfile::NamedTempFile::new_in(dir).map_err(|_| error("无法写入模型目录。"))?;
+    let host = source.host();
+    let dir = root.join("whisper-models");
+    std::fs::create_dir_all(&dir).map_err(|_| error("无法创建模型目录。"))?;
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(12))
         .read_timeout(Duration::from_secs(45))
@@ -110,47 +116,62 @@ pub async fn subtitle_download(
         .map_err(|_| error("无法建立下载连接。"))?;
     let received = AtomicU64::new(0);
     let transfer = async {
-        let mut res = client
-            .get(url)
-            .send()
-            .await
-            .and_then(|r| r.error_for_status())
-            .map_err(|cause| {
-                if let Some(status) = cause.status() {
-                    error(format!(
-                        "下载源返回 HTTP {}，请重试或切换下载源。",
-                        status.as_u16()
-                    ))
-                } else if cause.is_timeout() {
-                    error("连接下载源超时，请重试或切换下载源。")
-                } else {
-                    error("无法连接所选下载源，请检查网络或代理设置。")
-                }
-            })?;
-        let mut hash = Sha256::new();
-        let mut size = 0u64;
-        while let Some(bytes) = res
-            .chunk()
-            .await
-            .map_err(|_| error("模型下载中断，请重试或切换下载源。"))?
-        {
-            size += bytes.len() as u64;
-            if size > m.bytes {
-                return Err(error("模型大小校验失败。"));
+        let mut completed = 0;
+        for asset in m.assets() {
+            let target = dir.join(&asset.name);
+            if asset.verified(&dir) {
+                completed += asset.bytes;
+                received.store(completed, Ordering::Relaxed);
+                continue;
             }
-            hash.update(&bytes);
-            out.write_all(&bytes)
-                .map_err(|_| error("模型写入失败，请检查磁盘空间。"))?;
-            received.store(size, Ordering::Relaxed);
+            let mut out =
+                tempfile::NamedTempFile::new_in(&dir).map_err(|_| error("无法写入模型目录。"))?;
+            let mut res = client
+                .get(asset.url(host))
+                .send()
+                .await
+                .and_then(|r| r.error_for_status())
+                .map_err(|cause| {
+                    if let Some(status) = cause.status() {
+                        error(format!(
+                            "下载源返回 HTTP {}，请重试或切换下载源。",
+                            status.as_u16()
+                        ))
+                    } else if cause.is_timeout() {
+                        error("连接下载源超时，请重试或切换下载源。")
+                    } else {
+                        error("无法连接所选下载源，请检查网络或代理设置。")
+                    }
+                })?;
+            let mut hash = Sha256::new();
+            let mut size = 0u64;
+            while let Some(bytes) = res
+                .chunk()
+                .await
+                .map_err(|_| error("模型下载中断，请重试或切换下载源。"))?
+            {
+                size += bytes.len() as u64;
+                if size > asset.bytes {
+                    return Err(error("模型大小校验失败。"));
+                }
+                hash.update(&bytes);
+                out.write_all(&bytes)
+                    .map_err(|_| error("模型写入失败，请检查磁盘空间。"))?;
+                received.store(completed + size, Ordering::Relaxed);
+            }
+            if size != asset.bytes || format!("{:x}", hash.finalize()) != asset.sha {
+                return Err(error("模型下载不完整或 SHA-256 不匹配，请重试。"));
+            }
+            if state.cancelled.load(Ordering::Acquire) {
+                return Err(error("已取消下载。"));
+            }
+            out.persist(target)
+                .map_err(|_| error("无法保存已验证的模型。"))?;
+            completed += asset.bytes;
         }
-        if size != m.bytes || format!("{:x}", hash.finalize()) != m.sha {
-            return Err(error("模型下载不完整或 SHA-256 不匹配，请重试。"));
+        if m.backend() == super::catalog::Backend::Qwen {
+            super::qwen_runtime::install(&dir)?;
         }
-        if state.cancelled.load(Ordering::Acquire) {
-            return Err(error("已取消下载。"));
-        }
-        out.persist(target)
-            .map_err(|_| error("无法保存已验证的模型。"))?;
         Ok(())
     };
     tokio::pin!(transfer);
@@ -162,7 +183,7 @@ pub async fn subtitle_download(
             biased;
             _ = timer.tick() => {
                 if state.cancelled.load(Ordering::Acquire) { return Err(error("已取消下载。")); }
-                let _ = progress.send(meter.sample(Instant::now(), received.load(Ordering::Relaxed), m.bytes));
+                progress(meter.sample(Instant::now(), received.load(Ordering::Relaxed), m.bytes));
             }
             result = &mut transfer => return result,
         }
@@ -172,6 +193,21 @@ pub async fn subtitle_download(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "downloads a complete catalog entry into an explicit test directory"]
+    fn real_catalog_install() {
+        let root = std::path::PathBuf::from(std::env::var_os("SUBTITLE_TEST_ROOT").unwrap());
+        let id = std::env::var("SUBTITLE_TEST_ID").unwrap();
+        tauri::async_runtime::block_on(install(
+            &root,
+            &Download::default(),
+            &id,
+            DownloadSource::HuggingFace,
+            |p| println!("{}/{}", p.received, p.total),
+        ))
+        .unwrap();
+        assert!(models::installed(&root, models::model(&id).unwrap()));
+    }
     #[test]
     fn rate_and_eta_follow_actual_bytes_and_expire_on_stall() {
         let start = Instant::now();

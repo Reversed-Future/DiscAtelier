@@ -4,7 +4,7 @@ import { SwitchPane } from '../ui/SwitchPane';
 import { LyricsPanel } from './LyricsPanel';
 import type { PlaybackController } from './usePlayback';
 
-export function AudioContentTabs({ children, player, songId, resolving = false }: { children: ReactNode; player: PlaybackController; songId: number | null; resolving?: boolean }) {
+export function AudioContentTabs({ children, player, songId, resolving = false, discPicker, discKey }: { discPicker?: ReactNode; discKey?: string; children: ReactNode; player: PlaybackController; songId: number | null; resolving?: boolean }) {
   const [tab, setTab] = useState<'tracks' | 'lyrics'>('tracks');
   const pane = useRef<HTMLDivElement>(null);
   const followed = useRef<HTMLElement | null>(null);
@@ -18,8 +18,8 @@ export function AudioContentTabs({ children, player, songId, resolving = false }
     const row = active.getBoundingClientRect(), viewport = list.getBoundingClientRect();
     if (row.top < viewport.top || row.bottom > viewport.bottom) list.scrollTop += row.top - viewport.top - (viewport.height - row.height) / 2;
   }, [tab, player.snapshot?.sessionId, children]);
-  return <><nav className="detail-tabs audio-content-tabs" aria-label="播放内容">
+  return <><div className="audio-browser-heading"><nav className="detail-tabs audio-content-tabs" aria-label="播放内容">
     <button className={tab === 'tracks' ? 'active' : ''} onClick={() => setTab('tracks')}>曲目</button>
     <button className={tab === 'lyrics' ? 'active' : ''} onClick={() => setTab('lyrics')}>歌词</button>
-  </nav><div ref={pane} className="audio-content-stack pane-stack"><AnimatePresence initial={false}><SwitchPane key={tab} className="audio-content-pane">{tab === 'tracks' ? children : <LyricsPanel player={player} songId={songId} resolving={resolving}/>}</SwitchPane></AnimatePresence></div></>;
+  </nav>{tab === 'tracks' && discPicker}</div><div ref={pane} className="audio-content-stack pane-stack"><AnimatePresence initial={false}><SwitchPane key={tab === 'tracks' ? 'tracks:' + (discKey ?? '') : tab} className="audio-content-pane">{tab === 'tracks' ? children : <LyricsPanel player={player} songId={songId} resolving={resolving}/>}</SwitchPane></AnimatePresence></div></>;
 }

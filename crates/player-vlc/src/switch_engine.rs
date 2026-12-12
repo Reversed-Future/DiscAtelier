@@ -43,7 +43,7 @@ impl VlcSession {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
-        *self = Self::spawn(start.clone(), prior.clone(), checkpoint.clone())?;
+        *self = Self::spawn(start.clone(), prior.clone(), checkpoint.clone(), true)?;
         let began = Instant::now();
         loop {
             let next = self.snapshot()?;
@@ -56,7 +56,7 @@ impl VlcSession {
                     let _ = worker.join();
                 }
                 start.path = old;
-                *self = Self::spawn(start, prior, checkpoint)?;
+                *self = Self::spawn(start, prior, checkpoint, true)?;
                 return Err(ffi::error("内置 VLC 启动失败，已尝试用原播放器续播。"));
             }
             thread::sleep(Duration::from_millis(30));

@@ -240,9 +240,9 @@ impl VlcSession {
             error: None,
         };
         checkpoint(&initial)?;
-        Self::spawn(start, initial, checkpoint)
+        Self::spawn(start, initial, checkpoint, false)
     }
-    fn spawn(start: worker::Start, initial: PlaybackSnapshot, checkpoint: Checkpoint) -> Result<Self, AppError> {
+    fn spawn(start: worker::Start, initial: PlaybackSnapshot, checkpoint: Checkpoint, restore_engine: bool) -> Result<Self, AppError> {
         #[cfg(all(windows, feature = "rife-preview"))]
         let local = (initial.source.media_token == "local-video").then(|| (start.clone(), checkpoint.clone()));
         let snapshot = Arc::new(Mutex::new(initial.clone()));
@@ -255,7 +255,7 @@ impl VlcSession {
         #[cfg(feature = "rife-preview")]
         let output = frames.clone();
         let worker = thread::spawn(move || {
-            worker::run(start, initial, state, receiver, checkpoint, cancellation,
+            worker::run(start, initial, state, receiver, checkpoint, cancellation, restore_engine,
                 #[cfg(feature = "rife-preview")]
                 output,
             )

@@ -56,8 +56,7 @@ export function useCollectionDiscPlayback(item: LibraryCopy, tracks: ReleaseTrac
     const current = latest.current.snapshot;
     if (latest.current.active && current && bindings.some(b => b.discKey === target.key && b.mediaToken === current.source.mediaToken)) {
       const { mountPoint, mediaToken, playlist } = current.source;
-      await latest.current.start(mountPoint, mediaToken, playlist);
-      return;
+      return latest.current.start(mountPoint, mediaToken, playlist);
     }
     cancel();
     const pending = new AbortController();
@@ -89,8 +88,7 @@ export function useCollectionDiscPlayback(item: LibraryCopy, tracks: ReleaseTrac
           if (action.type === 'play') {
             if (latest.current.busy) throw Error('播放器正忙，请稍后再试。');
             setWaiting(null);
-            await latest.current.start(action.mount, action.token, action.playlist, action.seconds, action.title, disc.bookmark?.durationSeconds ?? null);
-            return;
+            return await latest.current.start(action.mount, action.token, action.playlist, action.seconds, action.title, disc.bookmark?.durationSeconds ?? null);
           }
           setWaiting({ key: target.key, label: target.label, choices: action.choices, inserted: action.inserted, scanning: false });
           lastInventory = inventory;

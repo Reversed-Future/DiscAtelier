@@ -11,45 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Serialize)]
-pub struct Model {
-    pub id: &'static str,
-    pub bytes: u64,
-    #[serde(skip)]
-    pub(super) sha: &'static str,
-}
-const MODELS: &[Model] = &[
-    Model {
-        id: "tiny",
-        bytes: 77691713,
-        sha: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
-    },
-    Model {
-        id: "base",
-        bytes: 147951465,
-        sha: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
-    },
-    Model {
-        id: "small",
-        bytes: 487601967,
-        sha: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
-    },
-    Model {
-        id: "medium",
-        bytes: 1533763059,
-        sha: "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
-    },
-    Model {
-        id: "large-v3-turbo",
-        bytes: 1624555275,
-        sha: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
-    },
-    Model {
-        id: "large-v3",
-        bytes: 3095033483,
-        sha: "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
-    },
-];
+use super::catalog::{Model, MODELS};
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Preferences {
     #[serde(default, rename = "downloadSource")]
@@ -87,7 +49,7 @@ pub(super) fn model(id: &str) -> Result<&'static Model, AppError> {
     MODELS
         .iter()
         .find(|m| m.id == id)
-        .ok_or_else(|| error("请选择列表中的 Whisper 模型。"))
+        .ok_or_else(|| error("请选择列表中的听译模型。"))
 }
 fn validate(p: &Preferences) -> Result<(), AppError> {
     model(&p.model)?;
@@ -109,18 +71,17 @@ pub fn read(root: &Path) -> Result<Preferences, AppError> {
     }
 }
 pub(super) fn path(root: &Path, m: &Model) -> PathBuf {
-    root.join("whisper-models")
-        .join(format!("ggml-{}.bin", m.id))
+    root.join("whisper-models").join(m.primary_file())
 }
 pub(super) fn installed(root: &Path, m: &Model) -> bool {
-    path(root, m)
-        .metadata()
-        .is_ok_and(|s| s.is_file() && s.len() == m.bytes)
+    let dir = root.join("whisper-models");
+    m.assets().iter().all(|asset| asset.present(&dir))
+        && (m.backend() != super::catalog::Backend::Qwen || super::qwen_runtime::installed(&dir))
 }
 pub fn selected(root: &Path, p: &Preferences) -> Result<PathBuf, AppError> {
     let m = model(&p.model)?;
     if !installed(root, m) {
-        return Err(error("请在设置 → 视频字幕 → Whisper 模型中下载选定的 Whisper 模型。"));
+        return Err(error("请在设置 → 视频字幕 → 听译模型中下载所选模型。"));
     }
     Ok(path(root, m))
 }
@@ -129,17 +90,29 @@ pub struct Status {
     preferences: Preferences,
     models: &'static [Model],
     installed: Vec<&'static str>,
+    incomplete: Vec<&'static str>,
 }
 #[tauri::command]
 pub fn subtitle_settings(directory: tauri::State<'_, DataLocation>) -> Result<Status, AppError> {
+    let mut ready = Vec::new();
+    let mut incomplete = Vec::new();
+    let dir = directory.0.join("whisper-models");
+    for m in MODELS {
+        if installed(&directory.0, m) {
+            ready.push(m.id);
+        } else if m
+            .assets()
+            .iter()
+            .any(|asset| dir.join(&asset.name).is_file())
+        {
+            incomplete.push(m.id);
+        }
+    }
     Ok(Status {
         preferences: read(&directory.0)?,
         models: MODELS,
-        installed: MODELS
-            .iter()
-            .filter(|m| installed(&directory.0, m))
-            .map(|m| m.id)
-            .collect(),
+        installed: ready,
+        incomplete,
     })
 }
 #[tauri::command]
@@ -162,17 +135,23 @@ pub fn subtitle_uninstall(
     jobs: tauri::State<'_, Jobs>,
     id: String,
 ) -> Result<(), AppError> {
-    let target = path(&directory.0, model(&id)?);
+    let m = model(&id)?;
     let _operation = state.lock()?;
     let active = jobs.0.lock().map_err(|_| error("字幕服务不可用。"))?;
     if active.as_ref().is_some_and(|job| job.model_id == id) {
         return Err(error("这个模型正在生成字幕，请先关闭 AI 字幕。"));
     }
-    match std::fs::remove_file(target) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(_) => Err(error("无法卸载模型，请检查文件是否被占用。")),
+    if m.backend() == super::catalog::Backend::Qwen {
+        super::qwen_runtime::uninstall(&directory.0.join("whisper-models"))?;
     }
+    for asset in m.assets() {
+        match std::fs::remove_file(directory.0.join("whisper-models").join(asset.name)) {
+            Ok(()) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(_) => return Err(error("无法卸载模型，请检查文件是否被占用。")),
+        }
+    }
+    Ok(())
 }
 #[tauri::command]
 pub async fn subtitle_import(
@@ -185,6 +164,10 @@ pub async fn subtitle_import(
     let _operation = state.lock()?;
     let target = path(&directory.0, m);
     tauri::async_runtime::spawn_blocking(move || {
+        let assets = m.assets();
+        if assets.len() != 1 {
+            return Err(error("请使用下载按钮获取此模型及其运行组件。"));
+        }
         let mut input = std::fs::File::open(file).map_err(|_| error("无法读取模型文件。"))?;
         if input
             .metadata()
@@ -214,7 +197,7 @@ pub async fn subtitle_import(
             out.write_all(&buf[..n])
                 .map_err(|_| error("保存模型失败，请检查磁盘空间。"))?;
         }
-        if size != m.bytes || format!("{:x}", hash.finalize()) != m.sha {
+        if size != m.bytes || format!("{:x}", hash.finalize()) != assets[0].sha {
             return Err(error("模型 SHA-256 不匹配，请选择官方多语言模型。"));
         }
         out.persist(target).map_err(|_| error("无法保存模型。"))?;

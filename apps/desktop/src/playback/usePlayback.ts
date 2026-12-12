@@ -5,7 +5,7 @@ import { usePlaybackConfirmation } from './usePlaybackConfirmation';
 import { choosePlayback, type PlaybackTarget } from './playbackSelection';
 import { optical } from '../optical/gateway';
 import { desktopAvailable, errorMessage } from '../library/gateway';
-import { isActive, playback, type Control, type Snapshot, type PlaybackGuard } from './gateway';
+import { isActive, playback, type Control, type HistoryStart, type Snapshot, type PlaybackGuard } from './gateway';
 import { useMusicQueue } from './useMusicQueue';
 import { useSystemMedia } from './useSystemMedia';
 
@@ -185,8 +185,8 @@ export function usePlayback() {
     });
   }
   const musicQueue = useMusicQueue({ snapshot, busy, control,
-    start: (editionId, songId, transportSession) => select({ mountPoint: editionId, playlist: `netease-song:${songId}` },
-      guard => playback.netease(editionId, songId, guard), transportSession),
+    start: (editionId, songId, transportSession, bookmark) => select({ mountPoint: editionId, historySessionId: bookmark?.sessionId, playlist: `netease-song:${songId}` },
+      guard => playback.netease(editionId, songId, guard, bookmark?.seconds), transportSession),
   });
   const systemMedia = useSystemMedia(display, busy || musicQueue.busy, control, musicQueue);
   return {
@@ -195,11 +195,11 @@ export function usePlayback() {
     show: () => { musicQueue.setOpen(false); setOpen(true); systemMedia.refresh(); },
     hide: () => { setOpen(false); systemMedia.refresh(); }, active: isActive(snapshot?.phase), musicQueue,
     startNetease: musicQueue.start,
-    start: (mount: string, token: string, playlist: string, resumeSeconds = 0, resumeTitle: number | null = null, resumeDuration: number | null = null, transportSession?: string) =>
-      select({ mountPoint: mount, mediaToken: token, playlist, titleNumber: resumeTitle },
+    start: (mount: string, token: string, playlist: string, resumeSeconds = 0, resumeTitle: number | null = null, resumeDuration: number | null = null, transportSession?: string, historySessionId?: string) =>
+      select({ mountPoint: mount, mediaToken: token, playlist, historySessionId, titleNumber: resumeTitle },
         guard => playback.start(mount, token, playlist, resumeSeconds, resumeTitle, resumeDuration, guard), transportSession),
-    startLocal: (copyId: string, path: string, transportSession?: string) =>
-      select({ mountPoint: copyId, playlist: `local:${path}` }, guard => playback.startLocal(copyId, path, guard), transportSession),
+    startLocal: (copyId: string, path: string, transportSession?: string, bookmark?: HistoryStart) =>
+      select({ mountPoint: copyId, historySessionId: bookmark?.sessionId, playlist: `local:${path}` }, guard => playback.startLocal(copyId, path, guard, bookmark?.seconds), transportSession),
     control, setVolume,
   };
 }

@@ -1,5 +1,6 @@
 import { invoke } from '../invoke';
 export type Phase = 'loading' | 'playing' | 'paused' | 'buffering' | 'stopping' | 'stopped' | 'ended' | 'failed' | 'interrupted';
+export interface HistoryStart { sessionId: string; seconds: number }
 export interface PlaybackGuard { sessionId: string | null }
 export interface Source { mountPoint: string; mediaToken: string; playlist: string; label: string }
 export interface AudioTrack { id: number; title: string; language: string; codec: string; channels: number | null; selected: boolean }
@@ -19,7 +20,7 @@ export type Control = { action: 'subtitle'; id: number } | { action: 'pause'; pa
 export const isActive = (phase?: Phase) => !!phase && ['loading', 'playing', 'paused', 'buffering', 'stopping'].includes(phase);
 let viewportQueue: Promise<void> = Promise.resolve();
 export const playback = {
-  netease: (editionId: string, songId: number, guard: PlaybackGuard) => invoke<Snapshot>('netease_play', { editionId, songId, guard }),
+  netease: (editionId: string, songId: number, guard: PlaybackGuard, resumeSeconds = 0) => invoke<Snapshot>('netease_play', { editionId, songId, guard, resumeSeconds }),
   viewport: (viewport: { x: number; y: number; width: number; height: number; visible: boolean; clipTop?: number; clipBottom?: number; interactive?: boolean }) => {
     const update = viewportQueue.then(() => invoke<void>('playback_viewport', { viewport }));
     viewportQueue = update.catch(() => {});
@@ -34,7 +35,7 @@ export const playback = {
   rememberVolume: (volume: number) => invoke<number>('playback_volume_save', { volume }),
   start: (mountPoint: string, token: string, playlist: string, resumeSeconds = 0, resumeTitle: number | null = null, resumeDuration: number | null, guard: PlaybackGuard) =>
     invoke<Snapshot>('playback_start', { mountPoint, token, playlist, resumeSeconds, resumeTitle, resumeDuration, guard }),
-  startLocal: (copyId: string, path: string, guard: PlaybackGuard) => invoke<Snapshot>('playback_start_local', { copyId, path, guard }),
+  startLocal: (copyId: string, path: string, guard: PlaybackGuard, resumeSeconds = 0) => invoke<Snapshot>('playback_start_local', { copyId, path, guard, resumeSeconds }),
   control: (sessionId: string, control: Control) => invoke<void>('playback_control', { sessionId, control }),
   history: (current: PlaybackRecord | null) => invoke<HistoryEntry[]>('playback_history', { current }),
 };

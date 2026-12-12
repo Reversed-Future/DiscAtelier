@@ -23,6 +23,7 @@ impl VlcSession {
         path: PathBuf,
         window: usize,
         source: PlaybackSource,
+        seconds: f64,
         checkpoint: Checkpoint,
     ) -> Result<Self, AppError> {
         let file = source
@@ -47,7 +48,7 @@ impl VlcSession {
                 path,
                 location,
                 window,
-                seconds: 0.0,
+                seconds: seconds.max(0.0),
                 title: None,
                 track: None,
                 dvd: false,
@@ -67,6 +68,7 @@ impl VlcSession {
         window: usize,
         source: PlaybackSource,
         url: String,
+        seconds: f64,
         checkpoint: Checkpoint,
     ) -> Result<Self, AppError> {
         validate_url(&url)?;
@@ -84,7 +86,7 @@ impl VlcSession {
                 path,
                 location: url,
                 window,
-                seconds: 0.0,
+                seconds: seconds.max(0.0),
                 title: None,
                 track: None,
                 dvd: false,

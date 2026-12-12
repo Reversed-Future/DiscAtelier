@@ -51,6 +51,31 @@ pub fn for_edition(
     let media = &edition.media;
     let mut pages = for_media(tracks, title, media);
     if edition.category_id != "video" {
+        // Allow binding every CD in a set even before the track list has been entered.
+        if media
+            .iter()
+            .filter(|medium| medium.carrier_id == "cd")
+            .count()
+            > 1
+        {
+            for (index, medium) in media.iter().enumerate() {
+                let number = index + 1;
+                if medium.carrier_id == "cd"
+                    && !pages
+                        .iter()
+                        .any(|page| crate::physical_discs::number(&page.key, media) == Some(number))
+                {
+                    pages.push(OpticalDisc {
+                        key: format!("manual:{number}"),
+                        label: format!("Disc {number}. CD"),
+                        title: medium.label.clone(),
+                    });
+                }
+            }
+            pages.sort_by_key(|page| {
+                crate::physical_discs::number(&page.key, media).unwrap_or(usize::MAX)
+            });
+        }
         return pages;
     }
     let mut discs = Vec::with_capacity(media.len());
@@ -211,6 +236,32 @@ mod tests {
         assert_eq!(discs[1].label, "Disc 2. 星野源 Live At Onkio Haus Studio");
         assert_eq!(serde_json::to_value(&rows).unwrap(), before);
     }
+    #[test]
+    fn uncatalogued_cds_keep_their_physical_numbers_in_a_mixed_music_set() {
+        let edition = discatelier_domain::EditionDraft {
+            category_id: "music".into(),
+            media: ["cd", "dvd", "cd"]
+                .map(|id| discatelier_domain::MediumDraft {
+                    carrier_id: id.into(),
+                    label: id.into(),
+                })
+                .to_vec(),
+            tags: vec![],
+            title: "Album".into(),
+            creator: String::new(),
+            edition_label: String::new(),
+            barcode: String::new(),
+            catalog_number: String::new(),
+        };
+        let pages = for_edition(&[], &edition);
+        let cd_keys: Vec<_> = pages
+            .iter()
+            .filter(|page| page.key.starts_with("manual:"))
+            .map(|page| page.key.as_str())
+            .collect();
+        assert_eq!(cd_keys, ["manual:1", "manual:3"]);
+    }
+
     #[test]
     fn headings_and_explicit_positions_keep_ui_order() {
         let rows: Vec<ReleaseTrack> = serde_json::from_value(serde_json::json!([

@@ -1,0 +1,23 @@
+.window-modal > .panel-dialog.cd-disc-switch {
+  width: min(360px, calc(100vw - 36px));
+  height: auto;
+  padding: 20px;
+}
+.cd-disc-switch .panel-heading { margin-bottom: 14px; }
+.cd-disc-switch .panel-heading h2 { font-size: 16px; font-weight: 600; }
+.cd-switch-list { display: grid; gap: 3px; }
+.cd-switch-list button {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center; gap: 10px;
+  width: 100%; min-height: 42px; padding: 7px 10px;
+  border-radius: 3px; color: var(--muted); text-align: left;
+}
+.cd-switch-list strong { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.cd-switch-list small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cd-switch-list .icon { width: 17px; height: 17px; }
+.cd-switch-list button:hover { color: var(--ink); background: #ffffff08; }
+.cd-switch-list button[aria-pressed="true"] { color: var(--ink); background: #ffffff10; }
+.cd-disc-switch .collection-disc-action { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+@media (prefers-reduced-motion: no-preference) {
+  .cd-switch-list button { transition: color 150ms ease, background-color 150ms ease; }
+}

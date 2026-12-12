@@ -179,6 +179,36 @@ impl Engine {
             },
             None => Vec::new(),
         };
+        if self.resident.backend() != super::catalog::Backend::Whisper {
+            let mut cues = Vec::new();
+            for span in super::utterance::spans(data, &frames) {
+                let part = &data[span.clone()];
+                let mut input = part.to_vec();
+                // whisper.cpp needs at least one second even for an interjection.
+                if self.resident.backend() == super::catalog::Backend::Anime {
+                    input.resize(input.len().max(32000), 0);
+                }
+                let result = self.resident.recognize(
+                    dir,
+                    &self.model,
+                    &self.language,
+                    &input,
+                    0,
+                    0,
+                    stop,
+                )?;
+                for mut cue in result.cues {
+                    if !cue.text.chars().any(char::is_alphanumeric) {
+                        continue;
+                    }
+                    cue.start = start as f64 + span.start as f64 / 32000.;
+                    cue.end = start as f64 + span.end as f64 / 32000.;
+                    cue.marks.clear();
+                    cues.push(cue);
+                }
+            }
+            return Ok(cues);
+        }
         let mut rows = self
             .resident
             .recognize(dir, &self.model, &self.language, data, offset, start, stop)?
@@ -237,6 +267,46 @@ fn align_onset(data: &[u8], first: usize, start: u64, cue: &mut Cue) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires an explicitly selected PCM excerpt, its transcript and installed models"]
+    fn real_model_dialogue() {
+        let path = |key| std::path::PathBuf::from(std::env::var_os(key).expect(key));
+        let model_id = std::env::var("SUBTITLE_TEST_ID").unwrap();
+        let backend = super::super::models::model(&model_id).unwrap().backend();
+        let pcm = std::fs::read(path("SUBTITLE_TEST_PCM")).unwrap();
+        let expected = std::env::var("SUBTITLE_TEST_TEXT").unwrap();
+        let engine = Engine {
+            resident: Resident::new(backend),
+            detector: Some(super::super::resident::Detector::default()),
+            mpv: Default::default(),
+            whisper: path("SUBTITLE_WORKERS").join("atelier-speech-vulkan.exe"),
+            model: path("SUBTITLE_TEST_MODEL"),
+            language: std::env::var("SUBTITLE_TEST_LANGUAGE").unwrap(),
+        };
+        let stop = AtomicBool::new(false);
+        let cues = engine.transcribe(&pcm, 0, &stop).unwrap();
+        let text = cues.iter().map(|c| c.text.as_str()).collect::<String>();
+        println!("file={text}");
+        assert!(text.contains(&expected));
+        assert!(cues
+            .iter()
+            .all(|c| c.start >= 0. && c.end > c.start && c.end <= pcm.len() as f64 / 32000.));
+        let mut samples: Vec<_> = pcm
+            .chunks_exact(2)
+            .map(|s| i16::from_le_bytes([s[0], s[1]]))
+            .collect();
+        samples.resize(samples.len() + 32000, 0);
+        let mut window = super::super::live::Window::default();
+        let mut lines = Vec::new();
+        for chunk in samples.chunks(8000) {
+            if let Some(line) = window.push(1, chunk, &engine, &stop, true).unwrap() {
+                lines.push(line);
+            }
+        }
+        println!("capture={lines:?}");
+        assert!(lines.iter().any(|l| l.contains(&expected)));
+    }
 
     #[test]
     fn pts_windows_include_preroll_without_moving_the_origin() {

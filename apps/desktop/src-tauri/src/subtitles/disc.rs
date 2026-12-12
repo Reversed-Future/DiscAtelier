@@ -120,6 +120,7 @@ pub async fn subtitle_live_dialogue(
     jobs: tauri::State<'_, Jobs>,
     playback: tauri::State<'_, PlaybackState>,
     id: String,
+    complete_only: Option<bool>,
 ) -> Result<Option<String>, AppError> {
     let job = active_job(&jobs, &id, &playback)?;
     if !job.video.as_os_str().is_empty() {
@@ -134,7 +135,7 @@ pub async fn subtitle_live_dialogue(
     };
     tauri::async_runtime::spawn_blocking(move || {
         let mut window = job.live.lock().map_err(|_| error("光盘听译缓存不可用。"))?;
-        let result = window.push(generation, &samples, &job.engine, &job.stop)?;
+        let result = window.push(generation, &samples, &job.engine, &job.stop, complete_only.unwrap_or(false))?;
         if capture.generation() != generation || job.stop.load(std::sync::atomic::Ordering::Acquire) {
             return Ok(None);
         }
