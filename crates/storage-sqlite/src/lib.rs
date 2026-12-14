@@ -1,4 +1,4 @@
-mod artwork;
+﻿mod artwork;
 mod local_media;
 pub mod media_relocation;
 mod portable_backup;
@@ -170,11 +170,11 @@ impl LibraryRepository for SqliteLibrary {
     fn disc(&self, asset_id: &str) -> Result<String, AppError> {
         discs::read(&self.connection, asset_id)
     }
-    fn set_disc(&mut self, edition_id: &str, data_url: &str) -> Result<String, AppError> {
-        discs::set(&mut self.connection, edition_id, data_url)
+    fn set_disc(&mut self, edition_id: &str, disc_index: i64, data_url: &str) -> Result<String, AppError> {
+        discs::set(&mut self.connection, edition_id, disc_index, data_url)
     }
-    fn remove_disc(&mut self, edition_id: &str) -> Result<(), AppError> {
-        discs::remove(&mut self.connection, edition_id)
+    fn remove_disc(&mut self, edition_id: &str, disc_index: i64) -> Result<(), AppError> {
+        discs::remove(&mut self.connection, edition_id, disc_index)
     }
     fn optical_binding(&self, media_token: &str) -> Result<Option<OpticalBinding>, AppError> {
         optical::binding(&self.connection, media_token)

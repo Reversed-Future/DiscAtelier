@@ -1,4 +1,4 @@
-import { LoadingButton } from '../ui/LoadingIndicator';
+﻿import { LoadingButton } from '../ui/LoadingIndicator';
 import { PurchaseEditorPanel, usePurchaseEditor } from './EditPurchase';
 import { EditionIdentity } from './EditionIdentity';
 import { EditionDetails, EditionTabs } from './EditionPanels';
@@ -8,7 +8,7 @@ import { VideoFields } from '../video/VideoFields';
 import { leave } from '../ui/motion';
 import { measureAsync, measureSync } from '../models/timing';
 import { useEffect, useRef, useState } from 'react';
-import type { CoverChange, Descriptor, LibraryCopy } from '../library/types';
+import type { CoverChange, Descriptor, DiscAsset, LibraryCopy } from '../library/types';
 import { library, errorMessage } from '../library/gateway';
 import { Modal } from '../ui/Modal';
 import { CoverField } from './CoverField';
@@ -25,8 +25,9 @@ import { netease } from '../integrations/gateway';
 import { EditionMusicLinks } from './EditionMusicLinks';
 import { useEditionMusicLinks } from './useEditionMusicLinks';
 
-export function EditEdition({ item, categories, carriers, initialPage = 'edition', onClose, onSaved }: {
+export function EditEdition({ item, categories, carriers, initialPage = 'edition', onClose, onSaved, onDiscsChanged }: {
   item: LibraryCopy; initialPage?: 'edition' | 'purchase'; categories: Descriptor[]; carriers: Descriptor[]; onClose(): void; onSaved(categoryId: string): void;
+  onDiscsChanged?(assets: DiscAsset[]): void;
 }) {
   const navigation = useEditionNavigation(initialPage);
   const purchase = usePurchaseEditor(item);
@@ -49,6 +50,7 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
   const [cover, setCover] = useState<CoverChange>({ action: 'keep' });
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
+  const [discAssets, setDiscAssets] = useState(item.discAssets || []);
   const [model, setModel] = useModelDraft();
   const [modelActionsHost, setModelActionsHost] = useState<HTMLDivElement | null>(null);
   const [error, setError] = useState('');
@@ -99,9 +101,9 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
           <button type="button" className="text-button" onClick={() => setMusicOpen(true)}>管理网易云关联</button>
           {links.selection && <span className="form-note">关联修改将在保存更改后生效</span>}
         </div></>}>{identity}</EditionIdentity>}
-        {!isVideo && <DiscFaceField editionId={item.editionId} assetId={item.discAssetId} onSaved={() => onSaved(edition.categoryId)}/>}
-      </> : page === 'discs' || page === 'content' ? <EditionDetails page={page} edition={edition} carriers={carriers} onEdition={setEdition}
+      </> : page === 'discs' || page === 'content' ? <><EditionDetails page={page} edition={edition} carriers={carriers} onEdition={setEdition}
         content={content.value} onContent={content.change} metadata={videoDraft} onMetadata={changeVideo} onBusy={setReading} focusDisc={navigation.target.disc} focusWork={navigation.target.work}/>
+        {!isVideo && page === 'discs' && <DiscFaceField editionId={item.editionId} media={edition.media} assets={discAssets} onChanged={next => { setDiscAssets(next); onDiscsChanged?.(next); }}/>}</>
         : <ModelField value={model} title={item.modelTitle} assetId={item.modelAssetId} actionsHost={modelActionsHost} onChange={setModel} onBusy={setReading} disabled={locked}/>}
       </fieldset>}
       {showPurchase && <fieldset hidden={page !== 'purchase'} disabled={busy || reading}>

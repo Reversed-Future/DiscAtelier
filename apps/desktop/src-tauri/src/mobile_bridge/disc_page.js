@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
   'use strict';
   const $ = (selector) => document.querySelector(selector);
   const token = location.hash.slice(1);
@@ -110,6 +110,10 @@
         throw new Error(message);
       }
       state.sent = true;
+      state.dataUrl = '';
+      el.result.width = 1;
+      el.result.height = 1;
+      el.result.hidden = true;
       el.shoot.hidden = true;
       el.send.hidden = true;
       el.hint.hidden = true;

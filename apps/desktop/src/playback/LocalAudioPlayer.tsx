@@ -41,6 +41,7 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   const [content, setContent] = useState<EditionContent | null>(null);
   const [contentReady, setContentReady] = useState(false);
   const [error, setError] = useState('');
+  const spinning = player.active && !player.snapshot?.paused;
   const [dockOpen, setDockOpen] = useState(false);
   const dockRoot = useRef<HTMLDivElement>(null);
   const [repeat, setRepeat] = useState<'list' | 'one'>(() => localStorage.getItem('discatelier.local-repeat') === 'one' ? 'one' : 'list');
@@ -59,7 +60,8 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   const source = player.snapshot?.source;
   const copyId = source?.mountPoint || '';
   const artwork = useStaticArtwork('cover', copy?.coverAssetId || null);
-  const discArtwork = useStaticArtwork('disc', copy?.discAssetId || null);
+  const discAssetId = copy?.discAssets?.[0]?.assetId ?? copy?.discAssetId ?? null;
+  const discArtwork = useStaticArtwork('disc', discAssetId);
   const display = discArtwork.url ? discArtwork : artwork;
   const usingDisc = !!discArtwork.url;
 
@@ -222,9 +224,9 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   return <section className="player-view audio-player" aria-label="本地音乐播放器" aria-busy={closing} data-closing={closing} data-enter="soft">
     <header className="player-header"><button className="text-button" onClick={closePlayer} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
     <div className="audio-body">
-      <div className={`audio-disc${display.url ? ' has-artwork' : ''}${usingDisc ? ' has-disc-artwork' : ''}`} aria-hidden="true">
+      <div className={`audio-disc${display.url ? ' has-artwork' : ''}${usingDisc ? ' has-disc-artwork' : ''}${spinning ? ' is-spinning' : ''}`} aria-hidden="true">
         {display.url && <img className="audio-disc-artwork" src={display.url} alt="" data-loaded="true" draggable={false}/>}
-        <span/>
+        <i className="audio-disc-laser"/><i className="audio-disc-hub"/><span/>
       </div>
       <div className="audio-cd-content">
         <div className="local-audio-meta">

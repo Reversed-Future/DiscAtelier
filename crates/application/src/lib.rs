@@ -1,4 +1,4 @@
-use discatelier_contracts::*;
+﻿use discatelier_contracts::*;
 pub mod ordering;
 mod local_media;
 pub use local_media::MediaRepository;
@@ -70,8 +70,8 @@ pub trait LibraryRepository: Send {
     fn model(&self, asset_id: &str, preview: bool) -> Result<String, AppError>;
     fn cover(&self, asset_id: &str) -> Result<String, AppError>;
     fn disc(&self, asset_id: &str) -> Result<String, AppError>;
-    fn set_disc(&mut self, edition_id: &str, data_url: &str) -> Result<String, AppError>;
-    fn remove_disc(&mut self, edition_id: &str) -> Result<(), AppError>;
+    fn set_disc(&mut self, edition_id: &str, disc_index: i64, data_url: &str) -> Result<String, AppError>;
+    fn remove_disc(&mut self, edition_id: &str, disc_index: i64) -> Result<(), AppError>;
     fn optical_binding(&self, media_token: &str) -> Result<Option<OpticalBinding>, AppError>;
     fn save_optical_binding(
         &mut self,
@@ -391,13 +391,13 @@ impl<R: LibraryRepository> LibraryService<R> {
         }
         self.repository.disc(&asset_id)
     }
-    pub fn set_disc(&mut self, edition_id: String, data_url: String) -> Result<String, AppError> {
+    pub fn set_disc(&mut self, edition_id: String, disc_index: i64, data_url: String) -> Result<String, AppError> {
         request_id(&edition_id)?;
-        self.repository.set_disc(&edition_id, &data_url)
+        self.repository.set_disc(&edition_id, disc_index, &data_url)
     }
-    pub fn remove_disc(&mut self, edition_id: String) -> Result<(), AppError> {
+    pub fn remove_disc(&mut self, edition_id: String, disc_index: i64) -> Result<(), AppError> {
         request_id(&edition_id)?;
-        self.repository.remove_disc(&edition_id)
+        self.repository.remove_disc(&edition_id, disc_index)
     }
 }
 fn validate_purchase_edits(edits: &[PurchaseEdit]) -> Result<(), AppError> {

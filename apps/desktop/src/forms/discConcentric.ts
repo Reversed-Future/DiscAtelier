@@ -26,8 +26,12 @@ export interface SourceFrame {
 
 type Matrix3 = [number, number, number, number, number, number, number, number, number];
 
-// The visible inner circle is the 22 mm printed blank around the 15 mm hole.
-export const INNER_OUTER_RATIO = 22 / 120;
+// A 120 mm disc has a 58 mm print radius. Its printable inner edge is 12 mm:
+// a 7.5 mm centre hole plus 4.5 mm of unprinted hub. The 8+8 points are on
+// these two print boundaries, not on the 15 mm hole itself.
+export const PRINT_OUTER_RATIO = 58 / 60;
+export const PRINT_INNER_RATIO = 12 / 60;
+export const INNER_OUTER_RATIO = 12 / 58;
 
 function frameFrom(source: HTMLImageElement | HTMLCanvasElement): SourceFrame {
   const width = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
@@ -338,14 +342,17 @@ function renderWarp(source: SourceFrame, matrix: Matrix3, size: number) {
   const context = output.getContext('2d')!;
   const image = context.createImageData(size, size);
   const data = image.data;
-  const outerRadius = size * 0.45;
-  const holeRadius = size * (22 / 120) / 2;
+  // The exported square is the full 120 mm disc, edge to edge. The player
+  // masks the print annulus at 20%–96.67% of this radius.
+  const discRadius = size / 2;
+  const outerRadius = discRadius * PRINT_OUTER_RATIO;
+  const innerRadius = discRadius * PRINT_INNER_RATIO;
   const center = size / 2;
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
       const distance = Math.hypot(x - center, y - center);
       const index = (y * size + x) * 4;
-      if (distance > outerRadius || distance < holeRadius) continue;
+      if (distance > outerRadius || distance < innerRadius) continue;
       const mapped = apply(inverse, { x, y });
       if (!mapped) continue;
       const sx = mapped.x;
@@ -399,7 +406,7 @@ export function correctWithConcentricCircles(
   const frame = frameFrom(source);
   const solved = solveHomography(outerPoints, innerPoints);
   if (!solved) return null;
-  const targetRadius = size * 0.45;
+  const targetRadius = size / 2 * PRINT_OUTER_RATIO;
   const target: Matrix3 = [
     targetRadius, 0, size / 2,
     0, targetRadius, size / 2,

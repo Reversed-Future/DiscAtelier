@@ -360,6 +360,7 @@ fn main() {
             commands::library_set_disc,
             commands::library_remove_disc,
             cover_export::library_export_cover,
+            cover_export::library_export_image,
             commands::library_model,
             commands::library_backups,
             commands::library_prepare_restore,

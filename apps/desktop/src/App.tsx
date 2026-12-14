@@ -315,6 +315,7 @@ export function App() {
       edit={page => setEditing({ item: inspected, page })}/>}
     {editing && snapshot && <EditEdition key={'edit-' + editing.item.id} item={editing.item} initialPage={editing.page} categories={snapshot.categories} carriers={snapshot.carriers}
       onClose={() => setEditing(null)}
+      onDiscsChanged={assets => setEditing(current => current ? { ...current, item: { ...current.item, discAssets: assets, discAssetId: assets[0]?.assetId ?? null } } : current)}
       onSaved={categoryId => { snapshots.current.clear(); setSelectedId(editing.item.id); setQuery({ ...query, categoryId, artist: categoryId === 'music' ? query.artist : undefined }); notify('更改已保存'); }}/>}
     {add && snapshot && <AddCopy categoryId={query.categoryId} categories={snapshot.categories} carriers={snapshot.carriers} existing={add.existing} onClose={() => setAdd(null)}
       onSaved={async (id, categoryId) => { snapshots.current.clear(); setSelectedId(id); setQuery({ ...query, categoryId, artist: categoryId === 'music' ? query.artist : undefined }); notify('已加入收藏'); }}/>}

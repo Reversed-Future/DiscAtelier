@@ -53,6 +53,22 @@ fn read(
         let (id, medium) = row.map_err(db_error)?;
         media.entry(id).or_default().push(medium);
     }
+    let mut disc_statement = connection
+        .prepare("SELECT edition_id, disc_index, asset_id FROM edition_discs ORDER BY edition_id, disc_index")
+        .map_err(db_error)?;
+    let rows = disc_statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                DiscAsset { disc_index: row.get(1)?, asset_id: row.get(2)? },
+            ))
+        })
+        .map_err(db_error)?;
+    let mut disc_assets: HashMap<String, Vec<DiscAsset>> = HashMap::new();
+    for row in rows {
+        let (id, asset) = row.map_err(db_error)?;
+        disc_assets.entry(id).or_default().push(asset);
+    }
     let mut statement = connection
         .prepare(
             "SELECT c.id,c.edition_id,c.revision,c.added_at,w.category_id,w.title,w.creator,
@@ -81,7 +97,8 @@ fn read(
                     edition_id: edition_id.clone(),
                     edition_revision: row.get(18)?,
                     cover_asset_id: row.get(19)?,
-                    disc_asset_id: row.get(20)?,
+                    disc_asset_id: disc_assets.get(&edition_id).and_then(|rows| rows.first()).map(|row| row.asset_id.clone()),
+                    disc_assets: disc_assets.get(&edition_id).cloned().unwrap_or_default(),
                     model_asset_id: row.get(25)?,
                     model_title: row.get(26)?,
                     edition_copy_count: row.get(21)?,

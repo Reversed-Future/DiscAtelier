@@ -24,8 +24,8 @@ export const library: LibraryGateway = {
   model: (assetId, preview) => invoke('library_model', { assetId, preview }),
   cover: assetId => invoke('library_cover', { assetId }),
   disc: assetId => invoke('library_disc', { assetId }),
-  setDisc: (editionId, dataUrl) => invoke('library_set_disc', { editionId, dataUrl }),
-  removeDisc: editionId => invoke('library_remove_disc', { editionId }),
+  setDisc: (editionId, discIndex, dataUrl) => invoke('library_set_disc', { editionId, discIndex, dataUrl }),
+  removeDisc: (editionId, discIndex) => invoke('library_remove_disc', { editionId, discIndex }),
   backup: () => invoke('library_backup'),
 };
 export const desktopAvailable = isTauri;

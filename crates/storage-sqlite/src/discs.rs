@@ -1,28 +1,44 @@
-use crate::{artwork, db_error};
+﻿use crate::{artwork, db_error};
 use discatelier_contracts::AppError;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
-/// Save a disc-face image as an asset and attach it to an edition.
-/// The image is validated/re-encoded by the same path as cover artwork.
-pub fn set(connection: &mut Connection, edition_id: &str, data_url: &str) -> Result<String, AppError> {
+/// Save a disc-face image for one physical CD. `disc_index` is the zero-based
+/// media position, so a two-CD edition has slots 1 and 2 while its BD/DVD
+/// media are never accepted.
+pub fn set(
+    connection: &mut Connection,
+    edition_id: &str,
+    disc_index: i64,
+    data_url: &str,
+) -> Result<String, AppError> {
     let image = artwork::decode(data_url)?;
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
-    let exists: i64 = transaction
+    let edition_exists: i64 = transaction
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM editions WHERE id=?1)",
             [edition_id],
             |row| row.get(0),
         )
         .map_err(db_error)?;
-    if exists == 0 {
+    if edition_exists == 0 {
         return Err(AppError::new("not_found", "发行版本不存在"));
+    }
+    let is_cd: i64 = transaction
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM media WHERE edition_id=?1 AND position=?2 AND carrier_id='cd')",
+            params![edition_id, disc_index],
+            |row| row.get(0),
+        )
+        .map_err(db_error)?;
+    if is_cd == 0 {
+        return Err(AppError::new("invalid_disc", "只能为 CD 载体保存碟面"));
     }
     let old: Option<String> = transaction
         .query_row(
-            "SELECT asset_id FROM edition_discs WHERE edition_id=?1",
-            [edition_id],
+            "SELECT asset_id FROM edition_discs WHERE edition_id=?1 AND disc_index=?2",
+            params![edition_id, disc_index],
             |row| row.get(0),
         )
         .optional()
@@ -30,9 +46,9 @@ pub fn set(connection: &mut Connection, edition_id: &str, data_url: &str) -> Res
     let id = artwork::save(&transaction, &image)?;
     transaction
         .execute(
-            "INSERT INTO edition_discs(edition_id,asset_id) VALUES(?1,?2)
-             ON CONFLICT(edition_id) DO UPDATE SET asset_id=excluded.asset_id",
-            params![edition_id, id],
+            "INSERT INTO edition_discs(edition_id,disc_index,asset_id) VALUES(?1,?2,?3)
+             ON CONFLICT(edition_id,disc_index) DO UPDATE SET asset_id=excluded.asset_id",
+            params![edition_id, disc_index, id],
         )
         .map_err(db_error)?;
     if let Some(old) = old {
@@ -51,20 +67,23 @@ pub fn set(connection: &mut Connection, edition_id: &str, data_url: &str) -> Res
     Ok(id)
 }
 
-pub fn remove(connection: &mut Connection, edition_id: &str) -> Result<(), AppError> {
+pub fn remove(connection: &mut Connection, edition_id: &str, disc_index: i64) -> Result<(), AppError> {
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
     let old: Option<String> = transaction
         .query_row(
-            "SELECT asset_id FROM edition_discs WHERE edition_id=?1",
-            [edition_id],
+            "SELECT asset_id FROM edition_discs WHERE edition_id=?1 AND disc_index=?2",
+            params![edition_id, disc_index],
             |row| row.get(0),
         )
         .optional()
         .map_err(db_error)?;
     transaction
-        .execute("DELETE FROM edition_discs WHERE edition_id=?1", [edition_id])
+        .execute(
+            "DELETE FROM edition_discs WHERE edition_id=?1 AND disc_index=?2",
+            params![edition_id, disc_index],
+        )
         .map_err(db_error)?;
     if let Some(id) = old {
         transaction

@@ -1,6 +1,6 @@
 use crate::{db_error, writes};
 use discatelier_contracts::{AppError, DeleteCopy};
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 use sha2::{Digest, Sha256};
 
 type CopyRow = (String, String, Option<String>, Option<String>);
@@ -98,14 +98,16 @@ fn delete_edition(
     ] {
         transaction.execute(sql, [edition_id]).map_err(db_error)?;
     }
-    let disc: Option<String> = transaction
-        .query_row(
-            "SELECT asset_id FROM edition_discs WHERE edition_id=?1",
-            [edition_id],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(db_error)?;
+    let discs: Vec<String> = {
+        let mut statement = transaction
+            .prepare("SELECT asset_id FROM edition_discs WHERE edition_id=?1")
+            .map_err(db_error)?;
+        let rows = statement
+            .query_map([edition_id], |row| row.get(0))
+            .map_err(db_error)?;
+        rows.map(|row| row.map_err(db_error))
+            .collect::<Result<Vec<_>, AppError>>()?
+    };
     transaction
         .execute("DELETE FROM edition_discs WHERE edition_id=?1", [edition_id])
         .map_err(db_error)?;
@@ -129,7 +131,7 @@ fn delete_edition(
             )
             .map_err(db_error)?;
     }
-    if let Some(id) = disc {
+    for id in discs {
         transaction
             .execute(
                 "DELETE FROM assets WHERE id=?1

@@ -17,14 +17,16 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
   useSpacePause(player, player.open);
   const [tracks, setTracks] = useState<CdTrack[]>([]);
   const [error, setError] = useState('');
+  const spinning = player.active && !player.snapshot?.paused;
   const { closing, close, stop } = usePlayerClose(player);
   const source = player.snapshot?.source;
   const { metadata, linked, currentMetadata, currentLink, title: currentTitle } = player.cd;
   const { copy: linkedCopy, tracks: linkedTracks, resolving } = linked;
   const artwork = useStaticArtwork('cover', linkedCopy?.coverAssetId || null);
-  const discArtwork = useStaticArtwork('disc', linkedCopy?.discAssetId || null);
+  const discAssetId = linkedCopy?.discAssets?.[0]?.assetId ?? linkedCopy?.discAssetId ?? null;
+  const discArtwork = useStaticArtwork('disc', discAssetId);
   const display = discArtwork.url ? discArtwork : artwork;
-  const displayId = discArtwork.url ? linkedCopy?.discAssetId : linkedCopy?.coverAssetId;
+  const displayId = discArtwork.url ? discAssetId : linkedCopy?.coverAssetId;
   const usingDisc = !!discArtwork.url;
   const [artworkLoaded, setArtworkLoaded] = useState('');
   const [imageReady, setImageReady] = useState('');
@@ -63,10 +65,10 @@ export function AudioPlayer({ player }: { player: PlaybackController }) {
   return <section className="player-view audio-player" aria-label="CD 播放器" aria-busy={closing} data-closing={closing} data-enter="soft">
     <header className="player-header"><button className="text-button" onClick={() => void close()} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
     <div className="audio-body">
-      <div className={`audio-disc${display.url ? ' has-artwork' : ''}${usingDisc ? ' has-disc-artwork' : ''}${coverLoading ? ' is-loading' : ''}`} aria-hidden="true">
+      <div className={`audio-disc${display.url ? ' has-artwork' : ''}${usingDisc ? ' has-disc-artwork' : ''}${coverLoading ? ' is-loading' : ''}${spinning ? ' is-spinning' : ''}`} aria-hidden="true">
         {display.url && <img ref={artworkImage} className="audio-disc-artwork" src={display.url} alt="" draggable={false}
           data-loaded={artworkLoaded === display.url} onLoad={() => setImageReady(display.url)}/>}
-        <span/>
+        <i className="audio-disc-laser"/><i className="audio-disc-hub"/><span/>
       </div>
       <div className="audio-cd-content">
       <div className="local-audio-meta">

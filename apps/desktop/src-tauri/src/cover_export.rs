@@ -29,6 +29,10 @@ impl<'a> CoverFile<'a> {
     }
 
     fn suggested_name(&self, title: &str) -> String {
+        self.suggested_name_with("封面", title)
+    }
+
+    fn suggested_name_with(&self, prefix: &str, title: &str) -> String {
         let name: String = title
             .chars()
             .take(100)
@@ -42,9 +46,9 @@ impl<'a> CoverFile<'a> {
             .collect();
         let name = name.trim();
         if name.is_empty() {
-            format!("封面.{}", self.extensions[0])
+            format!("{prefix}.{}", self.extensions[0])
         } else {
-            format!("封面 - {name}.{}", self.extensions[0])
+            format!("{prefix} - {name}.{}", self.extensions[0])
         }
     }
 
@@ -104,6 +108,35 @@ pub async fn library_export_cover(
     })
     .await
     .map_err(|_| AppError::new("cover", "封面导出未完成，请重试。"))?
+}
+
+#[tauri::command]
+pub async fn library_export_image(
+    window: tauri::WebviewWindow,
+    data_url: String,
+    title: String,
+) -> Result<bool, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let image = CoverFile::parse(&data_url)?;
+        let selected = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("导出碟面")
+            .set_file_name(image.suggested_name_with("碟面", &title))
+            .add_filter(image.format, image.extensions)
+            .blocking_save_file();
+        let Some(selected) = selected else {
+            return Ok(false);
+        };
+        let path = selected
+            .into_path()
+            .map_err(|_| AppError::new("disc", "无法使用选择的保存位置。"))?;
+        image.write(&path)?;
+        Ok(true)
+    })
+    .await
+    .map_err(|_| AppError::new("disc", "碟面导出未完成，请重试。"))?
 }
 
 #[cfg(test)]

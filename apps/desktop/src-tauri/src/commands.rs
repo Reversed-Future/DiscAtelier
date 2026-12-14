@@ -1,4 +1,4 @@
-use discatelier_application::LibraryService;
+﻿use discatelier_application::LibraryService;
 use discatelier_contracts::*;
 use discatelier_storage::SqliteLibrary;
 use std::sync::{Arc, Mutex};
@@ -156,10 +156,11 @@ pub async fn library_disc(
 pub async fn library_set_disc(
     state: tauri::State<'_, LibraryState>,
     edition_id: String,
+    disc_index: i64,
     data_url: String,
 ) -> Result<String, AppError> {
     run(state.inner().clone(), move |service| {
-        service.set_disc(edition_id, data_url)
+        service.set_disc(edition_id, disc_index, data_url)
     })
     .await
 }
@@ -167,9 +168,10 @@ pub async fn library_set_disc(
 pub async fn library_remove_disc(
     state: tauri::State<'_, LibraryState>,
     edition_id: String,
+    disc_index: i64,
 ) -> Result<(), AppError> {
     run(state.inner().clone(), move |service| {
-        service.remove_disc(edition_id)
+        service.remove_disc(edition_id, disc_index)
     })
     .await
 }

@@ -9,10 +9,12 @@ export interface CopyDraft {
   status: string; acquiredAt: string; amountMinor: number | null; currency: string;
   seller: string; purchaseUrl: string; storageLocation: string; notes: string;
 }
+export interface DiscAsset { discIndex: number; assetId: string }
 export interface LibraryCopy {
   id: string; editionId: string; revision: number; addedAt: string;
   editionRevision: number; editionCopyCount: number; coverAssetId: string | null;
   discAssetId: string | null;
+  discAssets: DiscAsset[];
   modelAssetId: string | null; modelTitle: string | null;
   edition: EditionDraft; copy: CopyDraft;
   source: EditionSource | null;
@@ -59,8 +61,8 @@ export interface LibraryGateway {
   model(assetId: string, preview: boolean): Promise<string>;
   cover(assetId: string): Promise<string>;
   disc(assetId: string): Promise<string>;
-  setDisc(editionId: string, dataUrl: string): Promise<string>;
-  removeDisc(editionId: string): Promise<void>;
+  setDisc(editionId: string, discIndex: number, dataUrl: string): Promise<string>;
+  removeDisc(editionId: string, discIndex: number): Promise<void>;
   backup(): Promise<string>;
 }
 export interface BackupEntry { path: string; name: string; byteLength: number }

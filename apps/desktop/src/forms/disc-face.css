@@ -1,11 +1,6 @@
-.disc-face-field {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
+.disc-face-list { display: grid; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.disc-face-row { display: flex; align-items: flex-start; gap: 14px; }
+.disc-face-empty { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--faint); font-size: 10px; }
 .disc-face-preview {
   width: 76px;
   aspect-ratio: 1;
