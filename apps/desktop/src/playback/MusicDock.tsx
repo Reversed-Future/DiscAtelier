@@ -46,7 +46,7 @@ export function MusicDock({ player }: { player: PlaybackController }) {
           title={track.title} duration={time(track.durationMs / 1000)}
           current={online && queue.current?.editionId === album.editionId && queue.songId === track.id}
           onPlay={() => void queue.start(album.editionId, track.id)}/>)}
-        {!album && <p className="setting-hint">{queue.busy ? '读取中' : '暂无曲目'}</p>}
+        {!album && !queue.busy && <p className="setting-hint">暂无曲目</p>}
       </div>
       </QueueHistoryPages>
       <footer className="music-dock-footer">

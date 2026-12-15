@@ -5,6 +5,7 @@ import { App } from './App';
 import { EqualizerWindow } from './playback/EqualizerWindow';
 import { ExchangeProvider } from './exchange/ExchangeContext';
 import { logError } from './logging';
+import { installKeyboardFocus } from './ui/keyboardFocus';
 import './styles/exchange.css';
 import './video/video.css';
 import './video/parts.css';
@@ -24,6 +25,7 @@ import './styles/integrations.css';
 import './styles/music-dock.css';
 import './styles/window-chrome.css';
 
+installKeyboardFocus();
 // Let contextual actions and model gestures handle the event before suppressing WebView2's menu.
 window.addEventListener('contextmenu', event => event.preventDefault());
 window.addEventListener('error', event => {

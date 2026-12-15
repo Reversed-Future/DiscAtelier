@@ -15,10 +15,17 @@ export function PlaybackHistory({ drives, player, onResume, visible = true }: {
 }) {
   const [rows, setRows] = useState<HistoryEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [showLoading, setShowLoading] = useState(false);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState('');
   const generation = useRef(0);
   const current = player.snapshot;
+  const loading = visible && !loaded && !error;
+  useEffect(() => {
+    if (!loading) { setShowLoading(false); return; }
+    const timer = window.setTimeout(() => setShowLoading(true), 180);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
   useEffect(() => {
     if (!visible) return;
     let live = true;
@@ -55,32 +62,34 @@ export function PlaybackHistory({ drives, player, onResume, visible = true }: {
     finally { if (generation.current === version) setChecking(''); }
   }
   const records = rows.map(row => row.sessionId === current?.sessionId ? { ...row, ...current } : row);
-  return <div className="playback-history">
-    <LoadingIndicator active={!loaded && !records.length && !error} label="正在读取播放历史"/>
-    {loaded && !records.length && !error && <p className="optical-empty">暂无播放记录</p>}
-    {error && <p className="form-error" role="alert">{error}</p>}
-    {records.map(row => {
-      const source = playbackSource(row.source);
-      const active = player.active && row.sessionId === current?.sessionId;
-      const seconds = historyResumeSeconds(row);
-      return <article className="playback-history-row" key={row.sessionId}>
-        <strong>{historyTitle(row)}</strong>
-        <div className="playback-history-meta"><span className="history-source"><Icon name={source.icon}/>{source.label}</span>
-          <time dateTime={row.startedAt}>{new Date(row.startedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</time>
-          {source.kind === 'disc' && row.dvdTitle != null && <span>标题 {row.dvdTitle}</span>}
-        </div>
-        <div className="playback-history-bottom">
-          <span>{time(row.positionSeconds)} / {time(row.durationSeconds)} · {source.audio ? '已听' : '已看'} {time(row.watchedSeconds)}
-            {row.completed ? source.audio ? ' · 听完' : ' · 看完' : row.phase === 'interrupted' ? ' · 中断' : row.phase === 'failed' ? ' · 失败' : ''}</span>
-          <div className="history-actions">
-            {!active && seconds > 0 && <button type="button" className="text-button" disabled={player.busy || !!checking}
-              onClick={() => void play(row, 0)}>从头播放</button>}
-            <button type="button" className="text-button" disabled={player.busy || !!checking} onClick={() => void play(row, seconds)}>
-              {checking === row.sessionId ? '读取光驱…' : active ? '返回播放' : seconds > 0 ? '继续播放' : '重新播放'}
-            </button>
+  return <div className="playback-history" aria-busy={loading}>
+    <LoadingIndicator active={loading && showLoading} label="正在读取播放历史"/>
+    <div className="playback-history-content" data-ready={loaded}>
+      {loaded && !records.length && !error && <p className="optical-empty">暂无播放记录</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {records.map(row => {
+        const source = playbackSource(row.source);
+        const active = player.active && row.sessionId === current?.sessionId;
+        const seconds = historyResumeSeconds(row);
+        return <article className="playback-history-row" key={row.sessionId}>
+          <strong>{historyTitle(row)}</strong>
+          <div className="playback-history-meta"><span className="history-source"><Icon name={source.icon}/>{source.label}</span>
+            <time dateTime={row.startedAt}>{new Date(row.startedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</time>
+            {source.kind === 'disc' && row.dvdTitle != null && <span>标题 {row.dvdTitle}</span>}
           </div>
-        </div>
-      </article>;
-    })}
+          <div className="playback-history-bottom">
+            <span>{time(row.positionSeconds)} / {time(row.durationSeconds)} · {source.audio ? '已听' : '已看'} {time(row.watchedSeconds)}
+              {row.completed ? source.audio ? ' · 听完' : ' · 看完' : row.phase === 'interrupted' ? ' · 中断' : row.phase === 'failed' ? ' · 失败' : ''}</span>
+            <div className="history-actions">
+              {!active && seconds > 0 && <button type="button" className="text-button" disabled={player.busy || !!checking}
+                onClick={() => void play(row, 0)}>从头播放</button>}
+              <button type="button" className="text-button" disabled={player.busy || !!checking} onClick={() => void play(row, seconds)}>
+                {checking === row.sessionId ? '读取光驱…' : active ? '返回播放' : seconds > 0 ? '继续播放' : '重新播放'}
+              </button>
+            </div>
+          </div>
+        </article>;
+      })}
+    </div>
   </div>;
 }

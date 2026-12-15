@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '../invoke';
-import type { LibraryCopy } from '../library/types';
+import { usePlaybackCopy } from './usePlaybackCopy';
 import type { EditionContent } from '../metadata/gateway';
 import { errorMessage, library } from '../library/gateway';
 import { PlaybackDisc } from './PlaybackDisc';
@@ -23,7 +23,7 @@ import { useSpacePause } from './useSpacePause';
 export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   useSpacePause(player, player.open);
   const [bindings, setBindings] = useState<LocalBinding[]>([]);
-  const [copy, setCopy] = useState<LibraryCopy | null>(null);
+  const [bindingsFor, setBindingsFor] = useState('');
   const [content, setContent] = useState<EditionContent | null>(null);
   const [contentReady, setContentReady] = useState(false);
   const [error, setError] = useState('');
@@ -45,6 +45,7 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   const advanced = useRef('');
   const source = player.snapshot?.source;
   const copyId = source?.mountPoint || '';
+  const { copy, pending } = usePlaybackCopy('id', copyId);
   useEffect(() => { localStorage.setItem('discatelier.local-repeat', repeat); }, [repeat]);
   useEffect(() => {
     if (!copyId) return;
@@ -52,7 +53,8 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
     const load = () => {
       void invoke<LocalBinding[]>('local_files_get').then(values => {
         if (active) setBindings(values.filter(binding => binding.copyId === copyId));
-      }).catch(cause => { if (active) setError(errorMessage(cause)); });
+      }).catch(cause => { if (active) { setBindings([]); setError(errorMessage(cause)); } })
+        .finally(() => { if (active) setBindingsFor(copyId); });
     };
     load();
     window.addEventListener('local-files-changed', load);
@@ -60,16 +62,8 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   }, [copyId]);
 
   useEffect(() => {
-    if (!copyId) return;
-    let active = true;
-    void library.list({ categoryId: 'music', status: null, query: '' }).then(page => {
-      if (active) setCopy(page.copies.find(item => item.id === copyId) || null);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [copyId]);
-
-  useEffect(() => {
     setContentReady(false);
+    if (pending) return;
     if (!copy?.editionId) { setContent(null); setContentReady(true); return; }
     let active = true;
     void library.content(copy.editionId).then(value => {
@@ -78,7 +72,7 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
       if (active) { setContent(null); setContentReady(true); }
     });
     return () => { active = false; };
-  }, [copy?.editionId, copy?.editionRevision]);
+  }, [pending, copy?.editionId, copy?.editionRevision]);
 
   // The album's own track list defines order. Folder track numbers only help
   // associate a file; they never reorder the queue or append a second album.
@@ -87,8 +81,9 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
     return albumTrackRefs(content.tracks, copy?.edition.title || '', copy?.edition.media || 0);
   }, [content, copy?.edition.title, copy?.edition.media]);
 
-  const tracks = useMemo(() => contentReady ? localQueue(bindings, albumTracks, copy?.edition.media) : [],
-    [bindings, albumTracks, contentReady, copy]);
+  const tracksReady = !pending && contentReady && bindingsFor === copyId;
+  const tracks = useMemo(() => tracksReady ? localQueue(bindings, albumTracks, copy?.edition.media) : [],
+    [bindings, albumTracks, tracksReady, copy]);
   const current = tracks.findIndex(item => !!item.binding && `local:${item.binding.path}` === source?.playlist);
   const currentTitle = current >= 0 ? tracks[current].title : undefined;
   const browser = useAudioDiscBrowser(copyId, tracks.map(track => track.disc), tracks[current]?.disc);
@@ -143,7 +138,7 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
       <div className="music-queue-scroll">
         {tracks.map((item, index) => <QueueTrackButton key={item.order} dock number={item.number || index + 1}
           current={index === current} title={item.title} onPlay={item.binding ? () => play(index) : undefined}/>)}
-        {!tracks.length && <p className="setting-hint">{contentReady ? '这个收藏还没有本地曲目' : '正在读取专辑曲目…'}</p>}
+        {!tracks.length && tracksReady && <p className="setting-hint">这个收藏还没有本地曲目</p>}
       </div>
       </QueueHistoryPages>
       <footer className="music-dock-footer">
@@ -164,7 +159,7 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   return <section className="player-view audio-player" aria-label="本地音乐播放器" aria-busy={closing} data-closing={closing} data-enter="soft">
     <header className="player-header"><button className="text-button" onClick={closePlayer} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
     <div className="audio-body">
-      <PlaybackDisc copy={copy} discKey={currentTrack?.discKey ?? currentTrack?.disc} spinning={spinning}/>
+      <PlaybackDisc copy={copy} pending={!tracksReady} discKey={currentTrack?.discKey ?? currentTrack?.disc} spinning={spinning}/>
       <div className="audio-cd-content">
         <div className="local-audio-meta">
           <h2>{copy?.edition.title || '本地音乐'}</h2>
@@ -174,7 +169,7 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
           <QueueTrackButton key={item.order} number={item.number || index + 1} title={item.title}
             current={index === current} onPlay={item.binding ? () => play(index) : undefined}/>)}
         </div>
-        <div className="cd-metadata-status">{!tracks.length && (contentReady ? '这个收藏还没有本地曲目' : '正在读取专辑曲目…')}</div></AudioContentTabs>
+        <div className="cd-metadata-status">{!tracks.length && tracksReady && '这个收藏还没有本地曲目'}</div></AudioContentTabs>
       </div>
     </div>
     <footer className="player-footer">

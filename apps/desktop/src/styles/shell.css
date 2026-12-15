@@ -18,7 +18,8 @@ button { color: inherit; border: 0; background: none; cursor: pointer; transitio
 button:disabled { cursor: default; opacity: var(--disabled-button-opacity, .25); }
 dialog[data-loading], dialog:has(.loading-button[aria-busy="true"]) { --disabled-button-opacity: .6; }
 button, a, input, select { -webkit-tap-highlight-color: transparent; }
-button:focus-visible, a:focus-visible { outline: 1px solid #ffffff70; outline-offset: 5px; }
+:where(button, a):focus-visible { outline: none; }
+:where([data-keyboard-navigation]) :is(button, a):focus-visible { outline: 1px solid #ffffff70; outline-offset: 5px; }
 input:focus, input:focus-visible, textarea:focus, textarea:focus-visible { outline: none; box-shadow: none; }
 button:active { transform: scale(.98); }
 [hidden] { display: none !important; }

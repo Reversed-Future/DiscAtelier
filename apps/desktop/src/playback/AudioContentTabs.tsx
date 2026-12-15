@@ -2,10 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { SwitchPane } from '../ui/SwitchPane';
 import { LyricsPanel } from './LyricsPanel';
+import { useLyrics } from './useLyrics';
 import type { PlaybackController } from './usePlayback';
 
 export function AudioContentTabs({ children, player, songId, resolving = false, discPicker, discKey }: { discPicker?: ReactNode; discKey?: string; children: ReactNode; player: PlaybackController; songId: number | null; resolving?: boolean }) {
   const [tab, setTab] = useState<'tracks' | 'lyrics'>('tracks');
+  const { page, loading, retry } = useLyrics(player.snapshot?.source, songId, resolving, tab === 'lyrics');
+  const lyrics = tab === 'lyrics' ? page : undefined;
+  const waiting = tab === 'lyrics' && !lyrics;
   const pane = useRef<HTMLDivElement>(null);
   const followed = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -21,5 +25,13 @@ export function AudioContentTabs({ children, player, songId, resolving = false, 
   return <><div className="audio-browser-heading"><nav className="detail-tabs audio-content-tabs" aria-label="播放内容">
     <button className={tab === 'tracks' ? 'active' : ''} onClick={() => setTab('tracks')}>曲目</button>
     <button className={tab === 'lyrics' ? 'active' : ''} onClick={() => setTab('lyrics')}>歌词</button>
-  </nav>{tab === 'tracks' && discPicker}</div><div ref={pane} className="audio-content-stack pane-stack"><AnimatePresence initial={false}><SwitchPane key={tab === 'tracks' ? 'tracks:' + (discKey ?? '') : tab} className="audio-content-pane">{tab === 'tracks' ? children : <LyricsPanel player={player} songId={songId} resolving={resolving}/>}</SwitchPane></AnimatePresence></div></>;
+  </nav>{tab === 'tracks' && discPicker}</div>
+    <div ref={pane} className="audio-content-stack pane-stack" inert={waiting} aria-busy={waiting}>
+      <AnimatePresence initial={false}>
+        <SwitchPane key={lyrics ? 'lyrics' : 'tracks:' + (discKey ?? '')} className="audio-content-pane">
+          {lyrics ? <LyricsPanel player={player} page={lyrics} loading={loading} retry={retry}/> : children}
+        </SwitchPane>
+      </AnimatePresence>
+    </div>
+  </>;
 }

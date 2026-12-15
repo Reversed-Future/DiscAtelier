@@ -19,6 +19,8 @@ const paths = {
   edit: <><path d="m4 20 4-1 11-11-3-3L5 16l-1 4Z"/><path d="m14 6 3 3"/></>,
   close: <path d="m6 6 12 12M18 6 6 18"/>,
   back: <path d="m10 5-7 7 7 7M3 12h18"/>,
+  lyricArrow: <path strokeWidth="2.1" d="M10 6 5.5 10.5Q4 12 5.5 13.5L10 18M5 12H20"/>,
+  lyricReset: <path strokeWidth="2.1" d="M19.5 10a7.7 7.7 0 1 0-1.6 7M20 4.5V9q0 1.5-1.5 1.5H14"/>,
   history: <><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></>,
   more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
   list: <path d="M8 6h12M8 12h12M8 18h12M3 6h.1M3 12h.1M3 18h.1"/>,

@@ -44,7 +44,7 @@ export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackControll
           onClick={() => onSwitchDisc({ copy: linkedCopy, discKey: player.cd.discKey })}><Icon name="disc"/>切换碟片</button>}
     </header>
     <div className="audio-body">
-      <PlaybackDisc copy={linkedCopy} discKey={player.cd.discKey} spinning={spinning}/>
+      <PlaybackDisc copy={linkedCopy} pending={resolving} discKey={player.cd.discKey} spinning={spinning}/>
       <div className="audio-cd-content">
       <div className="local-audio-meta">
         <h2>{currentMetadata?.album || linkedCopy?.edition.title || '未知专辑'}</h2>

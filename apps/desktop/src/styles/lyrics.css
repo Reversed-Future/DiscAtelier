@@ -2,22 +2,48 @@
 .audio-content-tabs button { font-size: 12px; }
 .lyrics-stack { flex: 1; }
 .lyrics-panel { min-height: 0; display: flex; flex-direction: column; }
-.lyrics-panel > .loading-anchor { margin: auto; }
 .lyrics-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 24px 0; }
-.lyrics-scroll[data-timed="true"] { padding: 0; overflow-anchor: none; }
+.lyrics-scroll:has(> .lyric-line) {
+  mask-image: linear-gradient(to bottom, transparent, black var(--fade-top, 24px),
+    black calc(100% - var(--fade-bottom, 24px)), transparent);
+}
+.lyrics-scroll[data-timed="true"] {
+  padding: 0;
+  overflow-anchor: none;
+  /* The disc center sits above the middle of the lyrics viewport. Keep the
+     original and its translation clear even when the player is short. */
+  --fade-top: clamp(0px, var(--lyric-leading-space, 0px) - 24px, 32%);
+  --fade-bottom: clamp(0px, var(--lyric-trailing-space, 0px) - 48px, 46%);
+}
 .lyrics-scroll[data-timed="true"]::before, .lyrics-scroll[data-timed="true"]::after { content: ''; display: block; }
 .lyrics-scroll[data-timed="true"]::before { height: var(--lyric-leading-space, 0px); }
 .lyrics-scroll[data-timed="true"]::after { height: var(--lyric-trailing-space, 0px); }
-.lyric-line { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px 0; text-align: left; font-size: 17px; line-height: 1.6; font-weight: 400; color: var(--muted); background: transparent; border: 0; white-space: pre-wrap; overflow-wrap: anywhere; transition: color 180ms var(--ease); }
-.lyric-line[aria-current="true"] { color: var(--ink); }
+.lyric-line { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px 0; text-align: left; font-size: 17px; line-height: 1.6; font-weight: 400; color: var(--muted); background: transparent; border: 0; white-space: pre-wrap; overflow-wrap: anywhere; transition: color 90ms var(--ease); }
+/* Match the scroll's smoothstep curve so both lines trade brightness in motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .lyrics-scroll[data-following="true"] .lyric-line {
+    transition: color var(--lyric-scroll-duration) cubic-bezier(.333, 0, .667, 1);
+  }
+}
+.lyric-line[data-highlighted] { color: var(--ink); }
 .lyric-line[aria-disabled="true"] { opacity: 1; cursor: default; }
 .lyric-line small { font-size: 12px; color: var(--muted); }
-.lyrics-caption { min-height: 26px; display: flex; justify-content: space-between; gap: 12px; align-items: center; font-size: 10px; color: var(--muted); }
+.lyrics-caption { min-height: 26px; display: flex; gap: 8px; align-items: center; font-size: 10px; color: var(--muted); white-space: nowrap; }
+.lyrics-caption > span { margin-right: auto; }
+.lyrics-caption > .text-button { padding-block: 0; }
+.lyric-offset { display: flex; align-items: center; gap: 2px; }
+.lyric-offset .lyric-reset:enabled { color: var(--ink); }
+.lyric-offset .player-icon-button { width: 26px; height: 26px; transition: background-color 140ms var(--ease), color 140ms var(--ease), opacity 140ms var(--ease), transform 120ms var(--ease); }
+.lyric-offset .player-icon-button .icon { width: 13px; height: 13px; }
+.lyric-offset .lyric-delay .icon { transform: rotate(180deg); }
+.lyric-offset .player-icon-button:enabled:active { transform: scale(.88); }
+.lyric-offset .player-icon-button:disabled { opacity: .4; background: transparent; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
+  .lyric-offset .player-icon-button, .lyric-offset .player-icon-button:enabled:active { transition: none; transform: none; }
   .lyric-line { transition: none; }
   /* A zero-duration motion still mounts at opacity zero for its first frame. */
-  .lyrics-stack > .lyrics-panel { opacity: 1 !important; }
-  .lyrics-stack > .lyrics-panel[inert] { visibility: hidden; }
+  .lyrics-stack > .lyrics-panel, .audio-content-stack > .audio-content-pane { opacity: 1 !important; }
+  .lyrics-stack > .lyrics-panel[inert], .audio-content-stack > .audio-content-pane[inert] { visibility: hidden; }
 }
 .audio-player { --audio-body-width: min(940px, 84vw); --audio-controls-width: min(1100px, calc(100vw - 64px)); }
 .audio-player .player-footer { width: var(--audio-controls-width); }

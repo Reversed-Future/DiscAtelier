@@ -1,6 +1,4 @@
-import type { LibraryCopy } from '../library/types';
-import { useEffect, useState } from 'react';
-import { library } from '../library/gateway';
+import { usePlaybackCopy } from './usePlaybackCopy';
 import { PlaybackDisc } from './PlaybackDisc';
 import { Icon } from '../ui/Icon';
 import { useAudioDiscBrowser } from './useAudioDiscBrowser';
@@ -19,21 +17,12 @@ export function NeteaseAudioPlayer({ player }: { player: PlaybackController }) {
   const playing = album?.tracks.find(track => track.id === queue.songId)?.disc;
   const browser = useAudioDiscBrowser(album?.editionId, album?.tracks.map(track => track.disc) ?? [], playing);
   const visible = album?.tracks.filter(track => browser.includes(track.disc));
-  const [copy, setCopy] = useState<LibraryCopy>();
+  const { copy, pending } = usePlaybackCopy('editionId', album?.editionId);
   const spinning = player.active && !player.snapshot?.paused;
-  useEffect(() => {
-    if (!album) return;
-    let live = true;
-    void library.list({ categoryId: 'music', status: null, query: '' }).then(page => {
-      const copy = page.copies.find(item => item.editionId === album.editionId);
-      if (live) setCopy(copy);
-    }).catch(() => {});
-    return () => { live = false; };
-  }, [album?.editionId]);
   return <section className="player-view audio-player" aria-label="网易云音乐播放器" data-enter="soft" data-closing={closing} aria-busy={closing}>
     <header className="player-header"><button className="text-button" onClick={close} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
     <div className="audio-body">
-      <PlaybackDisc copy={copy?.editionId === album?.editionId ? copy : null} discKey={playing} spinning={spinning}/>
+      <PlaybackDisc copy={copy} pending={pending || (!album && queue.busy)} discKey={playing} spinning={spinning}/>
       <div className="audio-cd-content">
         <div className="local-audio-meta"><h2>{album?.title || player.snapshot?.title}</h2><p>{album?.artists.join('，')}</p></div>
         <AudioContentTabs player={player} songId={queue.songId} discPicker={browser.picker} discKey={browser.key}>

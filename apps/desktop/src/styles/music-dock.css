@@ -43,6 +43,7 @@
 .queue-pages button { flex: none; }
 .queue-page-body { flex: 1; }
 .queue-page { display: flex; flex-direction: column; overflow: hidden; }
-.queue-page .playback-history { max-height: none; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.queue-page .playback-history { flex: 1; min-height: 0; }
+.queue-page .playback-history-content { flex: 1; max-height: none; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; }
 .history-source { display: inline-flex; align-items: center; gap: 5px; }
 .history-source .icon { width: 14px; height: 14px; }
