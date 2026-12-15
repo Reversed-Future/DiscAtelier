@@ -20,6 +20,7 @@ for (const name of ['rife-ncnn-vulkan', 'ncnn']) {
 }
 const missing = [];
 const supplemental = {
+  '@romanize/korean': 'romanize-korean.txt',
   'alloc-stdlib': 'alloc-stdlib.txt',
   lofty: 'lofty-rs.txt',
   lofty_attr: 'lofty-rs.txt',
@@ -38,12 +39,14 @@ function append(name, directory, licenseFile, extraFile) {
   if (!files.size) missing.push(name);
   sections.push(`\n${'='.repeat(72)}\n${name}\n${[...files].map(file => readFileSync(file, 'utf8')).join('\n\n')}`);
 }
-const frontendPackages = ['react', 'react-dom', 'scheduler', '@tauri-apps/api', 'opencc-js', '@zxing/browser', '@zxing/library', '@zxing/text-encoding', 'ts-custom-error', 'motion', 'framer-motion', 'motion-dom', 'motion-utils', 'tslib'];
+const frontendPackages = ['react', 'react-dom', 'scheduler', '@tauri-apps/api', 'opencc-js', '@zxing/browser', '@zxing/library', '@zxing/text-encoding', 'ts-custom-error', 'motion', 'framer-motion', 'motion-dom', 'motion-utils', 'tslib',
+  '@romanize/korean', 'unicode-jyutping', 'unicode-pinyin', 'wanakana'];
 for (const name of frontendPackages) {
   const directory = join(root, ...(['@zxing/browser', '@zxing/library'].includes(name) ? ['apps', 'desktop', 'node_modules'] : ['node_modules']), name);
   const pkg = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
-  append(`${name} ${pkg.version} — ${pkg.license}`, directory);
+  append(`${name} ${pkg.version} — ${pkg.license}`, directory, null, supplemental[name]);
 }
+sections.push('\nUnihan data for unicode-jyutping and unicode-pinyin\n' + readFileSync(join(root, 'scripts/release/licenses/unicode-3.0.txt'), 'utf8'));
 sections.push('\nOpenCC dictionary notices\n' + readFileSync(join(root, 'node_modules/opencc-js/THIRD_PARTY_LICENSES.md'), 'utf8'));
 sections.push('\nThree.js\n' + readFileSync(join(root, 'packages/atelier-model-runtime/src/discs/interactive/vendor/THREE-LICENSE.txt'), 'utf8'));
 sections.push('\nfflate 0.8.2\n' + readFileSync(join(root, 'packages/atelier-model-runtime/src/discs/interactive/vendor/source/FFLATE-LICENSE.txt'), 'utf8'));

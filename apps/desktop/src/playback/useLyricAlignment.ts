@@ -16,12 +16,12 @@ export function useLyricAlignment(lines: LyricLine[], cue: LyricCue | null, foll
     if (!root || !disc || !lines.length || index === undefined) return;
 
     root.style.setProperty('--lyric-scroll-duration', lyricScrollMs + 'ms');
-    const current = root.children[index]?.querySelector('span');
-    let lastTarget: number | undefined;
+    const rows = root.querySelector('.lyric-rows');
+    const current = rows?.children[index]?.querySelector('span');
     let frame = 0;
 
-    function align() {
-      if (!root || !disc) return;
+    function destination() {
+      if (!root || !disc) return 0;
       const viewport = root.getBoundingClientRect();
       const circle = disc.getBoundingClientRect();
       const center = circle.top + circle.height / 2;
@@ -31,19 +31,23 @@ export function useLyricAlignment(lines: LyricLine[], cue: LyricCue | null, foll
       // Leave enough scrollable space to align even the first and last original lines.
       root.style.setProperty('--lyric-leading-space', inset + 'px');
       root.style.setProperty('--lyric-trailing-space', (viewport.height / zoom - inset) + 'px');
-      if (!following) return;
       const original = current?.getBoundingClientRect();
-      const from = root.scrollTop;
-      const target = original ? from + (original.top + original.height / 2 - center) / zoom : 0;
-      if (lastTarget !== undefined && Math.abs(target - lastTarget) < .5) return;
-      lastTarget = target;
-      cancelAnimationFrame(frame);
+      return original ? root.scrollTop + (original.top + original.height / 2 - center) / zoom : 0;
+    }
+
+    // Keep the same remaining distance during a cue change, even when all
+    // preceding translations expand or collapse partway through the scroll.
+    let target = destination();
+    let remaining = 0;
+    if (following) {
+      const distance = target - root.scrollTop;
       const initial = positioned.current !== lines;
       positioned.current = lines;
-      if (initial || reduced || Math.abs(target - from) < 1) {
-        root.scrollTop = target;
-        return;
-      }
+      if (!initial && !reduced && Math.abs(distance) >= 1) remaining = distance;
+      else root.scrollTop = target;
+    }
+    if (remaining) {
+      const distance = remaining;
       // A background window can miss the entire lead-in. Animate the distance
       // still on screen instead of jumping to an expired wall-clock deadline.
       let last = performance.now();
@@ -53,15 +57,19 @@ export function useLyricAlignment(lines: LyricLine[], cue: LyricCue | null, foll
         elapsed += Math.min(25, now - last);
         last = now;
         const t = Math.min(1, elapsed / lyricScrollMs);
-        root.scrollTop = from + (target - from) * t * t * (3 - 2 * t);
+        remaining = distance * (1 - t * t * (3 - 2 * t));
+        root.scrollTop = target - remaining;
         if (t < 1) frame = requestAnimationFrame(move);
       };
       frame = requestAnimationFrame(move);
     }
 
-    align();
-    const resize = new ResizeObserver(align);
+    const resize = new ResizeObserver(() => {
+      target = destination();
+      if (following) root.scrollTop = target - remaining;
+    });
     resize.observe(root);
+    if (rows) resize.observe(rows);
     resize.observe(disc);
     if (current) resize.observe(current);
     return () => {

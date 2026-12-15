@@ -9,10 +9,22 @@ import { copyAction, type ContextAction } from '../ui/contextActions';
 import { SwitchPane } from '../ui/SwitchPane';
 import { Icon } from '../ui/Icon';
 import { LoadingIndicator } from '../ui/LoadingIndicator';
+import { Select } from '../ui/Select';
+import { lyricOrderOptions } from '../playback/lyricOrder';
+import { useLocalLyricOrder } from '../playback/lyricPreferences';
 import { AUDIO_EXTENSIONS, extension } from './match';
 import type { LocalBinding } from './localQueue';
 import { cloudLyricPaths, lyricLabel, type LyricInfo } from './lyricSources';
 import './local-lyrics.css';
+
+function LyricOrderSelect({ file, busy }: { file: LocalBinding; busy: boolean }) {
+  const { order, ready, change } = useLocalLyricOrder(file.copyId, file.path);
+  const label = lyricOrderOptions.find(option => option.id === order)!.label;
+  return <span className="local-lyric-order" data-custom={order !== 'auto'} title={'同一时间戳的歌词顺序 · ' + label}>
+    <Select label={'歌词行序 · ' + label} options={lyricOrderOptions} value={order}
+      disabled={busy || !ready} onChange={change} columns={2} fitContent/>
+  </span>;
+}
 
 const lookupKey = (file: LocalBinding) => JSON.stringify([file.path, file.lyricsPath ?? null]);
 const inspect = (files: LocalBinding[]) => invoke<LyricInfo[]>('local_lyrics_info', {
@@ -148,6 +160,7 @@ export function useLyricFiles(bindings: LocalBinding[], items: LibraryCopy[], sc
           </AnimatePresence></span>
           <LoadingIndicator active={!info} label="正在检查歌词"/>
         </button>
+        {file.copyId && (info?.path || info?.origin === 'embedded') && <LyricOrderSelect file={file} busy={busy}/>}
         {file.lyricsPath && <button type="button" className="local-lyric-clear" disabled={busy}
           title="解除歌词关联，恢复自动匹配" aria-label="解除歌词关联" onClick={() => void change(file, true)}><Icon name="close"/></button>}
       </div>

@@ -3,6 +3,7 @@ import { invoke } from '../invoke';
 import { errorMessage } from '../library/gateway';
 import type { Snapshot } from './gateway';
 import { lyricLines, type Lyrics } from './lyrics';
+import { useLocalLyricOrder } from './lyricPreferences';
 
 type LocalLyrics = { source: 'sidecar' | 'embedded'; text: string };
 export interface LyricPage {
@@ -31,8 +32,10 @@ export function useLyrics(source: Snapshot['source'] | undefined, songId: number
   const path = copyId && source?.playlist.startsWith('local:') ? source.playlist.slice('local:'.length) : '';
   const fileOffsetKey = JSON.stringify([copyId, path]);
   const cloudOffsetKey = JSON.stringify([source?.mediaToken, source?.playlist, songId]);
-  const fileKey = JSON.stringify([fileOffsetKey, retry]);
-  const fallbackKey = JSON.stringify([fileKey, cloudOffsetKey, resolving]);
+  const { order, ready } = useLocalLyricOrder(copyId, enabled ? path : '');
+  const requestKey = JSON.stringify([fileOffsetKey, retry]);
+  const fileKey = JSON.stringify([requestKey, order]);
+  const fallbackKey = JSON.stringify([requestKey, cloudOffsetKey, resolving]);
   // Resolving the saved song mapping can finish before or after disk I/O.
   const file = useRef<{ key: string; request: Promise<LocalLyrics | null> } | null>(null);
 
@@ -52,16 +55,23 @@ export function useLyrics(source: Snapshot['source'] | undefined, songId: number
     let live = true;
     async function load() {
       if (path) {
-        if (file.current?.key !== fileKey) {
-          file.current = { key: fileKey, request: invoke<LocalLyrics | null>('local_lyrics', { copyId, path }) };
+        if (file.current?.key !== requestKey) {
+          file.current = { key: requestKey, request: invoke<LocalLyrics | null>('local_lyrics', { copyId, path }) };
         }
         const local = await file.current.request.catch(() => null);
-        if (!live) return;
+        if (!live || !ready) return;
         if (local) {
           const caption = local.source === 'sidecar' ? '本地歌词 · LRC' : '内嵌歌词';
-          setPage(previous => previous?.key === fileKey ? previous : {
-            key: fileKey, offsetKey: fileOffsetKey, caption, parsed: lyricLines({ original: local.text, translation: '', romanization: '' }),
-          });
+          const current = { key: fileKey, offsetKey: fileOffsetKey, caption };
+          try {
+            // Keep the offline reading tables out of startup and cloud playback.
+            const { localLyricLines } = await import('./localLyricLines');
+            if (!live) return;
+            const parsed = localLyricLines(local.text, order);
+            setPage(previous => previous?.key === fileKey ? previous : { ...current, parsed });
+          } catch (cause) {
+            if (live) setPage({ ...current, parsed: { lines: [], plain: [] }, error: errorMessage(cause) });
+          }
           return;
         }
       } else file.current = null;
@@ -81,7 +91,7 @@ export function useLyrics(source: Snapshot['source'] | undefined, songId: number
     }
     void load();
     return () => { live = false; };
-  }, [enabled, copyId, path, fileKey, fileOffsetKey, fallbackKey, cloudOffsetKey, songId, resolving]);
+  }, [enabled, copyId, path, requestKey, ready, order, fileKey, fileOffsetKey, fallbackKey, cloudOffsetKey, songId, resolving]);
 
   return { page, loading: page?.key !== fileKey && page?.key !== fallbackKey,
     retry: () => setRetry(value => value + 1) };

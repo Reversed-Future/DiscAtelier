@@ -3,7 +3,7 @@
 .lyrics-stack { flex: 1; }
 .lyrics-panel { min-height: 0; display: flex; flex-direction: column; }
 .lyrics-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 24px 0; }
-.lyrics-scroll:has(> .lyric-line) {
+.lyrics-scroll:has(> .lyric-line, > .lyric-rows) {
   mask-image: linear-gradient(to bottom, transparent, black var(--fade-top, 24px),
     black calc(100% - var(--fade-bottom, 24px)), transparent);
 }
@@ -27,9 +27,23 @@
 }
 .lyric-line[data-highlighted] { color: var(--ink); }
 .lyric-line[aria-disabled="true"] { opacity: 1; cursor: default; }
-.lyric-line small { font-size: 12px; color: var(--muted); }
+.lyrics-scroll[data-following="false"] { overflow-anchor: auto; }
+.lyric-rows .lyric-line { gap: 0; }
+.lyric-line small { display: grid; grid-template-rows: 1fr; opacity: .75; color: inherit; font-size: 13px; }
+.lyric-line small.lyric-romanization { font-size: 12px; opacity: .6; }
+.lyric-line small[aria-hidden="true"] { grid-template-rows: 0fr; opacity: 0; }
+.lyric-line small > i { min-height: 0; overflow: hidden; font-style: normal; }
+.lyric-line .lyric-translation > i::before { content: ''; display: block; height: 6px; }
+.lyric-line .lyric-romanization > i::after { content: ''; display: block; height: 4px; }
+.lyric-layer { flex: none; padding: 0; width: 24px; height: 24px; color: var(--muted); border-radius: 5px; font-size: 12px; }
+.lyric-layer[aria-pressed="true"] { color: var(--ink); background: #ffffff14; }
+.lyric-layer:hover { color: var(--ink); background: #ffffff20; }
+@media (prefers-reduced-motion: no-preference) {
+  .lyric-line small { transition: grid-template-rows 200ms var(--ease), opacity 150ms var(--ease); }
+  .lyric-layer { transition: color 150ms var(--ease), background-color 150ms var(--ease); }
+}
 .lyrics-caption { min-height: 26px; display: flex; gap: 8px; align-items: center; font-size: 10px; color: var(--muted); white-space: nowrap; }
-.lyrics-caption > span { margin-right: auto; }
+.lyrics-caption > span { margin-right: auto; overflow: hidden; text-overflow: ellipsis; }
 .lyrics-caption > .text-button { padding-block: 0; }
 .lyric-offset { display: flex; align-items: center; gap: 2px; }
 .lyric-offset .lyric-reset:enabled { color: var(--ink); }

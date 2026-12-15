@@ -7,6 +7,7 @@ import { useLyricClock } from './useLyricClock';
 import { lyricSeekSeconds } from './lyricClock';
 import { LyricOffset, useLyricOffset } from './LyricOffset';
 import { useLyricAlignment } from './useLyricAlignment';
+import { useLyricLayers } from './lyricPreferences';
 import { copyAction, setContextActions } from '../ui/contextActions';
 import '../styles/lyrics.css';
 
@@ -31,6 +32,7 @@ function LyricContent({ player, page, loading, retry }: LyricsProps) {
   const present = useIsPresent();
   const frozen = loading || !present || !player.snapshot;
   const timing = useLyricOffset(page.offsetKey);
+  const layers = useLyricLayers();
   const cue = useLyricClock(parsed.lines, player.snapshot, frozen, timing.offsetMs);
   const index = cue?.index;
   const { list, target } = useLyricAlignment(parsed.lines, cue, following && !frozen);
@@ -46,8 +48,8 @@ function LyricContent({ player, page, loading, retry }: LyricsProps) {
     <div className="lyrics-scroll" inert={loading} ref={list} aria-label="歌词" data-timed={parsed.lines.length > 0} data-following={following} onWheel={browse} onTouchMove={browse}>
       {error ? <p className="setting-hint" role="status">{error} <button className="text-button" onClick={retry}>重试</button></p>
         : unlinked ? <p className="setting-hint">这首歌尚未关联网易云资料</p>
-        : parsed.lines.length ? parsed.lines.map((line, i) => {
-          const translation = line.translation !== line.text ? line.translation : '';
+        : parsed.lines.length ? <div className="lyric-rows">{parsed.lines.map((line, i) => {
+          const { translation, romanization } = line;
           const seek = () => {
             if (!canSeek) return;
             const seconds = lyricSeekSeconds(line.seconds, timing.offsetMs);
@@ -58,15 +60,24 @@ function LyricContent({ player, page, loading, retry }: LyricsProps) {
             onClick={seek} onContextMenu={event => setContextActions(event, [
               ...(canSeek ? [{label: '定位到这句', run: seek}] : []),
               ...(line.text ? [copyAction('复制原文', line.text)] : []),
+              ...(romanization ? [copyAction('复制音译', romanization)] : []),
               ...(translation ? [copyAction('复制译文', translation)] : []),
               ...(line.text && translation ? [copyAction('复制双语歌词', line.text + '\n' + translation)] : []),
-            ])}><span>{line.text || '♪'}</span>{translation && <small>{translation}</small>}</button>;
-        })
+            ])}>
+            {romanization && <small className="lyric-romanization" aria-hidden={!layers.romanized}><i>{romanization}</i></small>}
+            <span>{line.text || '♪'}</span>
+            {translation && <small className="lyric-translation" aria-hidden={!layers.translated}><i>{translation}</i></small>}
+          </button>;
+        })}</div>
         : parsed.plain.length ? parsed.plain.map((line, i) => <p className="lyric-line" key={i} onContextMenu={event => setContextActions(event, [copyAction('复制歌词', line)])}>{line}</p>) : <p className="setting-hint">暂无歌词</p>}
     </div>
     <div className="lyrics-caption" inert={frozen}>
       <span>{caption}</span>
       {!loading && !following && <button className="text-button" onClick={() => { clearTimeout(resumeTimer.current); setFollowing(true); }}>回到当前</button>}
+      {parsed.lines.some(line => line.translation) &&
+        <button type="button" className="lyric-layer" aria-pressed={layers.translated} aria-label="译文" title={layers.translated ? '隐藏译文' : '显示译文'} onClick={layers.toggleTranslation}>译</button>}
+      {parsed.lines.some(line => line.romanization) &&
+        <button type="button" className="lyric-layer" aria-pressed={layers.romanized} aria-label="音译" title={layers.romanized ? '隐藏音译' : '显示音译'} onClick={layers.toggleRomanization}>音</button>}
       {parsed.lines.length > 0 && <LyricOffset {...timing}/>}
     </div>
   </>;

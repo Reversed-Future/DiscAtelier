@@ -10,7 +10,15 @@
 .local-files-table.local-files-bulk[data-lyrics="true"] th:nth-child(2) { width: 21%; }
 .local-files-table.local-files-bulk[data-lyrics="true"] th:nth-child(4) { width: 12%; }
 .local-files-table.local-files-bulk[data-lyrics="true"] th:nth-last-child(2) { width: 19%; }
-.local-lyric-row { display: grid; grid-template-columns: minmax(0,1fr) 26px; align-items: center; }
+.local-lyric-row { display: grid; grid-template-columns: minmax(0,1fr) 46px 26px; align-items: center; }
+.local-lyric-row .local-lyric-clear { grid-column: 3; }
+.local-lyric-order .select-trigger { justify-content: center; gap: 6px; padding: 5px 0; border: 0; color: var(--muted); font-size: 11px; transition: color 150ms var(--ease); }
+.local-lyric-order .select-trigger > span { display: none; }
+.local-lyric-order .select-trigger::before { content: '行序'; }
+.local-lyric-order .select-trigger::after { width: 5px; height: 5px; }
+.local-lyric-order[data-custom="true"] .select-trigger, .local-lyric-order .select-trigger:is(:hover, [aria-expanded="true"]) { color: var(--ink); }
+.local-lyric-order .select-option { gap: 14px; }
+.local-lyric-order .select-grid:popover-open { display: grid; gap: 2px 10px; }
 .local-lyric-pick { text-align: left; padding: 0; min-width: 0; position: relative; height: 32px; color: var(--muted); transition: color 150ms; }
 .local-lyric-pick .pane-stack > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .local-lyric-pick .loading-indicator { position: absolute; left: 0; top: 8px; }
@@ -19,5 +27,5 @@
 .local-lyric-pick:hover, .local-lyric-clear:hover { color: var(--ink); }
 .local-lyric-warning { color: #e7b776; }
 @media (prefers-reduced-motion: reduce) {
-  .local-lyric-pick, .local-lyric-clear { transition: none; }
+  .local-lyric-pick, .local-lyric-clear, .local-lyric-order .select-trigger { transition: none; }
 }
