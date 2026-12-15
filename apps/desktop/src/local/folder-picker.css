@@ -1,0 +1,24 @@
+.local-folder-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 8px;
+}
+.local-folder-picker input, .local-folder-picker .text-button {
+  min-height: 36px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--ink);
+  font-size: 12px;
+  transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+}
+.local-folder-picker input { min-width: 0; padding: 9px 10px; line-height: 1.4; }
+.local-folder-picker input::placeholder { font-size: inherit; }
+.local-folder-picker input:focus { border-color: var(--muted); }
+.local-folder-picker .text-button { min-width: 76px; padding: 0 12px; justify-content: center; white-space: nowrap; }
+.local-folder-picker .text-button:enabled:hover { background: #ffffff09; border-color: #ffffff35; }
+@media (prefers-reduced-motion: reduce) {
+  .local-folder-picker input, .local-folder-picker .text-button { transition: none; }
+}

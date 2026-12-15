@@ -180,6 +180,8 @@ fn main() {
             local_files::local_files_scan,
             local_files::local_files_get,
             local_lyrics::local_lyrics,
+            local_lyrics::local_lyrics_info,
+            local_lyrics::local_lyrics_reveal,
             portable_media::library_export_portable,
             portable_media::library_attach_legacy_media,
             portable_media::media_relocate,

@@ -1,5 +1,7 @@
+import type { LocalBinding as Binding } from './localQueue';
+import { useLyricFiles } from './useLyricFiles';
 import type { PlaybackController } from '../playback/usePlayback';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '../invoke';
 import { open } from '@tauri-apps/plugin-dialog';
 import { errorMessage, library } from '../library/gateway';
@@ -19,15 +21,8 @@ interface ScannedFile {
   name: string;
   size: number;
 }
-interface Binding {
-  copyId: string;
-  path: string;
-  label: string;
-  episode?: number | null;
-  track?: number | null;
-  disc?: string | null;
-}
 interface Row {
+  lyricsPath?: string | null;
   file: ScannedFile;
   number: string;
   title: string;
@@ -126,9 +121,9 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
     })));
   }, [tracks, item]);
 
-  const own = all.filter(binding => binding.copyId === item.id)
+  const own = useMemo(() => all.filter(binding => binding.copyId === item.id)
     .sort((left, right) => (left.disc || '').localeCompare(right.disc || '')
-      || (left.track || Number.MAX_SAFE_INTEGER) - (right.track || Number.MAX_SAFE_INTEGER));
+      || (left.track || Number.MAX_SAFE_INTEGER) - (right.track || Number.MAX_SAFE_INTEGER)), [all, item.id]);
 
   async function scan(path: string) {
     if (!path.trim()) return;
@@ -136,7 +131,8 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
     try {
       const scanned = await invoke<ScannedFile[]>('local_files_scan', { folder: path });
       setFiles(scanned);
-      setRows(sortRows(scanned.map(file => ({ file, ...matchRow(item, file, tracks) }))));
+      const saved = new Map(own.map(binding => [binding.path, binding.lyricsPath]));
+      setRows(sortRows(scanned.map(file => ({ file, lyricsPath: saved.get(file.path), ...matchRow(item, file, tracks) }))));
       if (!scanned.length) setError('这个文件夹里没有找到支持的音视频文件。');
     } catch (cause) {
       setError(errorMessage(cause));
@@ -157,6 +153,7 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
       return {
         copyId: item.id,
         path: row.file.path,
+        lyricsPath: row.lyricsPath,
         label: `${item.edition.title}${row.disc ? ` · ${row.disc}` : ''}${episode ? ` · 第 ${episode} 章${row.title ? ` · ${row.title}` : ''}` : track ? ` · 第 ${track} 轨${row.title ? ` · ${row.title}` : ''}` : ''}`,
         episode,
         track,
@@ -164,6 +161,20 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
       };
     });
   }
+
+  const listed = useMemo(() => files.length ? bindings() : own, [files, rows, own, item]);
+  const collection = useMemo(() => [item], [item]);
+  const lyrics = useLyricFiles(listed, collection, files, busy, setBusy, setError, async (file, lyricsPath) => {
+    if (files.length) {
+      setRows(current => current.map(row => row.file.path === file.path ? { ...row, lyricsPath } : row));
+      return;
+    }
+    const next = all.map(binding => binding.copyId === file.copyId && binding.path === file.path
+      ? { ...binding, lyricsPath } : binding);
+    await invoke('local_files_save', { bindings: next });
+    setAll(next);
+    window.dispatchEvent(new Event('local-files-changed'));
+  });
 
   async function persist(): Promise<Binding[]> {
     const next = [...all.filter(binding => binding.copyId !== item.id), ...bindings()];
@@ -224,7 +235,7 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
   return <Modal title={`本地文件 · ${item.edition.title}`} onClose={onClose} wide busy={busy} className="local-files-panel">
     <div className="local-files-settings">
       <p className="setting-hint">这个文件夹只关联到当前收藏。每个文件可以单独填写章节或轨号；保存后从这里直接播放。</p>
-      <FolderPicker value={folder} onChange={setFolder} busy={busy}
+      <FolderPicker value={folder} onChange={setFolder} busy={busy || !loaded}
         onBrowse={() => void chooseFolder()} onScan={() => void scan(folder)}/>
     </div>
     {(error || player.error) && <p className="form-error" role="alert">{error || player.error}</p>}
@@ -235,7 +246,7 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
         const next = all.filter(binding => binding.copyId !== item.id);
         void invoke('local_files_save', { bindings: next }).then(() => setAll(next)).catch(cause => setError(errorMessage(cause)));
       }}>清除本收藏关联</button></div>
-      <div className={files.length ? 'local-files-table-wrap local-files-saved' : 'local-files-table-wrap'}><table className="local-files-table"><thead><tr><th>文件</th><th>位置</th><th>{item.edition.categoryId === 'video' ? '章节' : '歌曲'}</th><th>操作</th></tr></thead><tbody>
+      <div className={files.length ? 'local-files-table-wrap local-files-saved' : 'local-files-table-wrap'}><table className="local-files-table" data-lyrics={lyrics.visible}><thead><tr><th>文件</th><th>位置</th><th>{item.edition.categoryId === 'video' ? '章节' : '歌曲'}</th>{lyrics.visible && <th>歌词</th>}<th>操作</th></tr></thead><tbody>
         {own.map(binding => {
           const associated = item.edition.categoryId === 'video'
             ? binding.episode != null || !!savedTitle(binding)
@@ -247,19 +258,20 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
               try { await invoke('local_file_reveal', {copyId: item.id, path: binding.path}); }
               catch (cause) { setError(errorMessage(cause)); }
             }},
-            copyAction('复制文件路径', binding.path),
+            copyAction('复制文件路径', binding.path), ...lyrics.actions(binding.path),
           ])}><td title={binding.path}><span>{binding.path.split(/[\\/]/).pop()}</span></td>
           <td>{binding.episode ? `第 ${binding.episode} 章` : binding.track ? `${binding.disc ? `${binding.disc} · ` : ''}第 ${binding.track} 轨` : '—'}</td>
           <td><span className="local-track-title">{item.edition.categoryId === 'video' ? (savedTitle(binding) || (binding.episode ? `第 ${binding.episode} 章` : '—')) : savedTitle(binding) || '—'}</span></td>
+          {lyrics.visible && lyrics.cell(binding.path)}
           <td>{associated ? <button type="button" className="text-button" disabled={busy} onClick={() => void play(binding.path)}>播放</button> : <span className="local-files-miss">未关联</span>}</td></tr>;
         })}
       </tbody></table></div>
     </>}
     {!!files.length && <>
       <div className="local-files-summary"><span>{rows.length} 个文件将关联到当前收藏</span></div>
-      <div className="local-files-table-wrap"><table className="local-files-table"><thead><tr><th>文件</th><th>{item.edition.categoryId === 'video' ? '章节' : '轨号'}</th><th>{item.edition.categoryId === 'video' ? '关联章节' : '关联歌曲'}</th><th>操作</th></tr></thead><tbody>
+      <div className="local-files-table-wrap"><table className="local-files-table" data-lyrics={lyrics.visible}><thead><tr><th>文件</th><th>{item.edition.categoryId === 'video' ? '章节' : '轨号'}</th><th>{item.edition.categoryId === 'video' ? '关联章节' : '关联歌曲'}</th>{lyrics.visible && <th>歌词</th>}<th>操作</th></tr></thead><tbody>
         {rows.map((row, index) => <tr key={row.file.path} onContextMenu={event => setContextActions(event, [
-          copyAction('复制文件路径', row.file.path),
+          copyAction('复制文件路径', row.file.path), ...lyrics.actions(row.file.path),
         ])}>
           <td title={row.file.relativePath}><span>{row.file.relativePath}</span></td>
           <td><div className="local-track-cell"><input type="number" min="1" max="9999" aria-label={`${row.file.name} 的${item.edition.categoryId === 'video' ? '章节' : '轨号'}`} value={row.number}
@@ -269,6 +281,7 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
               options={[{ id: '', label: '不指定' }, ...tracks.map((track, trackIndex) => ({ id: String(trackIndex), label: `${track.disc ? `${track.disc} · ` : ''}${track.label || track.title}` }))]}
               onChange={value => updateTitle(index, value)}/>
             : <span className={row.number ? 'local-track-manual' : 'local-files-miss'}>{item.edition.categoryId === 'video' ? (row.number ? `第 ${row.number} 章` : '未匹配到章节') : (row.number ? '手动填写' : '未匹配到曲目')}</span>}</td>
+          {lyrics.visible && lyrics.cell(row.file.path)}
           <td><button type="button" className="text-button" disabled={busy} onClick={() => setRows(current => current.filter((_, position) => position !== index))}>移除</button></td>
         </tr>)}
       </tbody></table></div>

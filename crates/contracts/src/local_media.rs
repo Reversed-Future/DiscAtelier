@@ -9,6 +9,7 @@ pub struct MediaBinding {
     pub episode: Option<i32>,
     pub track: Option<i32>,
     pub disc: Option<String>,
+    pub lyrics_path: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

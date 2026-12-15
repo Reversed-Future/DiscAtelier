@@ -17,6 +17,11 @@ fn validate(b: &MediaBinding) -> Result<(), AppError> {
         || b.copy_id.len() > 100
         || b.path.len() > 4096
         || !media_relocation::is_media_path(Path::new(&b.path))
+        || b.lyrics_path.as_ref().is_some_and(|path| {
+            path.len() > 4096
+                || !media_relocation::is_audio(Path::new(&b.path))
+                || !media_relocation::is_lyrics_path(Path::new(path))
+        })
         || b.label.chars().count() > 500
         || b.disc.as_ref().is_some_and(|v| v.chars().count() > 100)
         || [b.episode, b.track]
@@ -30,7 +35,7 @@ fn validate(b: &MediaBinding) -> Result<(), AppError> {
 }
 
 pub(crate) fn rows(db: &Connection) -> Result<Vec<StoredMedia>, AppError> {
-    let mut q = db.prepare("SELECT copy_id,path,label,episode,track,disc,file_size,fingerprint,pending FROM local_media ORDER BY copy_id,path LIMIT 20001").map_err(db_error)?;
+    let mut q = db.prepare("SELECT copy_id,path,label,episode,track,disc,file_size,fingerprint,pending,lyrics_path FROM local_media ORDER BY copy_id,path LIMIT 20001").map_err(db_error)?;
     let result = q
         .query_map([], |r| {
             let size: Option<i64> = r.get(6)?;
@@ -42,6 +47,7 @@ pub(crate) fn rows(db: &Connection) -> Result<Vec<StoredMedia>, AppError> {
                     episode: r.get(3)?,
                     track: r.get(4)?,
                     disc: r.get(5)?,
+                    lyrics_path: r.get(9)?,
                 },
                 identity: match size {
                     Some(size) => Some(MediaIdentity {
@@ -78,8 +84,8 @@ pub(crate) fn validate_stored(db: &Connection) -> Result<(), AppError> {
 
 fn insert(db: &Connection, row: &StoredMedia) -> Result<(), AppError> {
     let b = &row.binding;
-    db.execute("INSERT INTO local_media(copy_id,path,label,episode,track,disc,file_size,fingerprint,pending) VALUES(?,?,?,?,?,?,?,?,?)",
-        params![b.copy_id,b.path,b.label,b.episode,b.track,b.disc,row.identity.as_ref().map(|v|v.size),row.identity.as_ref().map(|v|&v.fingerprint),row.pending]).map_err(db_error)?;
+    db.execute("INSERT INTO local_media(copy_id,path,label,episode,track,disc,file_size,fingerprint,pending,lyrics_path) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        params![b.copy_id,b.path,b.label,b.episode,b.track,b.disc,row.identity.as_ref().map(|v|v.size),row.identity.as_ref().map(|v|&v.fingerprint),row.pending,b.lyrics_path]).map_err(db_error)?;
     Ok(())
 }
 

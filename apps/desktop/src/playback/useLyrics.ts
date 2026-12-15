@@ -34,6 +34,13 @@ export function useLyrics(source: Snapshot['source'] | undefined, songId: number
   const file = useRef<{ key: string; request: Promise<LocalLyrics | null> } | null>(null);
 
   useEffect(() => {
+    if (!path) return;
+    const refresh = () => setRetry(value => value + 1);
+    window.addEventListener('local-files-changed', refresh);
+    return () => window.removeEventListener('local-files-changed', refresh);
+  }, [path]);
+
+  useEffect(() => {
     let live = true;
     async function load() {
       if (path) {

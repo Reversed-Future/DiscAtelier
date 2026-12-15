@@ -15,7 +15,7 @@ pub const MEDIA_EXTENSIONS: &[&str] = &[
     "mp4", "mkv", "avi", "mov", "m4v", "ts", "m2ts", "webm", "wmv", "flv", "mpg", "mpeg", "mp3",
     "flac", "wav", "m4a", "aac", "ogg", "opus", "ape", "wv",
 ];
-pub fn is_media_path(p: &Path) -> bool {
+fn absolute_file_path(p: &Path) -> bool {
     #[cfg(windows)]
     if !matches!(p.components().next(),Some(Component::Prefix(v)) if matches!(v.kind(),std::path::Prefix::Disk(_)|std::path::Prefix::UNC(_,_)|std::path::Prefix::VerbatimDisk(_)|std::path::Prefix::VerbatimUNC(_,_)))
     {
@@ -23,6 +23,13 @@ pub fn is_media_path(p: &Path) -> bool {
     }
     p.is_absolute()
         && !p.components().any(|c| matches!(c, Component::ParentDir))
+        && !p.as_os_str().as_encoded_bytes().contains(&0)
+}
+pub fn is_lyrics_path(p: &Path) -> bool {
+    absolute_file_path(p) && p.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("lrc"))
+}
+pub fn is_media_path(p: &Path) -> bool {
+    absolute_file_path(p)
         && p.extension()
             .and_then(|s| s.to_str())
             .is_some_and(|ext| MEDIA_EXTENSIONS.iter().any(|v| ext.eq_ignore_ascii_case(v)))

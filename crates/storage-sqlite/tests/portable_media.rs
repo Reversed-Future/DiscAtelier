@@ -41,6 +41,7 @@ fn link(id: &str, p: &Path, track: Option<i32>, episode: Option<i32>) -> MediaBi
         track,
         episode,
         disc: track.map(|_| "Disc 2".into()),
+        lyrics_path: None,
     }
 }
 fn scan(
@@ -55,6 +56,78 @@ fn scan(
 fn legacy(db: &Path) {
     let db = Connection::open(db).unwrap();
     db.execute_batch("DROP TABLE IF EXISTS edition_discs; DROP TABLE tag_presets; DROP TABLE edition_tags; DROP TABLE local_media; DELETE FROM schema_migrations WHERE version>=20; PRAGMA user_version=19;").unwrap();
+}
+
+#[test]
+fn upgrading_pre_lyrics_media_keeps_bindings_and_can_back_up_an_override() {
+    let root = dir();
+    let mut s = library(&root);
+    let id = create(&mut s);
+    let song = file(&root, "music/01.flac", b"audio");
+    let mut binding = link(&id, &song, Some(1), None);
+    s.media_store()
+        .save_bindings(vec![binding.clone()])
+        .unwrap();
+    drop(s);
+    let db = Connection::open(root.join("library.sqlite3")).unwrap();
+    db.execute_batch(
+        "ALTER TABLE local_media DROP COLUMN lyrics_path;
+         DELETE FROM schema_migrations WHERE version=26;
+         PRAGMA user_version=25;",
+    )
+    .unwrap();
+    drop(db);
+    let mut upgraded = library(&root);
+    assert_eq!(
+        upgraded.media_store().active_bindings().unwrap(),
+        vec![binding.clone()]
+    );
+    binding.lyrics_path = Some(
+        file(&root, "lyrics/different.lrc", b"words")
+            .to_str()
+            .unwrap()
+            .into(),
+    );
+    upgraded
+        .media_store()
+        .save_bindings(vec![binding.clone()])
+        .unwrap();
+    let mut restored = library(&dir());
+    let preview = restored
+        .prepare_restore(upgraded.backup().unwrap())
+        .unwrap();
+    restored.restore(preview.token).unwrap();
+    assert_eq!(
+        restored.media_store().media_rows().unwrap()[0].binding,
+        binding
+    );
+}
+
+#[test]
+fn manual_lrc_is_scoped_to_the_copy_and_survives_reopen() {
+    let root = dir();
+    let mut s = library(&root);
+    let a = create(&mut s);
+    let b = create(&mut s);
+    let song = file(&root, "music/1.flac", b"music");
+    let lrc = file(&root, "words/other.lrc", b"[00:01]lyrics");
+    let mut first = link(&a, &song, Some(1), None);
+    let second = link(&b, &song, Some(1), None);
+    first.lyrics_path = Some(lrc.to_str().unwrap().into());
+    s.media_store()
+        .save_bindings(vec![first.clone(), second.clone()])
+        .unwrap();
+    drop(s);
+    let mut s = library(&root);
+    let saved = s.media_store().active_bindings().unwrap();
+    assert!(saved.contains(&first) && saved.contains(&second));
+    first.lyrics_path = Some(song.to_str().unwrap().into());
+    assert!(s.media_store().save_bindings(vec![first.clone()]).is_err());
+    assert_eq!(s.media_store().active_bindings().unwrap(), saved);
+    first.lyrics_path = None;
+    s.media_store().save_bindings(vec![first.clone()]).unwrap();
+    assert_eq!(s.media_store().active_bindings().unwrap(), vec![first]);
+    assert!(lrc.exists());
 }
 
 #[test]
@@ -174,7 +247,9 @@ fn upgrade_sidecar_once_and_import_old_database_with_optional_json() {
         .unwrap();
     assert!(p.legacy_media);
     assert!(dest.backups().unwrap().is_empty());
-    let p = dest.prepare_restore(snapshot.to_str().unwrap().into()).unwrap();
+    let p = dest
+        .prepare_restore(snapshot.to_str().unwrap().into())
+        .unwrap();
     assert!(dest.backups().unwrap().is_empty());
     assert_eq!(p.media_files, 0);
     assert_eq!(

@@ -1,8 +1,9 @@
 use crate::{commands::LibraryState, local_files};
 use discatelier_contracts::AppError;
+use discatelier_storage::media_relocation::{is_lyrics_path, is_media_path};
 use encoding_rs::{Encoding, GB18030};
 use lofty::{config::ParseOptions, file::TaggedFileExt, probe::Probe, tag::ItemKey};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{fs, io::Read, path::Path, sync::LazyLock};
 
 const LIMIT: usize = 1024 * 1024;
@@ -24,9 +25,93 @@ pub async fn local_lyrics(
     if !local_files::is_audio(&binding.path) {
         return Ok(None);
     }
-    tauri::async_runtime::spawn_blocking(move || read(Path::new(&binding.path)))
-        .await
-        .map_err(|_| AppError::new("local-lyrics", "无法读取本地歌词。"))
+    tauri::async_runtime::spawn_blocking(move || {
+        resolve(Path::new(&binding.path), binding.lyrics_path.as_deref()).1
+    })
+    .await
+    .map_err(|_| AppError::new("local-lyrics", "无法读取本地歌词。"))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricFile {
+    path: String,
+    lyrics_path: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Origin {
+    Manual,
+    Sidecar,
+    Embedded,
+    Missing,
+}
+
+#[derive(Serialize)]
+pub struct LyricInfo {
+    origin: Origin,
+    path: Option<String>,
+}
+
+// The list only needs the source, never an album's worth of lyric text.
+#[tauri::command]
+pub async fn local_lyrics_info(files: Vec<LyricFile>) -> Result<Vec<LyricInfo>, AppError> {
+    if files.len() > 32 {
+        return Err(AppError::new("local-lyrics", "每次最多检查 32 首歌曲。"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        files
+            .into_iter()
+            .map(|file| {
+                let audio = Path::new(&file.path);
+                if !is_media_path(audio) || !local_files::is_audio(&file.path) {
+                    return LyricInfo {
+                        origin: Origin::Missing,
+                        path: None,
+                    };
+                }
+                let (origin, _) = resolve(audio, file.lyrics_path.as_deref());
+                let path = match origin {
+                    Origin::Manual => file.lyrics_path,
+                    Origin::Sidecar => {
+                        Some(audio.with_extension("lrc").to_string_lossy().into_owned())
+                    }
+                    _ => None,
+                };
+                LyricInfo { origin, path }
+            })
+            .collect()
+    })
+    .await
+    .map_err(|_| AppError::new("local-lyrics", "无法检查歌词来源。"))
+}
+
+#[tauri::command]
+pub fn local_lyrics_reveal(path: String) -> Result<(), AppError> {
+    let file = Path::new(&path);
+    if !is_lyrics_path(file) || !file.is_file() {
+        return Err(AppError::new("local-lyrics", "找不到歌词文件。"));
+    }
+    tauri_plugin_opener::reveal_item_in_dir(file)
+        .map_err(|_| AppError::new("local-lyrics", "无法定位歌词文件。"))
+}
+
+fn resolve(audio: &Path, manual: Option<&str>) -> (Origin, Option<LocalLyrics>) {
+    if let Some(text) = manual
+        .map(Path::new)
+        .filter(|p| is_lyrics_path(p))
+        .and_then(sidecar)
+    {
+        return (Origin::Manual, Some(LocalLyrics::Sidecar(text)));
+    }
+    let lyrics = read(audio);
+    let origin = match &lyrics {
+        Some(LocalLyrics::Sidecar(_)) => Origin::Sidecar,
+        Some(LocalLyrics::Embedded(_)) => Origin::Embedded,
+        None => Origin::Missing,
+    };
+    (origin, lyrics)
 }
 
 fn read(path: &Path) -> Option<LocalLyrics> {
@@ -106,6 +191,27 @@ fn sidecar(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_lrc_overrides_automatic_and_recovers_if_missing_or_invalid() {
+        let dir = tempfile::tempdir().unwrap();
+        let song = dir.path().join("曲名.mp3");
+        let other = dir.path().join("译文.lrc");
+        fs::write(song.with_extension("lrc"), "[00:01]原文").unwrap();
+        assert_eq!(resolve(&song, other.to_str()).0, Origin::Sidecar);
+        fs::write(&other, "[00:01]译文").unwrap();
+        assert_eq!(
+            resolve(&song, other.to_str()),
+            (
+                Origin::Manual,
+                Some(LocalLyrics::Sidecar("[00:01]译文".into()))
+            )
+        );
+        assert_eq!(resolve(&song, None).0, Origin::Sidecar);
+        fs::write(&other, "[ti:无内容]").unwrap();
+        assert_eq!(resolve(&song, other.to_str()).0, Origin::Sidecar);
+        assert_eq!(resolve(&song, Some("relative.lrc")).0, Origin::Sidecar);
+    }
 
     #[test]
     fn same_filename_precedes_embedded_and_invalid_files_fall_back() {
