@@ -2,6 +2,8 @@
 
 These files cover license texts omitted from the corresponding crates.io archives:
 
+- `lofty-rs.txt` contains the root `LICENSE-MIT` from `Serial-ATA/lofty-rs`. The file is identical at the source commits for `lofty` (`bdd04c1ee9e89ed1972a8eb9bf6320746748f896`), `lofty_attr` (`2e7481b7d6fcea998e69be8e8d27ed9fab4910a9`) and `ogg_pager` (`0c9c8222fb78d870b3b7068645197cc16c63560d`).
+
 - `alloc-stdlib.txt`: `dropbox/rust-alloc-no-stdlib`, commit `0a81fd6928ea3b33c8cd484aa4575d50ffb98012`, root `LICENSE`.
 - `tauri-plugin.txt`: `tauri-apps/tauri`, commit `59b63ab500da9859f12d8888c3298bc29bba0b92`, root `LICENSE-MIT`; selected from the dual MIT / Apache-2.0 grant.
 - `webview2-com.txt`: `wravery/webview2-rs`, commit `edc2caf886175ccaebe86078c9cfe1ae2a187328`, root `LICENSE`; shared by `webview2-com` and `webview2-com-sys`.

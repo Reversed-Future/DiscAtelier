@@ -21,6 +21,9 @@ for (const name of ['rife-ncnn-vulkan', 'ncnn']) {
 const missing = [];
 const supplemental = {
   'alloc-stdlib': 'alloc-stdlib.txt',
+  lofty: 'lofty-rs.txt',
+  lofty_attr: 'lofty-rs.txt',
+  ogg_pager: 'lofty-rs.txt',
   selectors: 'MPL-2.0.txt',
   'tauri-plugin': 'tauri-plugin.txt',
   'webview2-com': 'webview2-com.txt',
