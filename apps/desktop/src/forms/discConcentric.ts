@@ -3,6 +3,7 @@ import {
   enhanceDiscFace,
   type DiscAdjust,
 } from './discFaceProcessing.ts';
+import { trimPrintEdge } from './discPrintEdge.ts';
 
 export interface Point {
   x: number;
@@ -407,13 +408,12 @@ function rotateCanvas(source: HTMLCanvasElement, degrees: number) {
   return output;
 }
 
-export function correctWithConcentricCircles(
+export function prepareDiscPrint(
   source: HTMLImageElement,
   outerPoints: Point[],
   innerPoints: Point[],
   adjust: DiscAdjust,
   size = 900,
-  rotation = 0,
 ) {
   const frame = frameFrom(source);
   const solved = solveHomography(outerPoints, innerPoints);
@@ -430,8 +430,32 @@ export function correctWithConcentricCircles(
   const context = warped.getContext('2d', { willReadFrequently: true })!;
   const raw = context.getImageData(0, 0, size, size);
   const enhanced = enhanceDiscFace(raw, computeAuto(raw), adjust);
-  context.putImageData(enhanced, 0, 0);
-  return { canvas: rotateCanvas(warped, rotation), residual: solved.residual, steepPerspective: solved.steepPerspective, frame };
+  return { enhanced, residual: solved.residual, steepPerspective: solved.steepPerspective, frame };
+}
+
+export function finishDiscPrint(enhanced: ImageData, rotation: number, edgeTrimMm: number) {
+  const size = enhanced.width;
+  const pixels = trimPrintEdge(enhanced.data, size, size / 2 * PRINT_OUTER_RATIO, edgeTrimMm);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const image = pixels === enhanced.data ? enhanced : new ImageData(pixels, size, size);
+  canvas.getContext('2d')!.putImageData(image, 0, 0);
+  return rotateCanvas(canvas, rotation);
+}
+
+export function correctWithConcentricCircles(
+  source: HTMLImageElement,
+  outerPoints: Point[],
+  innerPoints: Point[],
+  adjust: DiscAdjust,
+  size = 900,
+  rotation = 0,
+  edgeTrimMm = 0,
+) {
+  const result = prepareDiscPrint(source, outerPoints, innerPoints, adjust, size);
+  if (!result) return null;
+  const { enhanced, ...details } = result;
+  return { ...details, canvas: finishDiscPrint(enhanced, rotation, edgeTrimMm) };
 }
 
 export function concentricDataUrl(
@@ -441,8 +465,9 @@ export function concentricDataUrl(
   adjust: DiscAdjust,
   size = 1200,
   rotation = 0,
+  edgeTrimMm = 0,
 ) {
-  const result = correctWithConcentricCircles(source, outerPoints, innerPoints, adjust, size, rotation);
+  const result = correctWithConcentricCircles(source, outerPoints, innerPoints, adjust, size, rotation, edgeTrimMm);
   if (!result) return null;
   return result.canvas.toDataURL('image/png');
 }

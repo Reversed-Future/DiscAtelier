@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 
 import { Modal } from '../ui/Modal';
 import { invoke } from '../invoke';
 import {
-  correctWithConcentricCircles,
+  prepareDiscPrint,
+  finishDiscPrint,
   concentricDataUrl,
   fitEllipse,
   refinePoint,
@@ -11,6 +12,8 @@ import {
   type SourceFrame,
 } from './discConcentric';
 import { defaultDiscAdjust, type DiscAdjust } from './discFaceProcessing';
+import { showDiscPointLoupe } from './discPointLoupe';
+import { MAX_EDGE_TRIM_MM } from './discPrintEdge';
 import '../ui/paneSwitch.css';
 import './disc-face-editor.css';
 
@@ -31,13 +34,15 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
   const [view, setView] = useState<'points' | 'corrected'>('points');
   const [adjust, setAdjust] = useState<DiscAdjust>(defaultDiscAdjust);
   const [rotation, setRotation] = useState(0);
+  const [edgeTrimMm, setEdgeTrimMm] = useState(0);
   const [quality, setQuality] = useState<{ residual: number; steepPerspective: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const preview = useRef<HTMLCanvasElement>(null);
-  const corrected = useRef<HTMLCanvasElement | null>(null);
+  const loupe = useRef<HTMLCanvasElement>(null);
+  const corrected = useRef<ImageData | null>(null);
   const viewport = useRef({ scale: 1, offsetX: 0, offsetY: 0 });
   const drag = useRef<{ x: number; y: number; offsetX: number; offsetY: number } | null>(null);
   const wheelHandler = useRef<(event: WheelEvent) => void>(() => undefined);
@@ -60,6 +65,7 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
       setActive('outer');
       setView('points');
       setQuality(null);
+      setEdgeTrimMm(0);
       corrected.current = null;
       setLoading(false);
     };
@@ -168,25 +174,26 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
     }
   }
 
-  function drawCorrected(canvas: HTMLCanvasElement) {
+  function drawCorrected(enhanced: ImageData) {
     const target = preview.current;
     if (!target) return;
+    const canvas = finishDiscPrint(enhanced, rotation, edgeTrimMm);
     const context = target.getContext('2d')!;
     context.clearRect(0, 0, target.width, target.height);
     context.drawImage(canvas, 0, 0, target.width, target.height);
   }
 
-  function computeCorrection(nextOuter = outer, nextInner = inner, nextAdjust = adjust, nextRotation = rotation) {
+  function computeCorrection(nextOuter = outer, nextInner = inner, nextAdjust = adjust) {
     if (!source) return false;
     const outerFilled = nextOuter.filter((point): point is Point => !!point);
     const innerFilled = nextInner.filter((point): point is Point => !!point);
     if (outerFilled.length !== POINTS_PER_GROUP || innerFilled.length !== POINTS_PER_GROUP) return false;
-    const result = correctWithConcentricCircles(source, outerFilled, innerFilled, nextAdjust, 760, nextRotation);
+    const result = prepareDiscPrint(source, outerFilled, innerFilled, nextAdjust, 760);
     if (!result) {
       setError('内外圆拟合失败，请重新点选更均匀的边缘点。');
       return false;
     }
-    corrected.current = result.canvas;
+    corrected.current = result.enhanced;
     setQuality({ residual: result.residual, steepPerspective: result.steepPerspective });
     setError('');
     setView('corrected');
@@ -199,70 +206,87 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
   }, [source]);
 
   useEffect(() => {
-    const canvas = preview.current;
-    if (!canvas) return;
+    const stage = preview.current?.parentElement;
+    if (!stage) return;
     const listener = (event: WheelEvent) => wheelHandler.current(event);
-    canvas.addEventListener('wheel', listener, { passive: false });
-    return () => canvas.removeEventListener('wheel', listener);
+    stage.addEventListener('wheel', listener, { passive: false });
+    return () => stage.removeEventListener('wheel', listener);
   }, []);
 
   useEffect(() => {
     if (view === 'corrected' && corrected.current) drawCorrected(corrected.current);
     else drawSource(outer, inner);
-  }, [view, outer, inner, source, adjust, rotation]);
+  }, [view, outer, inner, source, adjust, rotation, edgeTrimMm]);
 
-  function pointOnSource(event: ReactMouseEvent<HTMLCanvasElement>) {
+  function pointOnSource(event: Pick<MouseEvent, 'clientX' | 'clientY'>, rect: DOMRect) {
     if (!source || !preview.current || !frame) return null;
-    const rect = preview.current.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom) return null;
     const size = preview.current.width;
     const at = sourceOf((event.clientX - rect.left) / rect.width * size, (event.clientY - rect.top) / rect.height * size);
     if (!at || at.x < 0 || at.y < 0 || at.x >= source.naturalWidth || at.y >= source.naturalHeight) return null;
     return refinePoint(frame, at);
   }
 
+  function hideLoupe() {
+    if (loupe.current) delete loupe.current.dataset.visible;
+  }
+
+  function updateLoupe(event: Pick<MouseEvent, 'clientX' | 'clientY'>) {
+    const canvas = preview.current;
+    if (!canvas || !loupe.current || !source || loading || view !== 'points' || drag.current) return hideLoupe();
+    const rect = canvas.getBoundingClientRect();
+    const point = pointOnSource(event, rect);
+    if (!point) return hideLoupe();
+    showDiscPointLoupe(loupe.current, source, point, { x: event.clientX, y: event.clientY },
+      viewport.current.scale * rect.width / canvas.width, rotation, colorFilter());
+  }
+
   wheelHandler.current = (event: WheelEvent) => {
     if (view === 'corrected' || !source || !preview.current) return;
     event.preventDefault();
+    if (drag.current || !event.deltaY) return;
     const canvas = preview.current;
     const rect = canvas.getBoundingClientRect();
-    const size = canvas.width;
-    const px = (event.clientX - rect.left) / rect.width * size;
-    const py = (event.clientY - rect.top) / rect.height * size;
-    const before = sourceOf(px, py);
+    const px = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * canvas.width;
+    const py = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) * canvas.height;
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? rect.height : 1;
     const base = baseScale();
-    const nextScale = Math.max(base, Math.min(base * 8, viewport.current.scale * Math.exp(-event.deltaY * 0.0016)));
-    if (!before) return;
-    const angle = rotation * Math.PI / 180;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const centerX = px - ((before.x - source.naturalWidth / 2) * cos - (before.y - source.naturalHeight / 2) * sin) * nextScale;
-    const centerY = py - ((before.x - source.naturalWidth / 2) * sin + (before.y - source.naturalHeight / 2) * cos) * nextScale;
-    viewport.current = {
-      scale: nextScale,
-      offsetX: centerX - source.naturalWidth * nextScale / 2,
-      offsetY: centerY - source.naturalHeight * nextScale / 2,
+    const previous = viewport.current;
+    const scale = Math.max(base, Math.min(base * 8, previous.scale * Math.exp(-event.deltaY * unit * 0.0016)));
+    const ratio = scale / previous.scale;
+    if (scale === base) fitView();
+    else viewport.current = {
+      scale,
+      offsetX: px + (previous.offsetX - px) * ratio,
+      offsetY: py + (previous.offsetY - py) * ratio,
     };
     drawSource(outer, inner);
+    updateLoupe(event);
   };
 
   function startPan(event: ReactMouseEvent<HTMLCanvasElement>) {
     if (event.button !== 2 || view === 'corrected') return;
     event.preventDefault();
+    hideLoupe();
     drag.current = { x: event.clientX, y: event.clientY, offsetX: viewport.current.offsetX, offsetY: viewport.current.offsetY };
   }
 
-  function movePan(event: ReactMouseEvent<HTMLCanvasElement>) {
+  function movePointer(event: ReactMouseEvent<HTMLCanvasElement>) {
     const current = drag.current;
-    if (!current) return;
-    viewport.current = { ...viewport.current, offsetX: current.offsetX + event.clientX - current.x, offsetY: current.offsetY + event.clientY - current.y };
+    if (!current) return updateLoupe(event);
+    const canvas = event.currentTarget;
+    const rect = canvas.getBoundingClientRect();
+    viewport.current = {
+      ...viewport.current,
+      offsetX: current.offsetX + (event.clientX - current.x) * canvas.width / rect.width,
+      offsetY: current.offsetY + (event.clientY - current.y) * canvas.height / rect.height,
+    };
     drawSource(outer, inner);
   }
 
-  function endPan() { drag.current = null; }
-
   function resetView() {
     fitView();
-    drawSource(outer, inner);
+    if (view === 'points') drawSource(outer, inner);
   }
 
   function focusPoint(point: Point, group: 'outer' | 'inner') {
@@ -293,7 +317,7 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
 
   function addPoint(event: ReactMouseEvent<HTMLCanvasElement>) {
     if (view === 'corrected') return;
-    const point = pointOnSource(event);
+    const point = pointOnSource(event, event.currentTarget.getBoundingClientRect());
     if (!point) return;
     const targetGroup = outer.some(item => !item) ? 'outer' : inner.some(item => !item) ? 'inner' : null;
     if (!targetGroup) return;
@@ -328,17 +352,17 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
     setError('');
   }
 
-  function changeAdjust(key: keyof DiscAdjust, value: number) {
-    const next = { ...adjust, [key]: value };
+  function applyAdjust(next: DiscAdjust, angle: number) {
     setAdjust(next);
-    if (view === 'corrected') computeCorrection(outer, inner, next, rotation);
-    else drawSource(outer, inner);
+    setRotation(angle);
+    if (next !== adjust) {
+      if (view === 'corrected') computeCorrection(outer, inner, next);
+      else corrected.current = null;
+    }
   }
 
-  function changeRotation(value: number) {
-    setRotation(value);
-    if (view === 'corrected') computeCorrection(outer, inner, adjust, value);
-    else drawSource(outer, inner);
+  function changeAdjust(key: keyof DiscAdjust, value: number) {
+    applyAdjust({ ...adjust, [key]: value }, rotation);
   }
 
   async function exportPng() {
@@ -346,7 +370,7 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
     setExporting(true);
     setError('');
     try {
-      const dataUrl = concentricDataUrl(source, outerPoints, innerPoints, adjust, 1200, rotation);
+      const dataUrl = concentricDataUrl(source, outerPoints, innerPoints, adjust, 1200, rotation, edgeTrimMm);
       if (!dataUrl) throw new Error('矫正失败，无法导出。');
       await invoke<boolean>('library_export_image', { dataUrl, title: label || '碟面' });
     } catch (cause) {
@@ -361,7 +385,7 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
     setSaving(true);
     setError('');
     try {
-      const dataUrl = concentricDataUrl(source, outerPoints, innerPoints, adjust, 1200, rotation);
+      const dataUrl = concentricDataUrl(source, outerPoints, innerPoints, adjust, 1200, rotation, edgeTrimMm);
       if (!dataUrl) throw new Error('矫正失败，请重新点选内外圆边缘。');
       await close(() => onSave(dataUrl));
     } catch (cause) {
@@ -395,7 +419,7 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
           <div className="disc-face-guidance pane-stack persistent-pages" role="status" aria-atomic="true">
             <div inert={guidance !== 'outer'}>
               <h3>点选印刷内外边缘</h3>
-              <p>沿印刷外缘点 8 个点，均匀覆盖整圈。<br/>滚轮放大，右键拖动平移。</p>
+              <p>沿印刷外缘点 8 个点，均匀覆盖整圈。<br/>滚轮缩放，右键拖动平移。</p>
             </div>
             <div inert={guidance !== 'inner'}>
               <h3>点选印刷内外边缘</h3>
@@ -419,13 +443,19 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
           <button type="button" className="text-button" onClick={resetView} disabled={saving || loading}>重置视图</button>
         </div>
 
-        <div className="disc-face-editor-subhead"><h3>色彩与旋转</h3><button type="button" className="text-button" onClick={() => { const next = defaultDiscAdjust(); setAdjust(next); if (view === 'corrected') computeCorrection(outer, inner, next, rotation); else drawSource(outer, inner); }}>自动调色</button></div>
+        <div className="disc-face-editor-subhead">
+          <h3>色彩与旋转</h3>
+          <div className="disc-face-adjust-actions">
+            <button type="button" className="text-button" onClick={() => applyAdjust(defaultDiscAdjust(), rotation)}>自动调色</button>
+            <button type="button" className="text-button" onClick={() => { setEdgeTrimMm(0); applyAdjust(defaultDiscAdjust(), 0); }}>重置</button>
+          </div>
+        </div>
         <div className="disc-face-editor-sliders">
           <label>曝光 <input type="range" min="-50" max="50" step="1" value={adjust.exposure} onChange={event => changeAdjust('exposure', Number(event.target.value))}/><output>{adjust.exposure}</output></label>
           <label>对比 <input type="range" min="-50" max="50" step="1" value={adjust.contrast} onChange={event => changeAdjust('contrast', Number(event.target.value))}/><output>{adjust.contrast}</output></label>
           <label>饱和 <input type="range" min="-50" max="50" step="1" value={adjust.saturation} onChange={event => changeAdjust('saturation', Number(event.target.value))}/><output>{adjust.saturation}</output></label>
           <label>材质清晰 <input type="range" min="0" max="100" step="1" value={adjust.clarity} onChange={event => changeAdjust('clarity', Number(event.target.value))}/><output>{adjust.clarity}</output></label>
-          <label>旋转角度 <input type="range" min="-180" max="180" step="1" value={rotation} onChange={event => changeRotation(Number(event.target.value))}/><output>{rotation}°</output></label>
+          <label>旋转角度 <input type="range" min="-180" max="180" step="1" value={rotation} onChange={event => applyAdjust(adjust, Number(event.target.value))}/><output>{rotation}°</output></label>
         </div>
 
         <div className="disc-face-editor-subhead">
@@ -450,9 +480,11 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
             onClick={addPoint}
             onContextMenu={event => event.preventDefault()}
             onMouseDown={startPan}
-            onMouseMove={movePan}
-            onMouseUp={endPan}
-            onMouseLeave={endPan}/>
+            onMouseEnter={updateLoupe}
+            onMouseMove={movePointer}
+            onMouseUp={event => { drag.current = null; updateLoupe(event); }}
+            onMouseLeave={() => { drag.current = null; hideLoupe(); }}/>
+          <canvas ref={loupe} className="disc-point-loupe" width="320" height="320" aria-hidden="true"/>
           {loading && <div className="disc-face-editor-loading">正在读取照片…</div>}
           {!loading && !source && <div className="disc-face-editor-loading">照片读取失败</div>}
           <span className="disc-face-editor-status" data-detected={view === 'corrected'}>
@@ -461,7 +493,18 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
         </div>
 
         <div className="disc-face-editor-actions">
-          {complete && view === 'points' && <button type="button" className="text-button" onClick={() => { setView('corrected'); if (corrected.current) drawCorrected(corrected.current); }}>查看矫正</button>}
+          <div className="disc-face-editor-sliders disc-edge-trim" inert={view !== 'corrected'}>
+            <label title="向内取样，去除印刷外缘的反光或杂边">外缘收边
+              <input type="range" min="0" max={MAX_EDGE_TRIM_MM} step="0.1" value={edgeTrimMm}
+                aria-label="外缘收边" aria-valuetext={edgeTrimMm.toFixed(1) + ' 毫米'}
+                onChange={event => setEdgeTrimMm(Number(event.target.value))}/>
+              <output>{edgeTrimMm.toFixed(1)} mm</output>
+            </label>
+          </div>
+          {complete && view === 'points' && <button type="button" className="text-button" onClick={() => {
+            if (corrected.current) setView('corrected');
+            else computeCorrection();
+          }}>查看矫正</button>}
           <button type="button" className="text-button" onClick={() => void exportPng()} disabled={!source || !complete || saving || exporting}>{exporting ? '导出中…' : '导出 PNG'}</button>
           <button type="button" className="text-button" onClick={() => void close()} disabled={saving}>取消</button>
           <button type="button" className="solid-button" onClick={() => void save(close)} disabled={!source || !complete || saving}>

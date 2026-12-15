@@ -4,6 +4,7 @@ import { SwitchPane } from '../ui/SwitchPane';
 import type { LibraryCopy } from '../library/types';
 import { useStaticArtwork } from '../library/useStaticArtwork';
 import { discArtwork } from './discArtwork';
+import './discMaterial.css';
 
 export function PlaybackDisc({ copy, discKey, spinning }: {
   copy?: LibraryCopy | null; discKey?: string | null; spinning: boolean;
@@ -24,9 +25,10 @@ export function PlaybackDisc({ copy, discKey, spinning }: {
       <AnimatePresence initial={false}>
         <SwitchPane key={image.id} className={`audio-disc-layer${image.face ? ' printed' : ''}`}>
           {image.url && <img className="audio-disc-artwork" src={image.url} alt="" draggable={false}/>}
-          {image.face ? <><i className="audio-disc-laser"/><i className="audio-disc-hub"/></> : <span/>}
+          {!image.face && <span/>}
         </SwitchPane>
       </AnimatePresence>
     </div>
+    <i className="audio-disc-material"/>
   </div>;
 }

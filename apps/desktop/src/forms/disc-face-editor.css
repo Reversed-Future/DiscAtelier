@@ -40,6 +40,7 @@
   border-top: 1px solid var(--line);
 }
 .disc-face-editor-point-actions { display: flex; gap: 22px; margin-top: 8px; }
+.disc-face-adjust-actions { display: flex; gap: 18px; }
 .disc-face-editor-point-actions .text-button, .disc-face-editor-subhead .text-button {
   padding: 3px 0; font-size: 12px; white-space: nowrap;
 }
@@ -114,6 +115,7 @@
 }
 .disc-face-editor-stage {
   position: relative;
+  container-type: inline-size;
   display: grid;
   place-items: center;
   width: 100%;
@@ -125,7 +127,28 @@
   border: 1px solid var(--line);
   background: #080808;
 }
-.disc-face-editor-stage canvas { display: block; max-width: 94%; max-height: 94%; width: auto; height: auto; object-fit: contain; cursor: crosshair; }
+.disc-face-editor-stage canvas:not(.disc-point-loupe) { display: block; max-width: 94%; max-height: 94%; width: auto; height: auto; object-fit: contain; cursor: crosshair; }
+.disc-point-loupe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: min(136px, 36cqw);
+  height: auto;
+  border-radius: 50%;
+  background: #080808;
+  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px rgb(0 0 0 / 55%), 0 5px 20px rgb(0 0 0 / 45%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 105ms var(--ease);
+}
+.disc-face-editor-stage[data-step="points"] .disc-point-loupe[data-visible] {
+  opacity: 1;
+  transition-duration: 135ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .disc-face-editor-stage .disc-point-loupe { transition: none; }
+}
 .disc-face-editor-loading {
   position: absolute;
   inset: 0;
@@ -139,6 +162,7 @@
 }
 .disc-face-editor-status {
   position: absolute;
+  pointer-events: none;
   left: 9px;
   bottom: 9px;
   padding: 3px 6px;
@@ -160,6 +184,23 @@
 }
 .disc-face-editor-actions .solid-button { min-height: 32px; padding-inline: 14px; font-size: 12px; }
 .disc-face-editor-actions .text-button { font-size: 12px; }
+.disc-edge-trim {
+  flex: 1 1 0;
+  max-width: 280px;
+  min-width: 0;
+  margin-right: auto;
+  transition: opacity 135ms var(--ease);
+}
+.disc-edge-trim[inert] { opacity: 0; pointer-events: none; transition-duration: 105ms; }
+.disc-face-editor-modal .disc-edge-trim label {
+  grid-template-columns: auto minmax(0, 1fr) 48px;
+  gap: 10px;
+  min-height: 32px;
+}
+.disc-edge-trim input { min-width: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .disc-edge-trim { transition: none; }
+}
 .disc-face-editor-preview .form-error { margin: 0; font-size: 11px; }
 @media (max-width: 740px) {
   .window-modal > .panel-dialog.disc-face-editor-modal { height: calc(100svh - 10px); padding: 16px; }

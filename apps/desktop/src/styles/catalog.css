@@ -267,69 +267,6 @@
 .audio-disc.has-artwork::before { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 35% 30%, #ffffff20, transparent 34%), radial-gradient(circle, transparent 58%, #00000066 100%); }
 .audio-disc span { position: relative; z-index: 2; width: 17%; aspect-ratio: 1; border: 10px solid #b9b8b0; border-radius: 50%; background: #111; }
 .audio-disc.has-artwork span { border-color: #ffffff52; box-shadow: 0 0 0 1px #00000066; }
-/* 120 mm disc: 58 mm print radius, 15 mm hole + 4.5 mm hub blank.
-   The saved artwork contains only the 12–58 mm print annulus. The transparent
-   rim and hub, laser ring and centre hole are rendered by the player. */
-.audio-disc-layer.printed .audio-disc-artwork {
-  -webkit-mask-image: radial-gradient(circle closest-side at center, transparent 0 19.9%, #000 20% 96.65%, transparent 96.75%);
-  mask-image: radial-gradient(circle closest-side at center, transparent 0 19.9%, #000 20% 96.65%, transparent 96.75%);
-}
-.audio-disc-laser, .audio-disc-hub { display: none; }
-.audio-disc-layer.printed .audio-disc-laser {
-  display: block;
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  border-radius: 50%;
-  pointer-events: none;
-  background:
-    conic-gradient(from 12deg,
-      #ffffff00 0 7%,
-      #8edfffaa 14%,
-      #d9a8ff99 24%,
-      #ffffff00 38%,
-      #9fffe099 52%,
-      #ffb9dd88 64%,
-      #ffffff00 80%,
-      #ffffff1c 90%,
-      #ffffff00 100%),
-    radial-gradient(circle, #ffffff16, #ffffff05 62%, #ffffff00 100%);
-  -webkit-mask-image: radial-gradient(circle closest-side at center, transparent 0 96.65%, #000 96.7% 99.15%, transparent 99.25%);
-  mask-image: radial-gradient(circle closest-side at center, transparent 0 96.65%, #000 96.7% 99.15%, transparent 99.25%);
-  opacity: 1;
-  mix-blend-mode: screen;
-}
-.audio-disc.has-disc-artwork::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  border-radius: 50%;
-  pointer-events: none;
-  background: radial-gradient(circle closest-side at center,
-    transparent 0 99.03%,
-    #d6e6f599 99.12% 99.48%,
-    #a8bfd055 99.48% 99.86%,
-    #ffffff3d 99.86% 100%);
-  box-shadow: inset 0 0 0 1px #ffffff2b, inset 0 0 7px #b8d4e51a;
-}
-.audio-disc-layer.printed .audio-disc-hub {
-  display: block;
-  position: absolute;
-  z-index: 2;
-  width: 20%;
-  height: 20%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  pointer-events: none;
-  background:
-    linear-gradient(135deg, #cfe2f25c, #7f9cb8b3 42%, #6d8aa4cc 68%, #d8e8f54a),
-    #7f9cb8aa;
-  -webkit-mask-image: radial-gradient(circle closest-side at center, transparent 0 62.2%, #000 62.7% 100%);
-  mask-image: radial-gradient(circle closest-side at center, transparent 0 62.2%, #000 62.7% 100%);
-  box-shadow: inset 0 0 0 1px #dceaffc4;
-}
-.audio-disc.has-disc-artwork { background: transparent; box-shadow: inset 0 0 0 1px #ffffff30, 0 22px 50px #0008; }
 @media (prefers-reduced-motion: reduce) { .audio-disc.is-loading::after { animation: none; opacity: .25; } .audio-disc-spin { animation: none; } }
 .audio-track-list { max-height: 48vh; overflow: auto; scrollbar-width: none; margin-top: 14px; }
 .audio-track-list button { display: flex; align-items: center; width: 100%; gap: 24px; padding: 15px 12px; border-bottom: 1px solid var(--line); border-radius: 3px; color: var(--muted); transition: color 160ms, background-color 200ms ease, box-shadow 200ms ease; }

@@ -1,0 +1,75 @@
+/* Radii on a 120 mm CD: hole 7.5, clear hub 12, print 58, metal 59.5, edge 60 mm. */
+.audio-disc.has-artwork.has-disc-artwork { background: transparent; }
+/* Keep the edge ramp on the host while a printed layer fades out. */
+.audio-disc { --disc-aa: 0.75px; }
+@media (min-resolution: 1.5dppx) {
+  .audio-disc { --disc-aa: 0.5px; }
+}
+.audio-disc-layer.printed .audio-disc-artwork {
+  /* Tuck the print under the two fixed bevels to hide the rotating PNG's cut edge. */
+  mask-image: radial-gradient(circle closest-side,
+    transparent calc(20% - var(--disc-aa)), #000 calc(20% + var(--disc-aa)),
+    #000 calc(96.667% - var(--disc-aa)), transparent calc(96.667% + var(--disc-aa)));
+}
+
+/* The photograph spins under a stationary light. Keep this layer mounted
+   across disc changes, and fade back to the cover treatment when needed. */
+.audio-disc-material,
+.audio-disc-material::before,
+.audio-disc-material::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.audio-disc-material {
+  z-index: 2;
+  opacity: 0;
+}
+.has-disc-artwork > .audio-disc-material { opacity: 1; }
+.audio-disc.has-artwork.has-disc-artwork::before { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .audio-disc-material,
+  .audio-disc.has-artwork.has-disc-artwork::before { transition: opacity 105ms linear; }
+  .has-disc-artwork > .audio-disc-material,
+  .audio-disc.has-artwork::before { transition: opacity 135ms var(--ease); }
+}
+
+/* Concentric moulding ridges, dark translucent hub and bevelled silver rim. */
+.audio-disc-material::before {
+  content: "";
+  background:
+    radial-gradient(circle closest-side,
+      #0d0d0d 12.35%, #ffffff3d 12.95%, #0009 13.55%, transparent 14.15%,
+      #0004 14.9%, #ddd2 15.5%, transparent 16.1% 17.4%,
+      #0006 18%, #eee3 18.6%, #0006 19.2%, #0009 19.8%,
+      transparent 20.4% 96.1%, #10121288 96.65%, #fff2 97.15%, transparent 97.7%,
+      #fff3 98.3%, #0006 99%, #ffffff50 99.6%, #0007 100%),
+    radial-gradient(circle closest-side,
+      transparent 13.2%, #0b0b0bc9 14.1% 17.9%, #1414145a 18.65%,
+      transparent 19.55% 96.65%, #99999933 98%, #222c 99.2%, #202020 100%),
+    conic-gradient(from -15deg,
+      #27282a, #777 16deg, #fdfdfb 47deg, #a5a6a2 53deg, #404243 75deg,
+      #131314 94deg, #3d3c3b 111deg, #afada9 132deg, #fff 146deg, #625f5d 158deg,
+      #393739 179deg, #626366 193deg, #d7d8d9 219deg, #fbfeff 222deg, #585a60 239deg,
+      #252626 264deg, #606163 280deg, #edece7 309deg, #fff 313deg, #929396 321deg, #27282a);
+  mask-image: radial-gradient(circle closest-side,
+    transparent calc(12.5% - var(--disc-aa)), #000 calc(12.5% + var(--disc-aa)) 20%,
+    transparent calc(20% + 2 * var(--disc-aa)) calc(96.667% - 2 * var(--disc-aa)),
+    #000 96.667% calc(100% - var(--disc-aa)), transparent calc(100% + var(--disc-aa)));
+}
+
+/* Only the exposed metal catches the narrow spectral highlights. */
+.audio-disc-material::after {
+  content: "";
+  background: conic-gradient(
+    transparent 0deg 13deg, #4c31a365 15deg, #5769f8a1 17deg, #44c7f9a8 19deg,
+    #47deb989 21deg, #cbff6a60 23deg, #fcf2868c 25deg, #ffc55f9f 27deg,
+    #ff66377a 29deg, #e745572c 31deg, transparent 34deg 118deg,
+    #f7f7f622 120deg, #fff9 121deg, transparent 123deg 184deg,
+    #d3344522 185deg, #ff64496b 187deg, #ffd75d8e 191deg, #8ee65873 193deg,
+    #39ebd795 196deg, #59c0ff8e 199deg, #764ca672 202deg, transparent 206deg 290deg,
+    #e8d8ca66 294deg, #fff6 295deg, transparent 296deg 360deg);
+  mask-image: radial-gradient(circle closest-side,
+    transparent 96.68%, #000b 97%, #000 97.8%, #000a 98.8%, transparent 99.12%);
+}
