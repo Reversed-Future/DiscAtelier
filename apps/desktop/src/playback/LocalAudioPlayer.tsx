@@ -4,7 +4,7 @@ import { invoke } from '../invoke';
 import type { LibraryCopy } from '../library/types';
 import type { EditionContent } from '../metadata/gateway';
 import { errorMessage, library } from '../library/gateway';
-import { useStaticArtwork } from '../library/useStaticArtwork';
+import { PlaybackDisc } from './PlaybackDisc';
 import { albumTrackRefs, matchAlbumTrack, type AlbumTrackRef } from '../local/albumTrackRefs';
 import { normalized } from '../local/match';
 import { Icon } from '../ui/Icon';
@@ -42,6 +42,7 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   const [content, setContent] = useState<EditionContent | null>(null);
   const [contentReady, setContentReady] = useState(false);
   const [error, setError] = useState('');
+  const spinning = player.active && !player.snapshot?.paused;
   const [dockOpen, setDockOpen] = useState(false);
   const dockRoot = useRef<HTMLDivElement>(null);
   const [repeat, setRepeat] = useState<'list' | 'one'>(() => localStorage.getItem('discatelier.local-repeat') === 'one' ? 'one' : 'list');
@@ -59,8 +60,6 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   const advanced = useRef('');
   const source = player.snapshot?.source;
   const copyId = source?.mountPoint || '';
-  const artwork = useStaticArtwork('cover', copy?.coverAssetId || null);
-
   useEffect(() => { localStorage.setItem('discatelier.local-repeat', repeat); }, [repeat]);
   useEffect(() => {
     if (!copyId) return;
@@ -227,10 +226,7 @@ export function LocalAudioPlayer({ player }: { player: PlaybackController }) {
   return <section className="player-view audio-player" aria-label="本地音乐播放器" aria-busy={closing} data-closing={closing} data-enter="soft">
     <header className="player-header"><button className="text-button" onClick={closePlayer} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
     <div className="audio-body">
-      <div className={`audio-disc${artwork.url ? ' has-artwork' : ''}`} aria-hidden="true">
-        {artwork.url && <img className="audio-disc-artwork" src={artwork.url} alt="" data-loaded="true" draggable={false}/>}
-        <span/>
-      </div>
+      <PlaybackDisc copy={copy} discKey={currentTrack?.discKey ?? currentTrack?.disc} spinning={spinning}/>
       <div className="audio-cd-content">
         <div className="local-audio-meta">
           <h2>{copy?.edition.title || '本地音乐'}</h2>

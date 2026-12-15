@@ -8,10 +8,11 @@ import { VideoFields } from '../video/VideoFields';
 import { leave } from '../ui/motion';
 import { measureAsync, measureSync } from '../models/timing';
 import { useEffect, useRef, useState } from 'react';
-import type { CoverChange, Descriptor, LibraryCopy } from '../library/types';
+import type { CoverChange, Descriptor, DiscFace, EditionDraft, LibraryCopy } from '../library/types';
 import { library, errorMessage } from '../library/gateway';
 import { Modal } from '../ui/Modal';
 import { CoverField } from './CoverField';
+import { DiscFaceField } from './DiscFaceField';
 import { useModelDraft } from '../models/useModelDraft';
 import { ModelField } from '../models/ModelField';
 import { modelChangeRequest } from '../models/assets';
@@ -48,6 +49,21 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
   const [cover, setCover] = useState<CoverChange>({ action: 'keep' });
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
+  const [faces, setFaces] = useState<(DiscFace | null)[]>(() => item.edition.media.map((_, i) => {
+    const asset = item.discAssets?.find(row => row.discIndex === i + 1);
+    return asset ? { action: 'keep', assetId: asset.assetId } : null;
+  }));
+  const [facesChanged, setFacesChanged] = useState(false);
+  function changeEdition(next: EditionDraft, removedIndex?: number) {
+    if (next.media !== edition.media) {
+      setFaces(previous => next.media.map((medium, i) => {
+        const from = removedIndex !== undefined && i >= removedIndex ? i + 1 : i;
+        return medium.carrierId === 'cd' ? previous[from] ?? null : null;
+      }));
+    }
+    setEdition(next);
+  }
+  const discFaces = facesChanged || item.discAssets?.length ? faces : undefined;
   const [model, setModel] = useModelDraft();
   const [modelActionsHost, setModelActionsHost] = useState<HTMLDivElement | null>(null);
   const [error, setError] = useState('');
@@ -58,11 +74,11 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
   const coverSources = links.albums.map(entry => entry.album);
   const selectedCover = coverSources.find(album => String(album.albumId) === coverAlbum) ?? coverSources[0];
   const musicLinks = isVideo ? null : links.selection;
-  const editionChanged = edition !== item.edition || videoChanged || cover.action !== 'keep' || model.action !== 'keep'
+  const editionChanged = facesChanged || edition !== item.edition || videoChanged || cover.action !== 'keep' || model.action !== 'keep'
     || !!content.changed || !!sourceDraft || !!musicLinks;
   const saveBlocked = busy || reading || (editionChanged && (!videoLoaded || content.pending));
   function changeVideo(value: typeof videoDraft) { setVideoDraft(value); setVideoChanged(true); }
-  const identity = <EditionFields value={edition} onChange={setEdition} categories={categories}/>;
+  const identity = <EditionFields value={edition} onChange={changeEdition} categories={categories}/>;
   return <><Modal title={isVideo ? '编辑影片版本' : '编辑音乐版本'} onClose={onClose} busy={busy || reading} loading={reading || (page !== 'purchase' && !videoLoaded && !error) || (content.pending && !content.error)} wide className="editor-panel">
     <EditionTabs purchase page={page} video={isVideo} disabled={busy || reading} onChange={next => { if (next === 'purchase') setShowPurchase(true); setError(''); navigation.navigate(next); }}/>
     <form className="editor-form" ref={navigation.form} onChange={navigation.clear} noValidate onSubmit={async event => {
@@ -73,11 +89,11 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
       const result = purchase.changes();
       if ('issue' in result) { setShowPurchase(true); navigation.report(result.issue); return; }
       const purchases = result.edits;
-      const payload = measureSync('draft_encode', () => JSON.stringify({ purchases, edition, cover, model, videoDraft, content: content.changed, sourceToken: sourceDraft?.token, musicLinks }));
+      const payload = measureSync('draft_encode', () => JSON.stringify({ purchases, discFaces, edition, cover, model, videoDraft, content: content.changed, sourceToken: sourceDraft?.token, musicLinks }));
       if (payload !== attempt.current.payload) attempt.current = { payload, requestId: crypto.randomUUID() };
       setBusy(true); setError('');
       try {
-        const request = { purchases, requestId: attempt.current.requestId, editionId: item.editionId, expectedRevision: item.editionRevision, edition, cover, model: modelChangeRequest(model) };
+        const request = { purchases, discFaces, requestId: attempt.current.requestId, editionId: item.editionId, expectedRevision: item.editionRevision, edition, cover, model: modelChangeRequest(model) };
         if (editionChanged) await measureAsync('save_ipc', () => sourceDraft && content.value ? discogs.updateEdition(request, sourceDraft.token, content.value, isVideo ? videoDraft : null, musicLinks) : isVideo ? video.update(request, videoDraft, content.changed) : library.updateEdition(request, content.changed, musicLinks));
         else if (purchases.length) await library.updatePurchases(request.requestId, purchases);
         dialog?.setAttribute('data-closing', 'true'); await leave(dialog); onClose();
@@ -87,7 +103,7 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
       {page !== 'purchase' && <fieldset key={page} disabled={locked}>
       {page === 'edition' ? <>
         {item.editionCopyCount > 1 && <p className="form-note">本版本共 {item.editionCopyCount} 套，资料、封面与模型会同步更新。</p>}
-        {isVideo ? <VideoFields value={videoDraft} onChange={changeVideo} edition={edition} onEdition={setEdition} onCover={setCover} cover={cover} assetId={item.coverAssetId} onBusy={setReading}>{identity}</VideoFields>
+        {isVideo ? <VideoFields value={videoDraft} onChange={changeVideo} edition={edition} onEdition={changeEdition} onCover={setCover} cover={cover} assetId={item.coverAssetId} onBusy={setReading}>{identity}</VideoFields>
         : <EditionIdentity artwork={<>
         {coverSources.length > 1 && selectedCover && <label className="cover-album-choice">网易云封面来源<Select label="网易云封面来源" value={String(selectedCover.albumId)} options={coverSources.map(album => ({id:String(album.albumId),label:album.title}))} onChange={setCoverAlbum}/></label>}
         <CoverField edition={edition} assetId={item.coverAssetId} value={cover} onChange={setCover} onBusy={setReading}
@@ -98,8 +114,9 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
           <button type="button" className="text-button" onClick={() => setMusicOpen(true)}>管理网易云关联</button>
           {links.selection && <span className="form-note">关联修改将在保存更改后生效</span>}
         </div></>}>{identity}</EditionIdentity>}
-      </> : page === 'discs' || page === 'content' ? <EditionDetails page={page} edition={edition} carriers={carriers} onEdition={setEdition}
-        content={content.value} onContent={content.change} metadata={videoDraft} onMetadata={changeVideo} onBusy={setReading} focusDisc={navigation.target.disc} focusWork={navigation.target.work}/>
+      </> : page === 'discs' || page === 'content' ? <EditionDetails page={page} edition={edition} carriers={carriers} onEdition={changeEdition}
+        content={content.value} onContent={content.change} metadata={videoDraft} onMetadata={changeVideo} onBusy={setReading} focusDisc={navigation.target.disc} focusWork={navigation.target.work}
+        discFaces={<DiscFaceField media={edition.media} faces={faces} onChange={next => { setFaces(next); setFacesChanged(true); }}/>}/>
         : <ModelField value={model} title={item.modelTitle} assetId={item.modelAssetId} actionsHost={modelActionsHost} onChange={setModel} onBusy={setReading} disabled={locked}/>}
       </fieldset>}
       {showPurchase && <fieldset hidden={page !== 'purchase'} disabled={busy || reading}>
@@ -110,7 +127,7 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
     </form>
     {sourceOpen && edition.categoryId !== 'video' && <DiscogsReplacement editionId={item.editionId} edition={edition}
       onClose={() => setSourceOpen(false)} onApply={value => {
-        setEdition(current => ({ ...value.preview.edition, tags: current.tags })); content.change(value.content); setSourceDraft(value.preview);
+        changeEdition({ ...value.preview.edition, tags: edition.tags }); content.change(value.content); setSourceDraft(value.preview);
         if (value.preview.cover) setCover({ action: 'replace', dataUrl: value.preview.cover });
         setSourceOpen(false);
       }}/>}

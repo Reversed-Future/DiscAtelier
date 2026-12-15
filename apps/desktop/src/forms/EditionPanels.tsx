@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Descriptor, EditionDraft } from '../library/types';
 import type { EditionContent } from '../metadata/gateway';
 import type { VideoMetadata } from '../video/gateway';
@@ -21,8 +22,8 @@ export function EditionTabs({page, video, purchase, disabled, onChange}: {
       className={page === id ? 'active' : ''} onClick={() => onChange(id)}>{label}</button>)}</nav>;
 }
 
-export function EditionDetails({page, edition, onEdition, carriers, content, onContent, metadata, onMetadata, onBusy, focusDisc, focusWork}: {
-  page: 'discs' | 'content'; edition: EditionDraft; onEdition(value: EditionDraft): void; carriers: Descriptor[];
+export function EditionDetails({page, discFaces, edition, onEdition, carriers, content, onContent, metadata, onMetadata, onBusy, focusDisc, focusWork}: {
+  page: 'discs' | 'content'; discFaces?: ReactNode; edition: EditionDraft; onEdition(value: EditionDraft, removedIndex?: number): void; carriers: Descriptor[];
   content: EditionContent | null; onContent(value: EditionContent): void; metadata: VideoMetadata;
   onMetadata(value: VideoMetadata): void; onBusy(value: boolean): void; focusDisc?: number; focusWork?: number;
 }) {
@@ -37,5 +38,6 @@ export function EditionDetails({page, edition, onEdition, carriers, content, onC
   if (!content) return <p className="utility-copy">正在读取资料…</p>;
   if (edition.categoryId === 'video') return <VideoDiscEditor key={focusDisc} focusDisc={focusDisc} edition={edition} carriers={carriers} content={content} onEdition={onEdition} onContent={onContent}/>;
   return <>{page === 'discs' && <MusicMediaFields value={edition} onChange={onEdition} carriers={carriers} content={content} onContent={onContent}/>}
+    {page === 'discs' && discFaces}
     <MusicEditor section={page} edition={edition} content={content} onChange={onContent}/></>;
 }

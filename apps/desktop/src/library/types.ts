@@ -9,9 +9,11 @@ export interface CopyDraft {
   status: string; acquiredAt: string; amountMinor: number | null; currency: string;
   seller: string; purchaseUrl: string; storageLocation: string; notes: string;
 }
+export interface DiscAsset { discIndex: number; assetId: string }
 export interface LibraryCopy {
   id: string; editionId: string; revision: number; addedAt: string;
   editionRevision: number; editionCopyCount: number; coverAssetId: string | null;
+  discAssets: DiscAsset[];
   modelAssetId: string | null; modelTitle: string | null;
   edition: EditionDraft; copy: CopyDraft;
   source: EditionSource | null;
@@ -30,7 +32,8 @@ export interface CreateCopy {
 }
 export type CoverChange = { action: 'keep' } | { action: 'remove' } | { action: 'replace'; dataUrl: string };
 export type PurchaseEdit = Omit<UpdateCopy, 'requestId'>;
-export interface UpdateEdition { purchases?: PurchaseEdit[]; requestId: string; editionId: string; expectedRevision: number; edition: EditionDraft; cover: CoverChange; model: { action: 'keep' } | { action: 'remove' } | { action: 'replace'; text: string } | { action: 'prepared'; token: string } }
+export type DiscFace = { action: 'keep'; assetId: string } | { action: 'replace'; dataUrl: string };
+export interface UpdateEdition { discFaces?: (DiscFace | null)[]; purchases?: PurchaseEdit[]; requestId: string; editionId: string; expectedRevision: number; edition: EditionDraft; cover: CoverChange; model: { action: 'keep' } | { action: 'remove' } | { action: 'replace'; text: string } | { action: 'prepared'; token: string } }
 export interface UpdateCopy { requestId: string; id: string; expectedRevision: number; copy: CopyDraft }
 export interface DeletedCollection {
   deletionId: string; title: string; editionLabel: string; acquiredAt: string; storageLocation: string;

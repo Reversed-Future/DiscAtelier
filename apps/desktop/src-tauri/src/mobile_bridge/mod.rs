@@ -107,7 +107,12 @@ pub async fn mobile_start(
         uploads: Arc::new(tokio::sync::Semaphore::new(1)),
         shutdown: tokio::sync::Notify::new(),
     });
-    let url = format!("http://{}/#{}", session.host, session.token);
+    let url = format!(
+        "http://{}{}#{}",
+        session.host,
+        if mode == Mode::Disc { "/disc" } else { "/" },
+        session.token
+    );
     let qr = qrcode::QrCode::new(url.as_bytes())
         .map_err(|_| error("连接二维码生成失败。"))?
         .render::<qrcode::render::svg::Color>()

@@ -371,7 +371,7 @@ fn schema_20_gains_empty_tags_without_reimporting_old_media() {
     old.create(request()).unwrap();
     drop(old);
     let db = rusqlite::Connection::open(dir.join("library.sqlite3")).unwrap();
-    db.execute_batch("DROP TABLE tag_presets; DROP TABLE edition_tags; DELETE FROM schema_migrations WHERE version>=21; PRAGMA user_version=20;").unwrap();
+    db.execute_batch("DROP TABLE IF EXISTS edition_discs; DROP TABLE tag_presets; DROP TABLE edition_tags; DELETE FROM schema_migrations WHERE version>=21; PRAGMA user_version=20;").unwrap();
     drop(db);
     std::fs::write(dir.join("local-files.json"), b"obsolete sidecar").unwrap();
     let service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
@@ -393,6 +393,7 @@ fn editing_shared_tags_updates_all_copies_and_can_clear_the_last_tag() {
     for tags in [vec!["现场".to_owned()], Vec::new()] {
         let item = service.list(query()).unwrap().copies.remove(0);
         service.update_edition(UpdateEdition {
+            disc_faces: None,
             purchases: Vec::new(),
             request_id: Uuid::new_v4().to_string(),
             edition_id: item.edition_id,

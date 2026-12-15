@@ -171,6 +171,7 @@ fn contents_survive_import_edit_restart_and_backup_restore() {
     edition.title = "Edited locally".into();
     service
         .update_edition(UpdateEdition {
+            disc_faces: None,
             purchases: Vec::new(),
             request_id: Uuid::new_v4().to_string(),
             edition_id: item.edition_id.clone(),
@@ -367,6 +368,7 @@ fn invalid_import_rolls_back_and_shared_revision_conflicts_are_rejected() {
     let existing = service.source_copy("discogs", "249504").unwrap().unwrap();
     service
         .update_edition(UpdateEdition {
+            disc_faces: None,
             purchases: Vec::new(),
             request_id: Uuid::new_v4().to_string(),
             edition_id: existing.edition_id.clone(),
@@ -519,6 +521,7 @@ fn replacing_discogs_source_is_atomic_and_preserves_collection_and_supplements()
     edition.title = "Replacement release".into();
     let mut value = ReplaceEditionSource {
         request: UpdateEdition {
+            disc_faces: None,
             purchases: Vec::new(),
             request_id: Uuid::new_v4().to_string(),
             edition_id: first.edition_id.clone(),

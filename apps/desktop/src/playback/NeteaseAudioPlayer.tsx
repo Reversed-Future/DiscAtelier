@@ -1,6 +1,7 @@
+import type { LibraryCopy } from '../library/types';
 import { useEffect, useState } from 'react';
 import { library } from '../library/gateway';
-import { useStaticArtwork } from '../library/useStaticArtwork';
+import { PlaybackDisc } from './PlaybackDisc';
 import { Icon } from '../ui/Icon';
 import { useAudioDiscBrowser } from './useAudioDiscBrowser';
 import { AudioContentTabs } from './AudioContentTabs';
@@ -15,23 +16,24 @@ export function NeteaseAudioPlayer({ player }: { player: PlaybackController }) {
   useSpacePause(player);
   const { closing, close, stop } = usePlayerClose(player);
   const queue = player.musicQueue, album = queue.current;
-  const browser = useAudioDiscBrowser(album?.editionId, album?.tracks.map(track => track.disc) ?? [],
-    album?.tracks.find(track => track.id === queue.songId)?.disc);
+  const playing = album?.tracks.find(track => track.id === queue.songId)?.disc;
+  const browser = useAudioDiscBrowser(album?.editionId, album?.tracks.map(track => track.disc) ?? [], playing);
   const visible = album?.tracks.filter(track => browser.includes(track.disc));
-  const [cover, setCover] = useState<{ editionId: string; id: string | null } | null>(null);
+  const [copy, setCopy] = useState<LibraryCopy>();
+  const spinning = player.active && !player.snapshot?.paused;
   useEffect(() => {
     if (!album) return;
     let live = true;
     void library.list({ categoryId: 'music', status: null, query: '' }).then(page => {
-      if (live) setCover({ editionId: album.editionId, id: page.copies.find(copy => copy.editionId === album.editionId)?.coverAssetId || null });
+      const copy = page.copies.find(item => item.editionId === album.editionId);
+      if (live) setCopy(copy);
     }).catch(() => {});
     return () => { live = false; };
   }, [album?.editionId]);
-  const artwork = useStaticArtwork('cover', cover?.editionId === album?.editionId ? cover?.id || null : null);
   return <section className="player-view audio-player" aria-label="网易云音乐播放器" data-enter="soft" data-closing={closing} aria-busy={closing}>
     <header className="player-header"><button className="text-button" onClick={close} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
     <div className="audio-body">
-      <div className={`audio-disc${artwork.url ? ' has-artwork' : ''}`} aria-hidden="true">{artwork.url && <img className="audio-disc-artwork" src={artwork.url} alt="" data-loaded="true" draggable={false}/>}<span/></div>
+      <PlaybackDisc copy={copy?.editionId === album?.editionId ? copy : null} discKey={playing} spinning={spinning}/>
       <div className="audio-cd-content">
         <div className="local-audio-meta"><h2>{album?.title || player.snapshot?.title}</h2><p>{album?.artists.join('，')}</p></div>
         <AudioContentTabs player={player} songId={queue.songId} discPicker={browser.picker} discKey={browser.key}>

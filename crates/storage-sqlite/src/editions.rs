@@ -104,6 +104,7 @@ fn update_draft(
             "版本资料已发生变化，请重新打开后再编辑。",
         ));
     }
+    crate::discs::sync(&transaction, request)?;
     let bound_discs = if request.edition.category_id == "video" {
         crate::optical::video_edition::load(&transaction, &request.edition_id)?
     } else {

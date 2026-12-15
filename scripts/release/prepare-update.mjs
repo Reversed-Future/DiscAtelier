@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -9,6 +9,13 @@ if (!responsePath || !installerPath) throw new Error('Usage: prepare-update.mjs 
 const release = JSON.parse(readFileSync(responsePath, 'utf8').replace(/^\uFEFF/, ''));
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 if (release.tag_name !== `v${version}` || !release.draft) throw new Error('Expected matching draft release');
+// The first release after a tagged baseline must credit contributions in its public body.
+const previous = execFileSync('git', ['describe', '--tags', '--first-parent', '--abbrev=0', '--match', 'v[0-9]*', `v${version}^`], { encoding: 'utf8' }).trim();
+const notesPath = join('.github', 'release-notes', `after-${previous}.md`);
+if (existsSync(notesPath)) {
+  const credits = readFileSync(notesPath, 'utf8').split('### 社区贡献')[1]?.trim();
+  if (!credits || !release.body?.includes(credits)) throw new Error(`请在 GitHub Release 正文中保留 ${notesPath} 的社区贡献署名及 PR 链接。`);
+}
 const installerName = `DiscAtelier_${version}_x64-setup.exe`;
 if (basename(installerPath) !== installerName) throw new Error('Unexpected installer filename');
 const matches = release.assets.filter(asset => asset.name === installerName);

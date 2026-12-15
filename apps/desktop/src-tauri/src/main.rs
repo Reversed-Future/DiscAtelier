@@ -23,6 +23,7 @@ mod equalizer_window;
 mod exchange;
 mod integration_settings;
 mod local_files;
+mod local_lyrics;
 mod portable_media;
 mod logging;
 mod library_startup;
@@ -178,6 +179,7 @@ fn main() {
             about::about_open_project,
             local_files::local_files_scan,
             local_files::local_files_get,
+            local_lyrics::local_lyrics,
             portable_media::library_export_portable,
             portable_media::library_attach_legacy_media,
             portable_media::media_relocate,
@@ -357,6 +359,7 @@ fn main() {
             commands::library_content_save,
             commands::library_cover,
             cover_export::library_export_cover,
+            cover_export::library_export_image,
             commands::library_model,
             commands::library_backups,
             commands::library_prepare_restore,

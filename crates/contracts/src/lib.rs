@@ -69,8 +69,17 @@ pub enum CoverChange {
     },
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
+pub enum DiscFace {
+    Keep { #[serde(rename = "assetId")] asset_id: String },
+    Replace { #[serde(rename = "dataUrl")] data_url: String },
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateEdition {
+    /// Parallel to edition.media. None keeps the existing layout, null entries clear a slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc_faces: Option<Vec<Option<DiscFace>>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub purchases: Vec<PurchaseEdit>,
     pub request_id: String,
@@ -131,12 +140,20 @@ pub struct LibraryQuery {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DiscAsset {
+    pub disc_index: i64,
+    pub asset_id: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LibraryCopy {
     pub id: String,
     pub edition_id: String,
     pub edition_revision: i64,
     pub edition_copy_count: i64,
     pub cover_asset_id: Option<String>,
+    #[serde(default)]
+    pub disc_assets: Vec<DiscAsset>,
     pub model_asset_id: Option<String>,
     pub model_title: Option<String>,
     pub revision: i64,

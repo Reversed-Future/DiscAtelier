@@ -98,6 +98,19 @@ fn delete_edition(
     ] {
         transaction.execute(sql, [edition_id]).map_err(db_error)?;
     }
+    let discs: Vec<String> = {
+        let mut statement = transaction
+            .prepare("SELECT asset_id FROM edition_discs WHERE edition_id=?1")
+            .map_err(db_error)?;
+        let rows = statement
+            .query_map([edition_id], |row| row.get(0))
+            .map_err(db_error)?;
+        rows.map(|row| row.map_err(db_error))
+            .collect::<Result<Vec<_>, AppError>>()?
+    };
+    transaction
+        .execute("DELETE FROM edition_discs WHERE edition_id=?1", [edition_id])
+        .map_err(db_error)?;
     transaction
         .execute("DELETE FROM editions WHERE id=?1", [edition_id])
         .map_err(db_error)?;
@@ -112,6 +125,17 @@ fn delete_edition(
         transaction
             .execute(
                 "DELETE FROM assets WHERE id=?1
+                 AND NOT EXISTS(SELECT 1 FROM editions WHERE cover_asset_id=?1)
+                 AND NOT EXISTS(SELECT 1 FROM edition_discs WHERE asset_id=?1)",
+                [id],
+            )
+            .map_err(db_error)?;
+    }
+    for id in discs {
+        transaction
+            .execute(
+                "DELETE FROM assets WHERE id=?1
+                 AND NOT EXISTS(SELECT 1 FROM edition_discs WHERE asset_id=?1)
                  AND NOT EXISTS(SELECT 1 FROM editions WHERE cover_asset_id=?1)",
                 [id],
             )

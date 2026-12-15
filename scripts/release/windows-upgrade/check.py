@@ -120,10 +120,10 @@ if len(origins) == 2:
     launch(app, "migration-error")
     assert snapshot() == before
 if target:
-    if package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"]):
+    if package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"], ["0.8.2"]):
         check_components(app.parent)
     assert install(target, package) == app
-    if package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"]):
+    if package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"], ["0.8.2"]):
         check_components(app.parent)
     if tuple(map(int, target.split("."))) >= (0, 8, 1):
         plugin = app.parent / "vlc/plugins/stream_filter/libatelier_playlist_seek_plugin.dll"
@@ -147,9 +147,18 @@ if target:
         }.items():
             assert hashlib.sha256((models / filename).read_bytes()).hexdigest() == digest, filename
         print("Bundled RIFE v4.6 verified", package, flush=True)
+    expected = list(before[0])
+    if tuple(map(int, target.split("."))) > (0, 8, 2):
+        scripts = sorted(Path("crates/storage-sqlite/migrations").glob("*.sql"))
+        for script in scripts[len(expected):]:
+            version = int(script.name.split("_")[0])
+            assert version == len(expected) + 1
+            expected.append((version, hashlib.sha256(script.read_bytes()).hexdigest()))
     for _ in range(2):
         launch(app, "collection")
-        assert snapshot() == before
+        after = snapshot()
+        assert after[0] == expected
+        assert after[1:] == before[1:]
         stored = json.loads(settings.read_text(encoding="utf8"))
         assert all(stored[k] == v for k, v in preferences.items())
-    print("Upgrade and restart passed. Migration history, collection, tags and purchase unchanged.")
+    print("Upgrade and restart passed. Migrations verified, collection, tags and purchase unchanged.")

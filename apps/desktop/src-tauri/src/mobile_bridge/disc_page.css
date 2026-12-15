@@ -1,0 +1,54 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #121212; color: #f2f0e9; font-synthesis: none; }
+* { box-sizing: border-box; }
+html, body { margin: 0; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+body { min-height: 100svh; }
+main { width: min(100%, 540px); margin: auto; padding: calc(24px + env(safe-area-inset-top, 0px)) 24px calc(24px + env(safe-area-inset-bottom, 0px)); }
+header { display: flex; align-items: center; gap: 10px; font-size: 22px; margin-bottom: 48px; }
+.mark { font-size: 30px; line-height: 1; }
+.connection { margin-left: auto; color: #aaa; font-size: 12px; white-space: nowrap; }
+h1 { font-size: 28px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.35; margin: 0 0 16px; }
+.muted { color: #999; line-height: 1.8; margin: 0; }
+.small { font-size: 12px; }
+button, input { font: inherit; font-size: 16px; border-radius: 3px; border: 1px solid #353535; }
+button { min-height: 46px; padding: 12px 18px; background: transparent; color: inherit; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: background 140ms, transform 140ms; }
+button:active:not(:disabled) { transform: scale(0.98); background: #303030; }
+button:disabled { opacity: 0.4; cursor: default; }
+button.primary { background: #f2f0e9; color: #121212; border-color: #f2f0e9; }
+button.primary:active:not(:disabled) { background: #d8d6ce; }
+button:focus-visible, input:focus-visible { outline: 2px solid #aaa; outline-offset: 3px; }
+[hidden] { display: none !important; }
+section { margin-top: 30px; animation: appear 180ms ease-out; }
+.capture { display: flex; flex-direction: column; gap: 12px; }
+.capture > .primary { width: 100%; }
+.disc-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid #353535;
+  background: #080808;
+}
+#result { display: block; max-width: 94%; max-height: 94%; width: auto; height: auto; object-fit: contain; }
+.stage-empty { display: grid; justify-items: center; gap: 6px; padding: 24px; text-align: center; color: #777; }
+.stage-empty strong { font-size: 14px; font-weight: 500; color: #bbb; }
+.stage-empty span { max-width: 26ch; font-size: 11px; line-height: 1.7; }
+.ghost-disc { width: 92px; height: 92px; margin-bottom: 8px; border: 1px solid #3a3a3a; border-radius: 50%; position: relative; background: repeating-radial-gradient(circle at center, transparent 0 5px, rgb(242 240 233 / 5%) 5px 6px); }
+.ghost-disc::after { content: ""; position: absolute; inset: 41%; border: 1px solid #4a4a4a; border-radius: 50%; }
+.processing { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 10px; background: rgb(18 18 18 / 78%); font-size: 12px; color: #aaa; }
+.spin { width: 22px; height: 22px; border: 1.5px solid #3a3a3a; border-top-color: #f2f0e9; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.success { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; text-align: center; background: rgb(18 18 18 / 94%); }
+.success-mark { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid #9bbf94; border-radius: 50%; color: #b9ddb2; font-size: 20px; }
+.success strong { font-size: 16px; font-weight: 500; }
+.success p { margin: 0; max-width: 28ch; color: #999; font-size: 12px; line-height: 1.7; }
+#hint { margin-top: 2px; }
+#send-note { min-height: 18px; }
+footer { border-top: 1px solid #303030; margin-top: 24px; padding-top: 22px; }
+footer button { width: 100%; }
+footer p { margin-top: 14px; }
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 20; max-width: 90vw; padding: 9px 13px; border: 1px solid #3a3a3a; background: #191919; color: #f2f0e9; font-size: 12px; text-align: center; opacity: 0; transform: translate(-50%, 8px); transition: 0.2s; pointer-events: none; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+@keyframes appear { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

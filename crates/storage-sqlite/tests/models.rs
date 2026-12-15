@@ -96,6 +96,7 @@ fn models_are_shared_idempotent_and_restored_after_removal() {
         .all(|copy| copy.model_asset_id.as_ref() == Some(&model_id)));
     let backup = service.backup().unwrap();
     let edit = UpdateEdition {
+        disc_faces: None,
         purchases: Vec::new(),
         request_id: Uuid::new_v4().to_string(),
         edition_id: first.edition_id,

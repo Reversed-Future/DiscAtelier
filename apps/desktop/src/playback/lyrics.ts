@@ -1,9 +1,9 @@
 export interface LyricLine { seconds: number; text: string; translation: string }
 export interface Lyrics { original: string; translation: string; romanization: string }
 export function parseLrc(text: string): { timed: { seconds: number; text: string }[]; plain: string[] } {
-  const offset = Number(/\[offset:\s*(-?\d+)\]/i.exec(text)?.[1] || 0) / 1000;
+  const offset = Number(/\[offset:\s*([+-]?\d+)\]/i.exec(text)?.[1] || 0) / 1000;
   const timed: { seconds: number; text: string }[] = [], plain: string[] = [];
-  for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+  for (const line of text.replace(/^\uFEFF/, '').split(/\r\n?|\n/)) {
     const stamps = [...line.matchAll(/\[(\d+):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
     const content = line.replace(/\[[^\]]*\]/g, '').trim();
     for (const stamp of stamps) {

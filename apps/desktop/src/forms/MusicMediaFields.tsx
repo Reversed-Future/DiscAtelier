@@ -5,14 +5,14 @@ import { Select } from '../ui/Select';
 import { Icon } from '../ui/Icon';
 
 export function MusicMediaFields({value, carriers, onChange, content, onContent}: {
-  value: EditionDraft; carriers: Descriptor[]; onChange(value: EditionDraft): void;
+  value: EditionDraft; carriers: Descriptor[]; onChange(value: EditionDraft, removedIndex?: number): void;
   content: EditionContent; onContent(value: EditionContent): void;
 }) {
   const pages = videoDiscPages(content.tracks, value);
   function remove(index: number) {
     const media = value.media.filter((_, position) => position !== index);
     onContent(changeVideoMedia(content, value, media, index + 1));
-    onChange({...value, media});
+    onChange({...value, media}, index);
   }
   return <><div className="media-heading"><span>载体</span><button type="button" className="text-button" disabled={value.media.length >= 99} onClick={() => onChange({ ...value, media: [...value.media, { carrierId: 'cd', label: '' }] })}><Icon name="plus"/>加一张</button></div>
     {value.media.map((medium, index) => <div className="medium-row" key={index}>

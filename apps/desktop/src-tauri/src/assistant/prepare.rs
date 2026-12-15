@@ -454,6 +454,7 @@ fn cover(host: &ToolHost, args: CoverChoice) -> Result<PreparedAction, AppError>
         ),
     ];
     let action = Action::Cover(UpdateEdition {
+        disc_faces: None,
         purchases: Vec::new(),
         request_id: uuid::Uuid::new_v4().to_string(),
         edition_id: item.edition_id,

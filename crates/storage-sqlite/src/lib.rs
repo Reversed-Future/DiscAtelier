@@ -6,6 +6,7 @@ pub mod backup_management;
 mod content;
 mod create_music;
 mod deletes;
+mod discs;
 mod trash;
 mod disc_albums;
 mod editions;

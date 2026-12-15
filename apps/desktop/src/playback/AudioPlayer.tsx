@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { optical, type CdTrack } from '../optical/gateway';
 import { errorMessage } from '../library/gateway';
 import { PlaybackControls } from './PlaybackControls';
 import { time } from './gateway';
 import type { PlaybackController } from './usePlayback';
 import { Icon } from '../ui/Icon';
-import { useStaticArtwork } from '../library/useStaticArtwork';
+import { PlaybackDisc } from './PlaybackDisc';
 import { usePlayerClose } from './usePlayerClose';
 import { AudioContentTabs } from './AudioContentTabs';
 import { QueueTrackButton } from './QueueTrackButton';
@@ -18,31 +18,11 @@ export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackControll
   useSpacePause(player, player.open);
   const [tracks, setTracks] = useState<CdTrack[]>([]);
   const [error, setError] = useState('');
+  const spinning = player.active && !player.snapshot?.paused;
   const { closing, close, stop } = usePlayerClose(player);
   const source = player.snapshot?.source;
   const { metadata, linked, currentMetadata, currentLink, title: currentTitle } = player.cd;
   const { copy: linkedCopy, tracks: linkedTracks, resolving } = linked;
-  const artwork = useStaticArtwork('cover', linkedCopy?.coverAssetId || null);
-  const [artworkLoaded, setArtworkLoaded] = useState('');
-  const [imageReady, setImageReady] = useState('');
-  const artworkImage = useRef<HTMLImageElement>(null);
-  const artworkStarted = useRef(0);
-  const coverLoading = !!linkedCopy?.coverAssetId && !artwork.failed && (!artwork.url || artworkLoaded !== artwork.url);
-  useEffect(() => {
-    artworkStarted.current = performance.now();
-    setImageReady('');
-    setArtworkLoaded('');
-  }, [artwork.url]);
-  useEffect(() => {
-    const image = artworkImage.current;
-    if (artwork.url && image?.complete && image.naturalWidth > 0) setImageReady(artwork.url);
-  }, [artwork.url]);
-  useEffect(() => {
-    if (!artwork.url || imageReady !== artwork.url) return;
-    const remaining = Math.max(0, 360 - (performance.now() - artworkStarted.current));
-    const timer = setTimeout(() => setArtworkLoaded(artwork.url), remaining);
-    return () => clearTimeout(timer);
-  }, [artwork.url, imageReady]);
   useEffect(() => {
     let active = true;
     setTracks([]); setError('');
@@ -64,11 +44,7 @@ export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackControll
           onClick={() => onSwitchDisc({ copy: linkedCopy, discKey: player.cd.discKey })}><Icon name="disc"/>切换碟片</button>}
     </header>
     <div className="audio-body">
-      <div className={`audio-disc${artwork.url ? ' has-artwork' : ''}${coverLoading ? ' is-loading' : ''}`} aria-hidden="true">
-        {artwork.url && <img ref={artworkImage} className="audio-disc-artwork" src={artwork.url} alt="" draggable={false}
-          data-loaded={artworkLoaded === artwork.url} onLoad={() => setImageReady(artwork.url)}/>}
-        <span/>
-      </div>
+      <PlaybackDisc copy={linkedCopy} discKey={player.cd.discKey} spinning={spinning}/>
       <div className="audio-cd-content">
       <div className="local-audio-meta">
         <h2>{currentMetadata?.album || linkedCopy?.edition.title || '未知专辑'}</h2>

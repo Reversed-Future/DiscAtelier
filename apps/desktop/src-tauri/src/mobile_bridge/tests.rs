@@ -284,3 +284,25 @@ fn closing_the_connection_releases_the_listening_port() {
         .expect("closed connection must release the port");
     });
 }
+
+#[test]
+fn disc_capture_serves_mobile_page_and_accepts_only_one_disc_photo() {
+    runtime().block_on(async {
+        let (state, base, client) = server(Mode::Disc).await;
+        for path in ["/disc", "/disc.css", "/disc.js"] {
+            assert_eq!(client.get(format!("{base}{path}")).send().await.unwrap().status(), 200);
+        }
+        let photo = picture();
+        let send = |payload| client.post(format!("{base}/api/submit"))
+            .bearer_auth(&state.token)
+            .header("Content-Type", "application/json")
+            .body(json!({"id":state.id, "payload":payload}).to_string()).send();
+        assert_eq!(send(json!({"kind":"screenshots","images":[photo]})).await.unwrap().status(), 400);
+        assert_eq!(send(json!({"kind":"disc","image":photo})).await.unwrap().status(), 200);
+        assert!(matches!(state.inbox.lock().unwrap().received.take(),
+            Some(Payload::Disc {image}) if image == photo));
+        assert_eq!(send(json!({"kind":"disc","image":photo})).await.unwrap().status(), 200);
+        assert!(state.inbox.lock().unwrap().received.is_none());
+        state.stop();
+    });
+}

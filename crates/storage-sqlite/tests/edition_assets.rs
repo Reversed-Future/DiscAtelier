@@ -86,6 +86,7 @@ fn edition_edits_share_metadata_not_purchases_and_reject_stale_revision() {
         label: "演出".into(),
     });
     let request = UpdateEdition {
+        disc_faces: None,
         purchases: Vec::new(),
         request_id: Uuid::new_v4().to_string(),
         edition_id: first.edition_id.clone(),
@@ -180,6 +181,7 @@ fn bad_cover_is_atomic_and_removal_does_not_destroy_original_asset() {
     service.create(draft()).unwrap();
     let first = service.list(query()).unwrap().copies.remove(0);
     let invalid = UpdateEdition {
+        disc_faces: None,
         purchases: Vec::new(),
         request_id: Uuid::new_v4().to_string(),
         edition_id: first.edition_id.clone(),
@@ -204,6 +206,7 @@ fn bad_cover_is_atomic_and_removal_does_not_destroy_original_asset() {
     );
     service
         .update_edition(UpdateEdition {
+            disc_faces: None,
             purchases: Vec::new(),
             request_id: Uuid::new_v4().to_string(),
             edition_id: first.edition_id,
@@ -425,7 +428,7 @@ fn schema_thirteen_migrates_asset_limit_and_accepts_large_covers() {
         connection
             .pragma_query_value::<i64, _>(None, "user_version", |row| row.get(0))
             .unwrap(),
-        22
+        25
     );
     assert_eq!(
         connection
@@ -468,6 +471,7 @@ fn editor_saves_both_tabs_atomically_and_retries_without_duplicate_revision() {
         label: "Disc 2".into(),
     });
     let request = UpdateEdition {
+        disc_faces: None,
         purchases: Vec::new(),
         request_id: Uuid::new_v4().to_string(),
         edition_id: first.edition_id.clone(),
@@ -543,6 +547,7 @@ fn editor_saves_both_tabs_atomically_and_retries_without_duplicate_revision() {
     // Saving only the edition must preserve the previously saved content.
     service
         .update_edition(UpdateEdition {
+            disc_faces: None,
             purchases: Vec::new(),
             request_id: Uuid::new_v4().to_string(),
             edition_id: saved.edition_id.clone(),
@@ -579,6 +584,7 @@ fn edition_and_purchase_save_together_and_rollback_on_bundle_conflict() {
         copy: CopyDraft { notes: "新的购入备注".into(), ..first.copy.clone() },
     };
     let mut request = UpdateEdition {
+        disc_faces: None,
         request_id: Uuid::new_v4().to_string(), edition_id: first.edition_id.clone(),
         edition: EditionDraft { title: "修订版本".into(), ..first.edition.clone() },
         expected_revision: first.edition_revision, cover: CoverChange::Keep, model: Default::default(),
@@ -601,4 +607,56 @@ fn edition_and_purchase_save_together_and_rollback_on_bundle_conflict() {
     service.update_purchases(id.clone(), purchases.clone()).unwrap();
     service.update_purchases(id, purchases).unwrap();
     assert!(service.list(query()).unwrap().copies.iter().all(|row| row.edition_revision == second.edition_revision && row.copy.notes == "新的购入备注"));
+}
+
+#[test]
+fn disc_faces_follow_media_edits_and_restore_atomically() {
+    use discatelier_contracts::DiscFace;
+    let dir = directory();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    service.create(draft()).unwrap();
+    let first = service.list(query()).unwrap().copies.remove(0);
+    let mut edition = first.edition;
+    edition.media.push(MediumDraft { carrier_id: "bd".into(), label: "".into() });
+    edition.media.push(edition.media[0].clone());
+    let face = Some(DiscFace::Replace { data_url: cover() });
+    let mut request = UpdateEdition {
+        disc_faces: Some(vec![face.clone(), None, face]),
+        purchases: Vec::new(),
+        request_id: Uuid::new_v4().to_string(),
+        edition_id: first.edition_id,
+        expected_revision: first.edition_revision,
+        edition,
+        model: Default::default(),
+        cover: CoverChange::Keep,
+    };
+    service.update_edition(request.clone()).unwrap();
+    service.update_edition(request.clone()).unwrap();
+    let saved = service.list(query()).unwrap().copies.remove(0);
+    let indices = |copy: &discatelier_contracts::LibraryCopy| {
+        copy.disc_assets.iter().map(|row| row.disc_index).collect::<Vec<_>>()
+    };
+    assert_eq!(indices(&saved), [1, 3]);
+    let backup = service.backup().unwrap();
+    let id = saved.disc_assets[1].asset_id.clone();
+    let keep = Some(DiscFace::Keep { asset_id: id.clone() });
+    request.request_id = Uuid::new_v4().to_string();
+    request.expected_revision = saved.edition_revision;
+    request.disc_faces = Some(vec![None, keep.clone(), None]);
+    assert_eq!(service.update_edition(request.clone()).unwrap_err().code, "invalid_disc");
+    assert_eq!(indices(&service.list(query()).unwrap().copies[0]), [1, 3]);
+    request.edition.media.remove(0);
+    request.disc_faces = Some(vec![None, keep]);
+    service.update_edition(request.clone()).unwrap();
+    let moved = service.list(query()).unwrap().copies.remove(0);
+    assert_eq!(indices(&moved), [2]);
+    request.expected_revision = moved.edition_revision;
+    request.request_id = Uuid::new_v4().to_string();
+    request.disc_faces = Some(vec![None, None]);
+    service.update_edition(request).unwrap();
+    assert!(service.list(query()).unwrap().copies[0].disc_assets.is_empty());
+    assert_eq!(service.cover(id).unwrap(), cover());
+    let preview = service.prepare_restore(backup).unwrap();
+    service.restore(preview.token).unwrap();
+    assert_eq!(indices(&service.list(query()).unwrap().copies[0]), [1, 3]);
 }

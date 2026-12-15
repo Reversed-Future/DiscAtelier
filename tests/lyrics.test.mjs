@@ -42,6 +42,7 @@ test('LRC handles offsets, repeated timestamps, fractions, blank cues and plain 
   assert.deepEqual(value.timed, [{ seconds: .7, text: '' }, { seconds: 2, text: '同一行' }, { seconds: 4, text: '同一行' }]);
   assert.deepEqual(value.plain, ['说明']);
   assert.equal(parseLrc('[offset:-2000]\n[00:01]start').timed[0].seconds, 0);
+  assert.deepEqual(parseLrc('[offset:+250]\r[00:02]start').timed, [{ seconds: 2.25, text: 'start' }]);
 });
 test('translation joins by timestamp and seeking backwards selects the correct cue', () => {
   const { lines } = lyricLines({ original: '[00:01]a\n[00:03]b\n[00:05]c', translation: '[00:03.01]乙', romanization: '' });
