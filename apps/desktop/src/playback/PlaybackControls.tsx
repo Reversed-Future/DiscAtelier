@@ -1,3 +1,4 @@
+import { MusicSource } from './MusicSource';
 import { LoadingButton } from '../ui/LoadingIndicator';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '../ui/Icon';
@@ -281,7 +282,7 @@ export function PlaybackControls({ player, keyboardSeek, onMenu, onStop, title, 
   }
   return <section className="playback-controls" aria-label="播放控制"
     style={{ '--playback-popover-max': `${popoverMax}px` } as CSSProperties}>
-    {showTitle && <div className="playback-title"><strong>{title || s.title}</strong><span>{s.source.playlist === 'bd-menu' ? s.dvdMenu ? 'BD 菜单' : 'BD' : s.source.playlist === 'dvd-menu' ? s.dvdMenu ? 'DVD 菜单' : `DVD · ${s.dvdTitle}` : s.source.playlist.endsWith('.mpls') ? bluray && bluray.segments.length > 1 ? `BD · ${bluray.segments.length} 段` : 'BD' : s.source.playlist.startsWith('cd-track:') ? 'CD' : s.source.playlist.startsWith('netease-song:') ? '网易云' : s.source.playlist}</span></div>}
+    {showTitle && <div className="playback-title"><strong>{title || player.musicQueue.activeTrack?.title || s.title}</strong>{s.source.mediaToken === 'local-audio' || s.source.playlist.startsWith('netease-song:') ? <MusicSource player={player}/> : <span>{s.source.playlist === 'bd-menu' ? s.dvdMenu ? 'BD 菜单' : 'BD' : s.source.playlist === 'dvd-menu' ? s.dvdMenu ? 'DVD 菜单' : `DVD · ${s.dvdTitle}` : s.source.playlist.endsWith('.mpls') ? bluray && bluray.segments.length > 1 ? `BD · ${bluray.segments.length} 段` : 'BD' : s.source.playlist.startsWith('cd-track:') ? 'CD' : s.source.playlist}</span>}</div>}
     <div className="playback-seek-wrap" ref={seek}>
       {segmented && <div className="playback-segments" aria-hidden="true">
         {marks.map((mark, index) => {

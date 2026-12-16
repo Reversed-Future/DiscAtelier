@@ -1,94 +1,139 @@
 import { useEffect, useRef, useState } from 'react';
 import { netease } from '../integrations/gateway';
 import { errorMessage } from '../library/gateway';
-import { isActive, type Control, type HistoryStart, type Snapshot } from './gateway';
-import { emptyHistory, historyKey, nextSong, parseHistory, rememberAlbum, type RepeatMode } from './musicQueue';
+import { isActive, type HistoryStart, type Snapshot } from './gateway';
+import { emptyHistory, historyKey, parseHistory, rememberAlbum, type QueueAlbum, type RepeatMode } from './musicQueue';
+import { adjacent, enqueue, refreshQueue, playingSource, type MusicRequest, type MusicRow, type AudioSource, type Placement } from './mixedQueue';
+import { loadMusic, type LoadedMusic } from './loadMusic';
 
-import { collectionQueue } from './collectionQueue';
-
-async function readQueue(editionId: string, songId: number) {
-  const value = await netease.queueContext(editionId);
-  const queue = collectionQueue(editionId, songId, value.albums, value.links, value.tracks, value.bindings, value.media);
-  if (queue) {
-    queue.title = value.title;
-    await netease.rememberQueue(editionId, value.revision, queue.tracks.map(t => t.id));
-  }
-  return queue;
-}
+// Local file bindings stay in memory. Only cloud metadata goes to historyKey.
+type DockAlbum = QueueAlbum | { editionId: string; title: string; rows: MusicRow[] };
 
 interface Engine {
+  notify?(message: string): void;
   snapshot: Snapshot | null; busy: boolean;
-  start(editionId: string, songId: number, transportSession?: string, bookmark?: HistoryStart): Promise<boolean>;
-  control(control: Control): Promise<boolean>;
+  start(row: MusicRow, source: AudioSource, session?: string, bookmark?: HistoryStart, handoff?: string, fallback?: boolean): Promise<boolean>;
 }
 export function useMusicQueue(engine: Engine) {
-  const [history, setHistory] = useState(() => { try { return parseHistory(localStorage.getItem(historyKey)); } catch { return emptyHistory(); } });
+  const [history, setHistory] = useState(() => {
+    try {
+      const saved = localStorage.getItem(historyKey);
+      const history = parseHistory(saved);
+      if (!saved && localStorage.getItem('discatelier.local-repeat') === 'one') history.mode = 'one';
+      return history;
+    } catch { return emptyHistory(); }
+  });
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [switching, setSwitching] = useState<AudioSource>();
   const [error, setError] = useState('');
-  const pending = useRef(false), advancing = useRef(false), handled = useRef('');
-  const live = useRef(true);
-  const latest = useRef({ engine, history }); latest.current = { engine, history };
-  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  useEffect(() => { try { localStorage.setItem(historyKey, JSON.stringify(history)); } catch { /* Playback remains usable without persistent UI history. */ } }, [history]);
-
-  async function start(editionId: string, songId: number, transportSession?: string, bookmark?: HistoryStart) {
-    if (pending.current || latest.current.engine.busy) return false;
-    pending.current = true; setBusy(true); setError('');
-    try {
-      const current = latest.current.engine.snapshot;
-      if (current && isActive(current.phase) && current.source.mountPoint === editionId
-        && current.source.playlist === `netease-song:${songId}`) {
-        return await latest.current.engine.start(editionId, songId, transportSession, bookmark);
-      }
-      // Refresh saved metadata on every selection; deleted/relinked albums cannot play stale URLs.
-      const row = await readQueue(editionId, songId);
-      if (!live.current) return false;
-      if (!row) throw new Error('歌曲关联已改变，请重新打开收藏资料。');
-      const success = await latest.current.engine.start(editionId, songId, transportSession, bookmark);
-      if (!live.current) return success;
-      if (success) {
-        setHistory(value => ({ ...value, albums: rememberAlbum(value.albums, row) }));
-      }
-      return success;
-    } catch (cause) { if (live.current) { setError(errorMessage(cause)); setOpen(true); } return false; }
-    finally { pending.current = false; if (live.current) setBusy(false); }
-  }
+  const [albums, setAlbums] = useState<DockAlbum[]>(history.albums);
+  const [album, setAlbum] = useState<LoadedMusic>();
+  const [{ entries }, setQueue] = useState<{ entries: MusicRow[]; custom: boolean }>({ entries: [], custom: false });
+  const pending = useRef(false), handled = useRef('');
+  const live = useRef(true), generation = useRef(0);
   const snapshot = engine.snapshot;
-  // Playback may also be started by the assistant's native tools. Adopt that
-  // session into the same queue/history without issuing a second play request.
-  useEffect(() => {
-    if (!snapshot?.source.playlist.startsWith('netease-song:') || pending.current) return;
-    const id = Number(snapshot.source.playlist.slice('netease-song:'.length));
-    let active = true;
-    void readQueue(snapshot.source.mountPoint, id).then(row => {
-      if (!active || !row || String(row.albumId ?? row.editionId) !== snapshot.source.mediaToken) return;
-      setHistory(value => ({ ...value, albums: rememberAlbum(value.albums, row) }));
-    }).catch(cause => { if (active) setError(errorMessage(cause)); });
-    return () => { active = false; };
-  }, [snapshot?.sessionId]);
-  const current = history.albums.find(album => album.editionId === snapshot?.source.mountPoint && String(album.albumId ?? album.editionId) === snapshot.source.mediaToken);
-  const songId = snapshot?.source.playlist.startsWith('netease-song:') ? Number(snapshot.source.playlist.slice('netease-song:'.length)) : null;
-  useEffect(() => {
-    if (!snapshot || snapshot.phase !== 'ended' || !songId || !current || busy || engine.busy || handled.current === snapshot.sessionId) return;
-    handled.current = snapshot.sessionId;
-    void advance(1, true);
-  }, [snapshot, songId, current, history.mode, busy, engine.busy]);
-  async function advance(direction: number, automatic = false) {
-    if (!current || !songId || advancing.current || pending.current || latest.current.engine.busy) return;
-    advancing.current = true; setBusy(true); setError('');
-    const session = latest.current.engine.snapshot?.sessionId;
-    try {
-      // A disc assignment may have changed while this track was playing.
-      const fresh = await readQueue(current.editionId, songId);
-      if (!live.current || latest.current.engine.snapshot?.sessionId !== session) return;
-      if (!fresh) throw new Error('歌曲关联已改变，请重新选择曲目。');
-      const next = nextSong(fresh, songId, latest.current.history.mode, direction, automatic);
-      if (next !== null) await start(fresh.editionId, next, session);
-    } catch (cause) { if (live.current) { setError(errorMessage(cause)); setOpen(true); } }
-    finally { advancing.current = false; if (live.current) setBusy(false); }
+  const activeTrack = album && playingSource(album.selected, snapshot?.source) ? album.selected : undefined;
+  const source = activeTrack && playingSource(activeTrack, snapshot?.source);
+  const currentKey = useRef(activeTrack?.key); currentKey.current = activeTrack?.key;
+  const latest = useRef(engine); latest.current = engine;
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  useEffect(() => { try { localStorage.setItem(historyKey, JSON.stringify(history)); } catch { /* session only */ } }, [history]);
+
+  function adopt(value: LoadedMusic, online: boolean) {
+    setAlbum(value);
+    const { selected, rows, cloud } = value;
+    setAlbums(prev => rememberAlbum(prev, { editionId: selected.editionId, title: selected.album, rows }));
+    if (cloud && online) setHistory(prev => ({ ...prev, albums: rememberAlbum(prev.albums, cloud) }));
+    setQueue(prev => refreshQueue(prev, rows, selected));
   }
-  return { albums: history.albums, current, songId, mode: history.mode, busy, error, open, setOpen, start, step: (direction: number) => void advance(direction),
+
+  async function play(request: MusicRequest, preferred?: AudioSource, session?: string, bookmark?: HistoryStart) {
+    if (pending.current || latest.current.busy) return false;
+    pending.current = true; setBusy(true); setError('');
+    generation.current++;
+    if (session && preferred && preferred !== source) setSwitching(preferred);
+    try {
+      const value = await loadMusic(request);
+      if (!live.current) return false;
+      const { selected, cloud, revision } = value;
+      const current = latest.current.snapshot;
+      const same = !bookmark && isActive(current?.phase) && playingSource(selected, current?.source);
+      const target = preferred ?? (same || (selected.path ? 'local' : 'netease'));
+      if (target === 'local' ? !selected.path : !cloud) throw new Error('此音源已不可用。');
+      const handoff = same && target !== same ? current?.sessionId : undefined;
+      if (cloud && (target === 'netease' || !preferred)) {
+        await netease.rememberQueue(selected.editionId, revision, cloud.tracks.map(t => t.id));
+      }
+      if (!live.current) return false;
+      const success = await latest.current.start(selected, target, session, bookmark, handoff, !preferred && !!cloud);
+      if (success && live.current) adopt(value, target === 'netease');
+      return success;
+    } catch (cause) {
+      if (live.current) { setError(errorMessage(cause)); if (!session) setOpen(true); }
+      return false;
+    } finally { pending.current = false; if (live.current) { setBusy(false); setSwitching(undefined); } }
+  }
+
+  // Adopt sessions launched by native tools, and refresh bindings in place.
+  useEffect(() => {
+    if (!snapshot) return;
+    const { mountPoint, playlist, mediaToken } = snapshot.source;
+    const request: MusicRequest | null = mediaToken === 'local-audio' ? { copyId: mountPoint, path: playlist.slice('local:'.length) }
+      : playlist.startsWith('netease-song:') ? { editionId: mountPoint, songId: Number(playlist.slice('netease-song:'.length)) } : null;
+    if (!request) return;
+    if (request.songId && activeTrack?.copyId) request.copyId = activeTrack.copyId;
+    function refresh() {
+      if (!request || pending.current) return;
+      const version = ++generation.current;
+      void loadMusic(request).then(value => {
+        if (live.current && generation.current === version) adopt(value, !!request.songId);
+      }).catch(cause => { if (live.current && generation.current === version) setError(errorMessage(cause)); });
+    }
+    if (!activeTrack && !busy) refresh();
+    window.addEventListener('local-files-changed', refresh);
+    return () => { generation.current++; window.removeEventListener('local-files-changed', refresh); };
+  }, [snapshot?.sessionId, busy, activeTrack?.key]);
+
+  function step(direction: number, automatic = false) {
+    if (!activeTrack || !snapshot) return;
+    const repeat = automatic && history.mode === 'one';
+    const next = repeat ? activeTrack : adjacent(entries, activeTrack.key, direction);
+    if (next) void play(next, next.key === activeTrack.key ? source : undefined, snapshot.sessionId);
+  }
+  useEffect(() => {
+    if (snapshot?.phase !== 'ended' || !activeTrack || busy || engine.busy || handled.current === snapshot.sessionId) return;
+    handled.current = snapshot.sessionId;
+    step(1, true);
+  }, [snapshot, activeTrack, busy, engine.busy]);
+
+  function reorder(rows: MusicRow[]) {
+    setQueue({ entries: rows, custom: true });
+  }
+  function add(row: MusicRow, placement: Placement) {
+    if (currentKey.current === row.key) return;
+    const key = currentKey.current;
+    setQueue(prev => ({ entries: enqueue(prev.entries, row, key, placement), custom: true }));
+    latest.current.notify?.(placement === 'next' ? '下一首播放 · ' + row.title : '已添加到队列末尾 · ' + row.title);
+  }
+  async function addRecent(editionId: string, songId: number, where: Placement) {
+    try {
+      const result = await loadMusic({ editionId, songId });
+      if (live.current) add(result.selected, where);
+    } catch (cause) { if (live.current) setError(errorMessage(cause)); }
+  }
+  const current = source === 'netease' ? album?.cloud ?? undefined : undefined;
+  return { albums, current, songId: current?.lastSongId ?? null, mode: history.mode, busy, error, open, setOpen,
+    entries, activeTrack, source, switching, album, step, add, addRecent, reorder,
+    playRecent: (editionId: string, songId: number) => void play({ editionId, songId }),
+    start: (editionId: string, songId: number, session?: string, bookmark?: HistoryStart, copyId?: string) =>
+      play({ editionId, songId, copyId }, 'netease', session, bookmark),
+    startLocal: (copyId: string, path: string, session?: string, bookmark?: HistoryStart) =>
+      play({ copyId, path }, 'local', session, bookmark),
+    play: (row: MusicRow) => void play(row),
+    switchSource: (target: AudioSource) => {
+      if (activeTrack && snapshot && target !== source) void play(activeTrack, target, snapshot.sessionId);
+    },
     setMode: (mode: RepeatMode) => setHistory(value => ({ ...value, mode })) };
 }
 export type MusicQueueController = ReturnType<typeof useMusicQueue>;

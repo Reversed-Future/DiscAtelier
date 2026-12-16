@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { invoke } from '../invoke';
 import { videoDiscPages } from '../video/physicalContents';
-import { discPages } from '../metadata/discTracks';
+import { mixedAlbum, musicPages, playable } from '../playback/mixedQueue';
 import { DiscTabs, DiscTrackPanel } from '../metadata/DiscTrackView';
 import type { ReleaseTrack } from '../metadata/gateway';
 import type { LinkedMusicAlbum, DiscAlbumLink, SongLink } from '../integrations/gateway';
-import { albumMatches, albumRows, albumRowLabel, trackLeaves } from '../integrations/albumTracks';
+import { albumMatches, albumRowLabel, trackLeaves } from '../integrations/albumTracks';
 import { trackKey } from '../integrations/trackMatches';
 import type { PlaybackController } from '../playback/usePlayback';
 import type { LibraryCopy } from '../library/types';
@@ -33,18 +33,24 @@ export function CollectionTracks({ rows, albums, links, bindings, item, player, 
     window.addEventListener('local-files-changed', load);
     return () => { active = false; window.removeEventListener('local-files-changed', load); };
   }, [item.id]);
-  const pages = useMemo(() => item.edition.categoryId === 'video' && (rows.length || !albums.length) ? videoDiscPages(rows, item.edition) : trackLeaves(rows).length ? discPages(rows, item.edition.title, item.edition.media) : albums.flatMap(entry => {
-    const discs = [...new Set(entry.album.tracks.map(t => t.disc))];
-    const all = albumRows(entry);
-    return discs.map(disc => ({ key: `${entry.album.albumId}:${disc}`, name: entry.album.title + (discs.length > 1 ? ` · Disc ${disc}` : ''), numbered: false, tracks: all.filter((_, i) => entry.album.tracks[i].disc === disc) }));
-  }), [rows, albums, item.edition]);
+  const pages = useMemo(() => item.edition.categoryId === 'video' && (rows.length || !albums.length) ? videoDiscPages(rows, item.edition) : musicPages({ tracks: rows, title: item.edition.title, media: item.edition.media, albums }), [rows, albums, item.edition]);
+  const music = useMemo(() => {
+    if (item.edition.categoryId !== 'music') return new Map<string, never>();
+    const album = mixedAlbum(item.editionId, item.id, { title: item.edition.title, media: item.edition.media,
+      revision: item.editionRevision, tracks: rows, links, bindings, albums }, local);
+    return new Map(album.filter(playable).map(row => [row.trackId, row]));
+  }, [item, rows, links, bindings, albums, local]);
+  function enqueue(track: ReleaseTrack): TrackPlayback['enqueue'] {
+    const row = music.get(trackKey(track));
+    return row && row.key !== player.musicQueue.activeTrack?.key ? where => player.musicQueue.add(row, where) : undefined;
+  }
   const localByTrack = useMemo(() => localBindingByTrack(pages, local), [local, pages]);
   function localPlayback(track: ReleaseTrack): TrackPlayback | undefined {
     const binding = localByTrack.get(trackKey(track));
     if (!binding) return undefined;
     const playing = player.active && player.snapshot?.source.playlist === `local:${binding.path}`;
     return {
-      playing,
+      playing, enqueue: enqueue(track),
       busy: player.busy,
       play: () => { void player.startLocal(item.id, binding.path); },
     };
@@ -63,7 +69,7 @@ export function CollectionTracks({ rows, albums, links, bindings, item, player, 
     const song = matches.get(trackKey(track));
     const selected = song && player.snapshot?.source.mountPoint === item.editionId && player.snapshot.source.playlist === `netease-song:${song.id}` && player.active;
     if (!song) return undefined;
-    return { playing: !!selected, busy: player.busy, play: () => { void player.startNetease(item.editionId, song.id); } };
+    return { playing: !!selected, enqueue: enqueue(track), busy: player.busy, play: () => { void player.startNetease(item.editionId, song.id, undefined, undefined, item.id); } };
   }
   return pages.length ? <div className="collection-tracks">{(!physical || pages.length > 1) && <DiscTabs pages={pages} page={index} onChange={setPage}/>}<DiscTrackPanel emptyLabel={item.edition.categoryId === 'video' ? '这张碟片还没有录入内容。' : undefined} disc={pages[index]} index={index} playback={playback} localPlayback={localPlayback} positionLabel={trackLeaves(rows).length ? undefined : row => albumRowLabel(row, albums)}/></div> : <p className="utility-copy">{item.edition.categoryId === 'video' ? '暂无本版章节资料' : '暂无曲目'}</p>;
 }

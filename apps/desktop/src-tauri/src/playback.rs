@@ -13,7 +13,9 @@ pub type PlaybackState = Arc<Mutex<Option<PlaybackSession>>>;
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackGuard {
-    session_id: Option<String>,
+    pub(crate) session_id: Option<String>,
+    #[serde(default)]
+    pub(crate) switch_audio: bool,
 }
 impl PlaybackGuard {
     pub fn verify(&self, current: Option<&PlaybackSession>) -> Result<(), AppError> {
@@ -204,9 +206,6 @@ pub async fn playback_start_local(
         .0
         .clone();
     let binding = crate::local_files::find(library.clone(), copy_id.clone(), path.clone()).await?;
-    let mut current = player
-        .lock()
-        .map_err(|_| AppError::new("player", "播放服务不可用。"))?;
     let settings = crate::playback_settings::read(&directory)?;
     let vlc = crate::playback_settings::vlc_path(window.app_handle(), &settings)?;
     let video_window = window
@@ -229,6 +228,16 @@ pub async fn playback_start_local(
             .map_err(|error| error.clone())?
             .save_playback(&record)
     });
+    if let Some(guard) = guard.as_ref().filter(|g| g.switch_audio) {
+        let id = guard.session_id.clone();
+        return tauri::async_runtime::spawn_blocking(move || {
+            crate::music_handoff::switch(&player, id, vlc, 0, source, None, checkpoint, &directory)
+        }).await.map_err(|_| AppError::new("player", "切换本地音源失败。"))?;
+    }
+    if !std::path::Path::new(&path).is_file() {
+        return Err(AppError::new("local-file-missing", "本地文件不存在。"));
+    }
+    let mut current = player.lock().map_err(|_| AppError::new("player", "播放服务不可用。"))?;
     if let Some(guard) = guard { guard.verify(current.as_ref())?; }
     drop(current.take());
     #[cfg(feature = "video-enhancement")]

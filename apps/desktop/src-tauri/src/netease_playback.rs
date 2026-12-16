@@ -79,17 +79,6 @@ pub async fn netease_play(
         {
             return Err(AppError::new("player", "应用正在关闭。"));
         }
-        let mut current = player
-            .lock()
-            .map_err(|_| AppError::new("player", "播放服务不可用。"))?;
-        if let Some(guard) = guard {
-            guard.verify(current.as_ref())?;
-        } else if current.as_ref().is_some_and(|s| {
-            s.snapshot()
-                .is_ok_and(|s| requires_stop(&s.phase, &s.source))
-        }) {
-            return Err(AppError::new("player", "请先停止当前光盘播放。"));
-        }
         let source = PlaybackSource {
             mount_point: edition_id,
             media_token,
@@ -109,6 +98,24 @@ pub async fn netease_play(
                 .map_err(|e| e.clone())?
                 .save_playback(&PlaybackRecord::from(snapshot))
         });
+        if let Some(guard) = guard.as_ref().filter(|g| g.switch_audio) {
+            if stream.preview {
+                return Err(AppError::new("netease", "当前仅可试听，已保留原音源。"));
+            }
+            return crate::music_handoff::switch(&player, guard.session_id.clone(), vlc,
+                video_window, source, Some(stream.url), checkpoint, &directory);
+        }
+        let mut current = player
+            .lock()
+            .map_err(|_| AppError::new("player", "播放服务不可用。"))?;
+        if let Some(guard) = guard {
+            guard.verify(current.as_ref())?;
+        } else if current.as_ref().is_some_and(|s| {
+            s.snapshot()
+                .is_ok_and(|s| requires_stop(&s.phase, &s.source))
+        }) {
+            return Err(AppError::new("player", "请先停止当前光盘播放。"));
+        }
         drop(current.take());
         let session = discatelier_player_vlc::VlcSession::start_stream(
             vlc,

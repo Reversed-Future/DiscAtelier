@@ -6,6 +6,7 @@ import { choosePlayback, type PlaybackTarget } from './playbackSelection';
 import { optical } from '../optical/gateway';
 import { desktopAvailable, errorMessage } from '../library/gateway';
 import { isActive, playback, type Control, type HistoryStart, type Snapshot, type PlaybackGuard } from './gateway';
+import { isAudioFile } from './mixedQueue';
 import { useMusicQueue } from './useMusicQueue';
 import { useSystemMedia } from './useSystemMedia';
 
@@ -23,7 +24,7 @@ function rememberVolume(value: number) {
   try { localStorage.setItem(VOLUME_KEY, String(clampVolume(value))); } catch { /* storage may be unavailable */ }
 }
 
-export function usePlayback() {
+export function usePlayback(notify?: (message: string) => void) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const cd = useCdPlayback(snapshot);
   const subtitleMemory = useSubtitleSession(isActive(snapshot?.phase) ? snapshot?.sessionId : undefined);
@@ -36,6 +37,7 @@ export function usePlayback() {
   const confirmation = usePlaybackConfirmation();
   const advanced = useRef('');
   const revision = useRef(0), pending = useRef(false), alive = useRef(true);
+  const switchingFrom = useRef<string | undefined>(undefined);
   const preferredVolume = useRef(rememberedVolume());
   const volumeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pendingVolume = useRef<{ sessionId: string; value: number } | null>(null);
@@ -79,13 +81,16 @@ export function usePlayback() {
     async function poll() {
       const version = revision.current;
       let delay = 1000;
-      if (pending.current) {
+      if (pending.current && !switchingFrom.current) {
         timer = setTimeout(poll, 400);
         return;
       }
       try {
         const value = await playback.snapshot();
-        if (!stopped && !pending.current && version === revision.current) setSnapshot(value);
+        // While the second decoder warms up, continue following the old
+        // clock. Never publish its late polls after the atomic source switch.
+        if (!stopped && version === revision.current &&
+          (!pending.current || (switchingFrom.current && value?.sessionId === switchingFrom.current))) setSnapshot(value);
         if (isActive(value?.phase)) delay = value?.phase === 'buffering' && value.paused ? 80 : 400;
         if (!stopped && version === revision.current && !pending.current && value?.phase === 'ended' && value.source.playlist.startsWith('cd-track:') && advanced.current !== value.sessionId) {
           advanced.current = value.sessionId;
@@ -157,14 +162,14 @@ export function usePlayback() {
     };
     volumeTimer.current = setTimeout(flush, 40);
   };
-  function select(target: PlaybackTarget, launch: (guard: PlaybackGuard) => Promise<Snapshot>, transportSession?: string) {
+  function select(target: PlaybackTarget, launch: (guard: PlaybackGuard, current: Snapshot | null) => Promise<Snapshot>, transportSession?: string, handoff?: string) {
     const trigger = document.activeElement;
     return execute(async () => {
       revision.current++;
       const current = await playback.snapshot();
       const playing = current && current.sessionId === snapshot?.sessionId && cd.title
         ? { ...current, title: cd.title } : current;
-      const choice = await choosePlayback(playing, target, isActive(current?.phase), title => confirmation.ask(title, trigger), transportSession);
+      const choice = await choosePlayback(playing, target, isActive(current?.phase), title => confirmation.ask(title, trigger), handoff ?? transportSession);
       if (choice === 'cancel' || !alive.current) return false;
       if (current && choice === 'resume') {
         if (current.paused) await playback.control(current.sessionId, { action: 'pause', paused: false });
@@ -174,7 +179,14 @@ export function usePlayback() {
         if (!transportSession) { musicQueue.setOpen(false); setOpen(true); }
         return;
       }
-      const value = await launch({ sessionId: current?.sessionId ?? null });
+      switchingFrom.current = handoff;
+      let value: Snapshot;
+      try {
+        value = await launch({ sessionId: current?.sessionId ?? null, switchAudio: !!handoff }, current);
+      } finally {
+        switchingFrom.current = undefined;
+        revision.current++;
+      }
       if (alive.current) {
         setSnapshot(value);
         if (!transportSession) {
@@ -184,9 +196,24 @@ export function usePlayback() {
       }
     });
   }
-  const musicQueue = useMusicQueue({ snapshot, busy, control,
-    start: (editionId, songId, transportSession, bookmark) => select({ mountPoint: editionId, historySessionId: bookmark?.sessionId, playlist: `netease-song:${songId}` },
-      guard => playback.netease(editionId, songId, guard, bookmark?.seconds), transportSession),
+  const musicQueue = useMusicQueue({ snapshot, busy, notify,
+    start: (row, source, session, bookmark, handoff, fallback) => {
+      const local = source === 'local';
+      return select({
+        mountPoint: local ? row.copyId! : row.editionId,
+        playlist: local ? 'local:' + row.path : 'netease-song:' + row.songId,
+        historySessionId: bookmark?.sessionId,
+      }, async (guard, current) => {
+        const seconds = handoff ? current?.positionSeconds : bookmark?.seconds;
+        if (local) {
+          try { return await playback.startLocal(row.copyId!, row.path!, guard, seconds); }
+          catch (cause) {
+            if (!fallback || handoff || (cause as { code?: string })?.code !== 'local-file-missing') throw cause;
+          }
+        }
+        return playback.netease(row.editionId, row.songId!, guard, seconds);
+      }, session, handoff);
+    },
   });
   const systemMedia = useSystemMedia(display, busy || musicQueue.busy, control, musicQueue);
   return {
@@ -199,6 +226,7 @@ export function usePlayback() {
       select({ mountPoint: mount, mediaToken: token, playlist, historySessionId, titleNumber: resumeTitle },
         guard => playback.start(mount, token, playlist, resumeSeconds, resumeTitle, resumeDuration, guard), transportSession),
     startLocal: (copyId: string, path: string, transportSession?: string, bookmark?: HistoryStart) =>
+      isAudioFile(path) ? musicQueue.startLocal(copyId, path, transportSession, bookmark) :
       select({ mountPoint: copyId, historySessionId: bookmark?.sessionId, playlist: `local:${path}` }, guard => playback.startLocal(copyId, path, guard, bookmark?.seconds), transportSession),
     control, setVolume,
   };

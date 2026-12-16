@@ -3,9 +3,10 @@ import type { ReleaseTrack } from './gateway';
 import { Credits } from './ReleaseDetails';
 import { Icon } from '../ui/Icon';
 import { NeteaseLogo } from '../ui/NeteaseLogo';
+import { queueActions, type Enqueue } from '../playback/queueActions';
 import { copyAction, setContextActions } from '../ui/contextActions';
 
-export interface TrackPlayback { playing: boolean; busy: boolean; play(): void }
+export interface TrackPlayback { enqueue?: Enqueue; playing: boolean; busy: boolean; play(): void }
 
 export function TrackRow({ track, playback, localPlayback, positionLabel }: { track: ReleaseTrack; playback?: TrackPlayback; localPlayback?: TrackPlayback; positionLabel?: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -17,6 +18,7 @@ export function TrackRow({ track, playback, localPlayback, positionLabel }: { tr
     <div className="track-row" data-playing={playing || undefined} onContextMenu={event => setContextActions(event, [
       ...(localPlayback && !localPlayback.busy ? [{label: '播放本地文件', run: localPlayback.play}] : []),
       ...(playback && !playback.busy ? [{label: '网易云播放', run: playback.play}] : []),
+      ...queueActions(primary?.enqueue),
       ...(track.extraartists?.length ? [{label: expanded ? '收起 Credits' : '查看 Credits', run: () => setExpanded(!expanded)}] : []),
       copyAction('复制标题', track.title),
     ])}>

@@ -3,16 +3,28 @@ import { Icon } from '../ui/Icon';
 
 const stepMs = 100;
 const limitMs = 30000;
-// LyricContent is keyed by page. Keep corrections across tab changes without
-// writing file paths or disc identifiers to persistent storage.
 const offsets = new Map<string, number>();
+function readOffset(key: string) {
+  if (offsets.has(key)) return offsets.get(key)!;
+  if (key.startsWith('session:')) return 0;
+  try {
+    const value = Number(localStorage.getItem(key));
+    return Number.isSafeInteger(value) && Math.abs(value) <= limitMs ? value : 0;
+  } catch { return 0; }
+}
 
 export function useLyricOffset(key: string) {
-  const [offsetMs, setOffsetMs] = useState(() => offsets.get(key) ?? 0);
+  const [offsetMs, setOffsetMs] = useState(() => readOffset(key));
   function adjust(delta: number) {
-    const value = delta === 0 ? 0 : Math.max(-limitMs, Math.min(limitMs, (offsets.get(key) ?? 0) + delta));
-    if (value) offsets.set(key, value);
-    else offsets.delete(key);
+    const value = delta === 0 ? 0 : Math.max(-limitMs, Math.min(limitMs, readOffset(key) + delta));
+    offsets.set(key, value);
+    if (!key.startsWith('session:')) {
+      try {
+        if (value) localStorage.setItem(key, String(value));
+        else localStorage.removeItem(key);
+        offsets.delete(key);
+      } catch { /* Retain the adjustment for this session. */ }
+    }
     setOffsetMs(value);
   }
   return { offsetMs, adjust };

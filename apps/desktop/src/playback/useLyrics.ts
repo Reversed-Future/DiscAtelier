@@ -3,7 +3,7 @@ import { invoke } from '../invoke';
 import { errorMessage } from '../library/gateway';
 import type { Snapshot } from './gateway';
 import { lyricLines, type Lyrics } from './lyrics';
-import { useLocalLyricOrder } from './lyricPreferences';
+import { lyricStorageKey, useLocalLyricOrder } from './lyricPreferences';
 
 type LocalLyrics = { source: 'sidecar' | 'embedded'; text: string };
 export interface LyricPage {
@@ -31,11 +31,12 @@ export function useLyrics(source: Snapshot['source'] | undefined, songId: number
   const copyId = source?.mediaToken === 'local-audio' ? source.mountPoint : '';
   const path = copyId && source?.playlist.startsWith('local:') ? source.playlist.slice('local:'.length) : '';
   const fileOffsetKey = JSON.stringify([copyId, path]);
-  const cloudOffsetKey = JSON.stringify([source?.mediaToken, source?.playlist, songId]);
+  const cloudOffsetKey = source?.playlist.startsWith('netease-song:') ? source.playlist
+    : JSON.stringify([source?.mediaToken, source?.playlist]);
   const { order, ready } = useLocalLyricOrder(copyId, enabled ? path : '');
   const requestKey = JSON.stringify([fileOffsetKey, retry]);
   const fileKey = JSON.stringify([requestKey, order]);
-  const fallbackKey = JSON.stringify([requestKey, cloudOffsetKey, resolving]);
+  const fallbackKey = JSON.stringify([requestKey, cloudOffsetKey, songId, resolving]);
   // Resolving the saved song mapping can finish before or after disk I/O.
   const file = useRef<{ key: string; request: Promise<LocalLyrics | null> } | null>(null);
 
@@ -54,6 +55,8 @@ export function useLyrics(source: Snapshot['source'] | undefined, songId: number
     }
     let live = true;
     async function load() {
+      const offsetKey = await lyricStorageKey('offset', path ? fileOffsetKey : cloudOffsetKey);
+      if (!live) return;
       if (path) {
         if (file.current?.key !== requestKey) {
           file.current = { key: requestKey, request: invoke<LocalLyrics | null>('local_lyrics', { copyId, path }) };
@@ -62,7 +65,7 @@ export function useLyrics(source: Snapshot['source'] | undefined, songId: number
         if (!live || !ready) return;
         if (local) {
           const caption = local.source === 'sidecar' ? '本地歌词 · LRC' : '内嵌歌词';
-          const current = { key: fileKey, offsetKey: fileOffsetKey, caption };
+          const current = { key: fileKey, offsetKey, caption };
           try {
             // Keep the offline reading tables out of startup and cloud playback.
             const { localLyricLines } = await import('./localLyricLines');
@@ -76,7 +79,7 @@ export function useLyrics(source: Snapshot['source'] | undefined, songId: number
         }
       } else file.current = null;
       if (resolving) return;
-      const fallback = { key: fallbackKey, offsetKey: cloudOffsetKey };
+      const fallback = { key: fallbackKey, offsetKey };
       const empty = { lines: [], plain: [] };
       if (!songId) {
         setPage({ ...fallback, caption: path ? '本地歌词' : '网易云歌词', parsed: empty, unlinked: !path });

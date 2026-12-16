@@ -210,6 +210,14 @@ impl VlcSession {
         source: PlaybackSource,
         checkpoint: Checkpoint,
     ) -> Result<Self, AppError> {
+        Self::launch_at(start, source, checkpoint, None)
+    }
+    fn launch_at(
+        start: worker::Start,
+        source: PlaybackSource,
+        checkpoint: Checkpoint,
+        prior: Option<&PlaybackSnapshot>,
+    ) -> Result<Self, AppError> {
         let now = chrono::Utc::now().to_rfc3339();
         let initial = PlaybackSnapshot {
             session_id: uuid::Uuid::new_v4().to_string(),
@@ -221,18 +229,18 @@ impl VlcSession {
             started_at: now.clone(),
             updated_at: now,
             phase: PlaybackPhase::Loading,
-            position_seconds: 0.0,
+            position_seconds: prior.map_or(0.0, |s| s.position_seconds),
             duration_seconds: None,
             watched_seconds: 0.0,
             completed: false,
-            paused: false,
+            paused: prior.is_some_and(|s| s.paused),
             seeking: false,
             seekable: false,
             subtitle_tracks: Vec::new(),
             selected_subtitle: None,
             audio_tracks: Vec::new(),
             selected_audio: None,
-            volume: 100,
+            volume: if prior.is_some() { 0 } else { 100 },
             rate: 1.0,
             dvd_title: None,
             dvd_menu: start.dvd,
@@ -240,7 +248,7 @@ impl VlcSession {
             error: None,
         };
         checkpoint(&initial)?;
-        Self::spawn(start, initial, checkpoint, false)
+        Self::spawn(start, initial, checkpoint, prior.is_some())
     }
     fn spawn(start: worker::Start, initial: PlaybackSnapshot, checkpoint: Checkpoint, restore_engine: bool) -> Result<Self, AppError> {
         #[cfg(all(windows, feature = "rife-preview"))]

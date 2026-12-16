@@ -1,7 +1,7 @@
 import { invoke } from '../invoke';
 export type Phase = 'loading' | 'playing' | 'paused' | 'buffering' | 'stopping' | 'stopped' | 'ended' | 'failed' | 'interrupted';
 export interface HistoryStart { sessionId: string; seconds: number }
-export interface PlaybackGuard { sessionId: string | null }
+export interface PlaybackGuard { sessionId: string | null; switchAudio?: boolean }
 export interface Source { mountPoint: string; mediaToken: string; playlist: string; label: string }
 export interface AudioTrack { id: number; title: string; language: string; codec: string; channels: number | null; selected: boolean }
 export interface PlaybackRecord {

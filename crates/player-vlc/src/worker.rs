@@ -310,12 +310,15 @@ fn playing(
             !snapshot.dvd_menu && unsafe { (api.libvlc_media_player_is_seekable)(handle) } != 0;
         snapshot.paused = state == 4;
         if let Some(previous) = restore.as_ref() {
-            if !loaded || (snapshot.position_seconds + 0.35 < previous.position_seconds
+            // Paused music cannot advance towards the start-time on its
+            // own. Once seekable, apply the exact position immediately.
+            let paused_music = music && previous.paused && snapshot.seekable;
+            if !loaded || (!paused_music && snapshot.position_seconds + 0.35 < previous.position_seconds
                 && started.elapsed() < Duration::from_secs(5)) {
                 snapshot.position_seconds = previous.position_seconds;
                 snapshot.paused = previous.paused;
             } else {
-                if snapshot.position_seconds + 0.35 < previous.position_seconds {
+                if paused_music || snapshot.position_seconds + 0.35 < previous.position_seconds {
                     player.control(PlaybackControl::Seek { seconds: previous.position_seconds }, snapshot)?;
                     snapshot.position_seconds = previous.position_seconds;
                 }

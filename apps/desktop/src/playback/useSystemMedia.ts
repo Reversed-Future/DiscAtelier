@@ -48,7 +48,7 @@ export function useSystemMedia(snapshot: Snapshot | null, busy: boolean, control
     if (pending.current) { resync.current = true; return; }
     resync.current = false;
     const online = snapshot?.source.playlist.startsWith('netease-song:');
-    // NeteaseAudioPlayer also registers a SystemMediaSource (including the
+    // MusicMediaSource registers a SystemMediaSource (including the
     // saved album cover), so use it for online songs too. Excluding it made
     // the taskbar thumbnail fall back to the main window for NetEase playback.
     const details = source.current?.sessionId === snapshot?.sessionId ? source.current : null;

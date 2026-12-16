@@ -53,6 +53,7 @@ mod optical_menu;
 mod optical_menu_match;
 mod playback;
 mod playback_backend;
+mod music_handoff;
 mod playback_exit;
 #[cfg(feature = "performance-harness")]
 mod playback_fixture;

@@ -9,7 +9,7 @@ export type RepeatMode = 'list' | 'one';
 export interface QueueHistory { version: 1; mode: RepeatMode; albums: QueueAlbum[] }
 export const historyKey = 'discatelier.music-queue.v1';
 export const emptyHistory = (): QueueHistory => ({ version: 1, mode: 'list', albums: [] });
-export function rememberAlbum(albums: QueueAlbum[], album: QueueAlbum): QueueAlbum[] {
+export function rememberAlbum<T extends Pick<QueueAlbum, 'editionId'>>(albums: T[], album: T): T[] {
   return [album, ...albums.filter(row => row.editionId !== album.editionId)].slice(0, 3);
 }
 export function nextSong(album: QueueAlbum, songId: number, mode: RepeatMode, direction = 1, automatic = false): number | null {

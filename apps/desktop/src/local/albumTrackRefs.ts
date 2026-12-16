@@ -1,6 +1,6 @@
 import type { ReleaseTrack } from '../metadata/gateway';
 import type { MediumDraft } from '../library/types';
-import { discPages } from '../metadata/discTracks.ts';
+import { discKey, discPages } from '../metadata/discTracks.ts';
 import { trackKey } from '../integrations/trackMatches.ts';
 import { normalized, parseTrack, positionNumber, trackNumberAt, type TrackTitle } from './match.ts';
 
@@ -66,6 +66,14 @@ function pageMedium(key: string, name: string): AlbumMedium | null {
   return null;
 }
 
+// A single-track Disc 2 still starts at track 1. Reading the first
+// number of "CD2-1" would bind that file to track 2 instead.
+function discTrackNumber(rows: ReleaseTrack[], index: number) {
+  const position = rows[index].position;
+  const ordinal = discKey(position) && position.match(/-(\d+)$/);
+  return ordinal ? Number(ordinal[1]) : trackNumberAt(rows, index) ?? positionNumber(position) ?? index + 1;
+}
+
 /** Build the real playable tracks in disc order, excluding headings/title entries. */
 export function albumTrackRefs(tracks: ReleaseTrack[], title: string, media: number | readonly MediumDraft[] = 0): AlbumTrackRef[] {
   let order = 0;
@@ -80,7 +88,7 @@ export function albumTrackRefs(tracks: ReleaseTrack[], title: string, media: num
         disc: page.key,
         discName: page.name || page.key,
         discNumber: page.number ?? pageIndex + 1,
-        number: trackNumberAt(rows, index) ?? positionNumber(track.position) ?? index + 1,
+        number: discTrackNumber(rows, index),
         order: order++,
         medium,
       });
@@ -139,23 +147,23 @@ export interface LocalBindingRef {
 }
 
 /** Map saved local bindings onto the page rows by title, then unique track number. */
-export function localBindingByTrack<T extends LocalBindingRef>(pages: { key: string; tracks: ReleaseTrack[] }[], bindings: T[]): Map<string, T> {
+export function localBindingByTrack<T extends LocalBindingRef>(pages: { key: string; tracks: ReleaseTrack[]; localDisc?: string; localNumbers?: number[] }[], bindings: T[]): Map<string, T> {
   const result = new Map<string, T>();
   const entries = pages.flatMap(page => {
     const tracks = page.tracks.filter(track => track.type_ !== 'heading');
     return tracks.map((track, index) => ({
       track,
-      page,
-      number: trackNumberAt(tracks, index) ?? positionNumber(track.position) ?? index + 1,
+      disc: page.localDisc ?? page.key,
+      number: page.localNumbers?.[index] ?? discTrackNumber(tracks, index),
     }));
   });
   for (const binding of bindings) {
     const titles = entries.filter(entry => !!binding.label && binding.label.includes(` · ${entry.track.title}`)
-      && (!binding.disc || entry.page.key === binding.disc));
+      && (!binding.disc || entry.disc === binding.disc));
     if (titles.length === 1) { result.set(trackKey(titles[0].track), binding); continue; }
     // Repeats such as "Grand Escape" on CD and DVD are disambiguated by the
     // unique track number; only ambiguous numbers remain unassociated.
-    const pool = titles.length ? titles : binding.disc ? entries.filter(entry => entry.page.key === binding.disc) : entries;
+    const pool = titles.length ? titles : binding.disc ? entries.filter(entry => entry.disc === binding.disc) : entries;
     const numbers = binding.track != null ? pool.filter(entry => entry.number === binding.track) : [];
     if (numbers.length === 1) result.set(trackKey(numbers[0].track), binding);
   }

@@ -197,7 +197,9 @@ impl Player {
             (player.api.libvlc_video_set_key_input)(handle, 0);
             (player.api.libvlc_media_player_set_video_title_display)(handle, -1, 0);
             if let Some(previous) = resume {
-                (player.api.libvlc_audio_set_volume)(handle, previous.volume.into());
+                if (player.api.libvlc_audio_set_volume)(handle, previous.volume.into()) != 0 && previous.volume == 0 {
+                    return Err(ffi::error("无法静音预加载音源。"));
+                }
             }
             if fade_in && (player.api.libvlc_audio_set_volume)(handle, 0) != 0 {
                 return Err(ffi::error("无法初始化音乐音量。"));

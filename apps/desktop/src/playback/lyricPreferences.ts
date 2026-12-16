@@ -34,6 +34,13 @@ export function useLyricLayers() {
     toggleRomanization: () => write(romanization, romanized ? 'off' : 'on') };
 }
 
+export async function lyricStorageKey(kind: 'order' | 'offset', binding: string) {
+  try {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(binding));
+    return 'discatelier.lyrics.' + kind + '.' + btoa(String.fromCharCode(...new Uint8Array(bytes)));
+  } catch { return 'session:' + kind + ':' + binding; }
+}
+
 // Keep paths out of persisted keys. A different binding must never inherit
 // the previous track's order while its digest is being calculated.
 export function useLocalLyricOrder(copyId: string, path: string) {
@@ -43,11 +50,7 @@ export function useLocalLyricOrder(copyId: string, path: string) {
     if (!binding) return;
     let live = true;
     async function resolve() {
-      let key: string;
-      try {
-        const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(binding));
-        key = 'discatelier.lyrics.order.' + btoa(String.fromCharCode(...new Uint8Array(bytes)));
-      } catch { key = 'session:' + binding; }
+      const key = await lyricStorageKey('order', binding);
       if (live) setResolved({ binding, key });
     }
     void resolve();
