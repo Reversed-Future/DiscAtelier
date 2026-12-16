@@ -258,3 +258,13 @@ input.playback-volume-range:focus, input.playback-volume-range:focus-visible { b
     @starting-style { opacity: 0; transform: translateY(4px); }
   }
 }
+
+.sleep-button { display: inline-flex; }
+.sleep-button > button[aria-pressed="true"] { color: var(--ink); background: #ffffff16; }
+.sleep-options { display: grid; gap: 12px; }
+.sleep-options header span, .sleep-options form span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sleep-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sleep-options .equalizer-quick-option { text-align: center; transition: background-color 135ms var(--ease), color 135ms var(--ease); }
+.sleep-options form { display: flex; align-items: center; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.sleep-options form input { width: 76px; padding: 6px 9px; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 3px; }
+.sleep-options .text-button { margin-left: auto; font-size: 12px; }

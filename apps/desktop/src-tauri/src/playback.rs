@@ -10,7 +10,7 @@ use tauri::Manager;
 use crate::playback_backend::PlaybackSession;
 pub type PlaybackState = Arc<Mutex<Option<PlaybackSession>>>;
 /// The session the user agreed to replace (None means the player was idle).
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackGuard {
     pub(crate) session_id: Option<String>,
@@ -206,8 +206,6 @@ pub async fn playback_start_local(
         .0
         .clone();
     let binding = crate::local_files::find(library.clone(), copy_id.clone(), path.clone()).await?;
-    let settings = crate::playback_settings::read(&directory)?;
-    let vlc = crate::playback_settings::vlc_path(window.app_handle(), &settings)?;
     let video_window = window
         .state::<crate::video_surface::VideoSurface>()
         .handle();
@@ -228,14 +226,34 @@ pub async fn playback_start_local(
             .map_err(|error| error.clone())?
             .save_playback(&record)
     });
+    if !std::path::Path::new(&path).is_file() {
+        return Err(AppError::new("local-file-missing", "本地文件不存在。"));
+    }
+    if audio {
+        let app = window.app_handle().clone();
+        let state = player.clone();
+        let expected = guard.clone();
+        let dir = directory.clone();
+        let local = source.clone();
+        let location = path.clone();
+        let record = checkpoint.clone();
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            crate::music_output::launch(
+                &app, &state, expected.as_ref(), &dir, &local, &location,
+                resume_seconds.unwrap_or_default(), record,
+            )
+        }).await.map_err(|_| AppError::new("player", "启动音频输出失败。"))??;
+        if let Some(snapshot) = result {
+            return Ok(snapshot);
+        }
+    }
+    let settings = crate::playback_settings::read(&directory)?;
+    let vlc = crate::playback_settings::vlc_path(window.app_handle(), &settings)?;
     if let Some(guard) = guard.as_ref().filter(|g| g.switch_audio) {
         let id = guard.session_id.clone();
         return tauri::async_runtime::spawn_blocking(move || {
             crate::music_handoff::switch(&player, id, vlc, 0, source, None, checkpoint, &directory)
         }).await.map_err(|_| AppError::new("player", "切换本地音源失败。"))?;
-    }
-    if !std::path::Path::new(&path).is_file() {
-        return Err(AppError::new("local-file-missing", "本地文件不存在。"));
     }
     let mut current = player.lock().map_err(|_| AppError::new("player", "播放服务不可用。"))?;
     if let Some(guard) = guard { guard.verify(current.as_ref())?; }

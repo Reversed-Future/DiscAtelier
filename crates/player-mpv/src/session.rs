@@ -50,32 +50,7 @@ impl MpvSession {
         {
             return Err(AppError::new("validation", "播放列表无效。"));
         }
-        let now = chrono::Utc::now().to_rfc3339();
-        let initial = PlaybackSnapshot {
-            session_id: uuid::Uuid::new_v4().to_string(),
-            title: source.label.clone(),
-            source,
-            started_at: now.clone(),
-            updated_at: now,
-            phase: PlaybackPhase::Loading,
-            position_seconds: resume_seconds,
-            duration_seconds: None,
-            watched_seconds: 0.0,
-            completed: false,
-            paused: false,
-            seeking: false,
-            seekable: false,
-            subtitle_tracks: Vec::new(),
-            selected_subtitle: None,
-            audio_tracks: Vec::new(),
-            selected_audio: None,
-            volume: 100,
-            rate: 1.0,
-            dvd_title: None,
-            dvd_menu: false,
-            playback_mode: discatelier_contracts::PlaybackMode::LocalAacs,
-            error: None,
-        };
+        let initial = initial_snapshot(source, resume_seconds);
         checkpoint(&initial)?;
         let snapshot = Arc::new(Mutex::new(initial.clone()));
         let state = snapshot.clone();
@@ -133,5 +108,34 @@ impl Drop for MpvSession {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
+    }
+}
+
+pub(crate) fn initial_snapshot(source: PlaybackSource, resume_seconds: f64) -> PlaybackSnapshot {
+    let now = chrono::Utc::now().to_rfc3339();
+    PlaybackSnapshot {
+        session_id: uuid::Uuid::new_v4().to_string(),
+        title: source.label.clone(),
+        source,
+        started_at: now.clone(),
+        updated_at: now,
+        phase: PlaybackPhase::Loading,
+        position_seconds: resume_seconds,
+        duration_seconds: None,
+        watched_seconds: 0.0,
+        completed: false,
+        paused: false,
+        seeking: false,
+        seekable: false,
+        subtitle_tracks: Vec::new(),
+        selected_subtitle: None,
+        audio_tracks: Vec::new(),
+        selected_audio: None,
+        volume: 100,
+        rate: 1.0,
+        dvd_title: None,
+        dvd_menu: false,
+        playback_mode: discatelier_contracts::PlaybackMode::LocalAacs,
+        error: None,
     }
 }

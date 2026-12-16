@@ -138,7 +138,7 @@ fn publish(
         *current = state.snapshot.clone();
     }
 }
-fn command(state: &mut PlaybackState, control: &PlaybackControl) -> Result<Value, AppError> {
+pub(crate) fn command(state: &mut PlaybackState, control: &PlaybackControl) -> Result<Value, AppError> {
     if matches!(control, PlaybackControl::Stop) {
         return Ok(json!(["quit"]));
     }

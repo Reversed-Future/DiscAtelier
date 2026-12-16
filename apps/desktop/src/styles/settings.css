@@ -172,3 +172,9 @@
 .startup-update-actions button { font-size: 11px; }
 .startup-update-actions .solid-button { padding: 9px 13px; }
 .startup-update-notice .form-error { margin: 12px 0 0; font-size: 11px; }
+
+.music-output .setting-row .text-button { margin-left: auto; }
+.music-output .setting-row .select-control { max-width: min(56%, 360px); }
+.music-output .setting-row .select-trigger { max-width: 100%; }
+.music-output .setting-row .select-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music-output .setting-hint + .setting-row { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }

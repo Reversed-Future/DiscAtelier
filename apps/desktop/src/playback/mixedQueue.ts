@@ -78,6 +78,17 @@ export function adjacent(rows: MusicRow[], key: string, direction: number) {
   return index < 0 ? undefined : rows[(index + direction + rows.length) % rows.length];
 }
 
+// Automatic playback and native lookahead must agree, including at repeat boundaries.
+export function automaticNext(rows: MusicRow[], current: MusicRow, repeat: 'list' | 'one', stop: 'off' | 'countdown' | 'track' | 'album') {
+  if (stop === 'track') return;
+  if (stop === 'album') {
+    const index = rows.findIndex(row => row.key === current.key);
+    const next = index >= 0 ? rows[index + 1] : undefined;
+    return next?.editionId === current.editionId && next.copyId === current.copyId ? next : undefined;
+  }
+  return repeat === 'one' ? current : adjacent(rows, current.key, 1);
+}
+
 export function refreshQueue(prev: { entries: MusicRow[]; custom: boolean }, rows: MusicRow[], selected: MusicRow) {
   const available = rows.filter(playable);
   if (!prev.custom || !prev.entries.some(row => row.key === selected.key)) {

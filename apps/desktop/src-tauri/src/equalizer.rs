@@ -1,4 +1,4 @@
-//! Equalizer profiles and the VLC-only application path.
+//! Equalizer profiles and music playback engines.
 use crate::playback::PlaybackState;
 use crate::playback_backend::PlaybackSession;
 use discatelier_contracts::{AppError, PlaybackControl, PlaybackSnapshot, PlaybackSource};
@@ -126,7 +126,7 @@ pub fn apply(
     snapshot: &PlaybackSnapshot,
     state: &EqualizerState,
 ) -> Result<(), AppError> {
-    if !matches!(session, PlaybackSession::Vlc(_)) || !applies_to(&snapshot.source) {
+    if matches!(session, PlaybackSession::Mpv(_)) || !applies_to(&snapshot.source) {
         return Ok(());
     }
     session.control(

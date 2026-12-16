@@ -7,6 +7,7 @@ import { optical } from '../optical/gateway';
 import { desktopAvailable, errorMessage } from '../library/gateway';
 import { isActive, playback, type Control, type HistoryStart, type Snapshot, type PlaybackGuard } from './gateway';
 import { isAudioFile } from './mixedQueue';
+import { useSleepTimer } from './useSleepTimer';
 import { useMusicQueue } from './useMusicQueue';
 import { useSystemMedia } from './useSystemMedia';
 
@@ -34,6 +35,7 @@ export function usePlayback(notify?: (message: string) => void) {
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const [stopAcceptedFor, setStopAcceptedFor] = useState<string | null>(null);
+  const sleep = useSleepTimer(snapshot, setStopAcceptedFor, setError);
   const confirmation = usePlaybackConfirmation();
   const advanced = useRef('');
   const revision = useRef(0), pending = useRef(false), alive = useRef(true);
@@ -94,11 +96,16 @@ export function usePlayback(notify?: (message: string) => void) {
         if (isActive(value?.phase)) delay = value?.phase === 'buffering' && value.paused ? 80 : 400;
         if (!stopped && version === revision.current && !pending.current && value?.phase === 'ended' && value.source.playlist.startsWith('cd-track:') && advanced.current !== value.sessionId) {
           advanced.current = value.sessionId;
-          const drives = await optical.list();
+          const drives = sleep.planRef.current.mode === 'track' ? [] : await optical.list();
           if (stopped) return;
           const medium = drives.find(d => d.mountPoint === value.source.mountPoint && d.medium?.token === value.source.mediaToken)?.medium;
           const index = medium?.playlists.indexOf(value.source.playlist) ?? -1;
-          if (version === revision.current && !pending.current && medium && index >= 0 && index + 1 < medium.playlists.length) {
+          const plan = sleep.planRef.current;
+          if (version === revision.current && !pending.current && (plan.mode === 'track'
+            || (plan.mode === 'album' && (!medium || index < 0 || index + 1 >= medium.playlists.length))
+            || (plan.mode === 'countdown' && Date.now() >= plan.deadline))) {
+            sleep.complete(value.sessionId);
+          } else if (version === revision.current && !pending.current && medium && index >= 0 && index + 1 < medium.playlists.length) {
             await execute(async () => {
               revision.current++;
               const next = await playback.start(value.source.mountPoint, value.source.mediaToken, medium.playlists[index + 1], 0, null, null, { sessionId: value.sessionId });
@@ -131,7 +138,10 @@ export function usePlayback(notify?: (message: string) => void) {
     revision.current++;
     await playback.control(snapshot.sessionId, command);
     // The native worker acknowledges Stop before its last paused/playing snapshot changes.
-    if (command.action === 'stop' && alive.current) setStopAcceptedFor(snapshot.sessionId);
+    if (command.action === 'stop' && alive.current) {
+      if (sleep.plan.mode !== 'off') void sleep.choose('off');
+      setStopAcceptedFor(snapshot.sessionId);
+    }
     if (command.action === 'volume') {
       preferredVolume.current = clampVolume(command.volume);
       rememberVolume(command.volume);
@@ -196,7 +206,7 @@ export function usePlayback(notify?: (message: string) => void) {
       }
     });
   }
-  const musicQueue = useMusicQueue({ snapshot, busy, notify,
+  const musicQueue = useMusicQueue({ snapshot, busy, notify, sleep,
     start: (row, source, session, bookmark, handoff, fallback) => {
       const local = source === 'local';
       return select({
@@ -217,7 +227,7 @@ export function usePlayback(notify?: (message: string) => void) {
   });
   const systemMedia = useSystemMedia(display, busy || musicQueue.busy, control, musicQueue);
   return {
-    subtitleMemory, confirmation, snapshot: display, cd, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
+    sleep, subtitleMemory, confirmation, snapshot: display, cd, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
     stopAccepted: snapshot != null && stopAcceptedFor === snapshot.sessionId,
     show: () => { musicQueue.setOpen(false); setOpen(true); systemMedia.refresh(); },
     hide: () => { setOpen(false); systemMedia.refresh(); }, active: isActive(snapshot?.phase), musicQueue,

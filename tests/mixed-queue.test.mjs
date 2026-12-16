@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rememberAlbum } from '../apps/desktop/src/playback/musicQueue.ts';
-import { mixedAlbum, playingSource, playable, adjacent, enqueue, refreshQueue } from '../apps/desktop/src/playback/mixedQueue.ts';
+import { automaticNext, mixedAlbum, playingSource, playable, adjacent, enqueue, refreshQueue } from '../apps/desktop/src/playback/mixedQueue.ts';
 
 const tracks = ['CD1-1','CD1-2','CD1-3','CD2-1','DVD1-1'].map((position,i) =>
   ({ type_: 'track', position, title: ['A','B','C','D','E'][i], duration: '3:00' }));
@@ -74,4 +74,16 @@ test('the album browser upgrades saved tracks in place and stays independent fro
   assert.deepEqual(order.map(row => row.title), ['A','D','B']);
   assert.deepEqual(recent[0].rows.map(row => row.title), ['A','B','C','D']);
   assert.ok(!JSON.stringify(saved).includes('A.wav'));
+});
+
+test('sleep boundaries suppress gapless lookahead and override repeat without changing the queue', () => {
+  assert.equal(automaticNext(rows,rows[0],'one','track'),undefined);
+  assert.equal(automaticNext(rows,rows[0],'one','album'),rows[1]);
+  assert.equal(automaticNext(rows,rows[1],'list','album'),rows[2]);
+  assert.equal(automaticNext(rows,rows[2],'list','album'),undefined);
+  assert.equal(automaticNext(rows,rows[2],'list','countdown'),rows[0]);
+  assert.equal(automaticNext(rows,rows[1],'one','off'),rows[1]);
+  const inserted = { ...rows[1], key:'other',editionId:'other' };
+  assert.equal(automaticNext([rows[0], inserted,rows[1]],rows[0],'list','album'),undefined);
+  assert.equal(automaticNext([rows[0], inserted,rows[1]],rows[0],'list','off'),inserted);
 });

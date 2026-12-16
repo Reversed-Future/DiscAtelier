@@ -19,8 +19,14 @@ impl Ipc {
         })
     }
     pub async fn send(&mut self, id: u64, command: Value) -> Result<(), AppError> {
+        self.write(id, command, true).await
+    }
+    pub(crate) async fn ordered(&mut self, id: u64, command: Value) -> Result<(), AppError> {
+        self.write(id, command, false).await
+    }
+    async fn write(&mut self, id: u64, command: Value, asynchronous: bool) -> Result<(), AppError> {
         let mut bytes =
-            serde_json::to_vec(&json!({"command":command,"request_id":id,"async":true}))
+            serde_json::to_vec(&json!({"command":command,"request_id":id,"async":asynchronous}))
                 .map_err(|_| error())?;
         bytes.push(b'\n');
         timeout(Duration::from_secs(2), self.pipe.write_all(&bytes))

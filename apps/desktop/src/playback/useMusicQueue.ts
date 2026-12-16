@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
+import { invoke } from '../invoke';
+import type { SleepTimer } from './useSleepTimer';
 import { netease } from '../integrations/gateway';
 import { errorMessage } from '../library/gateway';
 import { isActive, type HistoryStart, type Snapshot } from './gateway';
 import { emptyHistory, historyKey, parseHistory, rememberAlbum, type QueueAlbum, type RepeatMode } from './musicQueue';
-import { adjacent, enqueue, refreshQueue, playingSource, type MusicRequest, type MusicRow, type AudioSource, type Placement } from './mixedQueue';
+import { automaticNext, adjacent, enqueue, refreshQueue, playingSource, type MusicRequest, type MusicRow, type AudioSource, type Placement } from './mixedQueue';
 import { loadMusic, type LoadedMusic } from './loadMusic';
 
 // Local file bindings stay in memory. Only cloud metadata goes to historyKey.
 type DockAlbum = QueueAlbum | { editionId: string; title: string; rows: MusicRow[] };
 
 interface Engine {
+  sleep: SleepTimer;
   notify?(message: string): void;
   snapshot: Snapshot | null; busy: boolean;
   start(row: MusicRow, source: AudioSource, session?: string, bookmark?: HistoryStart, handoff?: string, fallback?: boolean): Promise<boolean>;
@@ -33,7 +36,10 @@ export function useMusicQueue(engine: Engine) {
   const pending = useRef(false), handled = useRef('');
   const live = useRef(true), generation = useRef(0);
   const snapshot = engine.snapshot;
-  const activeTrack = album && playingSource(album.selected, snapshot?.source) ? album.selected : undefined;
+  // A preloaded track can start natively between polls. Render its cached row
+  // immediately while refreshing the album, preserving the disc and queue.
+  const adopted = album && playingSource(album.selected, snapshot?.source) ? album.selected : undefined;
+  const activeTrack = adopted ?? album?.rows.find(row => playingSource(row, snapshot?.source));
   const source = activeTrack && playingSource(activeTrack, snapshot?.source);
   const currentKey = useRef(activeTrack?.key); currentKey.current = activeTrack?.key;
   const latest = useRef(engine); latest.current = engine;
@@ -82,7 +88,8 @@ export function useMusicQueue(engine: Engine) {
     const request: MusicRequest | null = mediaToken === 'local-audio' ? { copyId: mountPoint, path: playlist.slice('local:'.length) }
       : playlist.startsWith('netease-song:') ? { editionId: mountPoint, songId: Number(playlist.slice('netease-song:'.length)) } : null;
     if (!request) return;
-    if (request.songId && activeTrack?.copyId) request.copyId = activeTrack.copyId;
+    const queued = activeTrack ?? entries.find(row => playingSource(row, snapshot.source));
+    if (queued) { request.copyId = queued.copyId; request.key = queued.key; }
     function refresh() {
       if (!request || pending.current) return;
       const version = ++generation.current;
@@ -90,20 +97,42 @@ export function useMusicQueue(engine: Engine) {
         if (live.current && generation.current === version) adopt(value, !!request.songId);
       }).catch(cause => { if (live.current && generation.current === version) setError(errorMessage(cause)); });
     }
-    if (!activeTrack && !busy) refresh();
+    if (!adopted && !busy) refresh();
     window.addEventListener('local-files-changed', refresh);
     return () => { generation.current++; window.removeEventListener('local-files-changed', refresh); };
   }, [snapshot?.sessionId, busy, activeTrack?.key]);
 
+  const intent = useRef(0);
+  const planned = activeTrack && automaticNext(entries, activeTrack, history.mode, engine.sleep.plan.mode);
+  const sessionId = snapshot?.sessionId;
+  const canPrepare = isActive(snapshot?.phase) && !!activeTrack;
+  useEffect(() => {
+    if (!sessionId || !canPrepare) return;
+    let live = true;
+    const next = planned ? {
+      editionId: planned.editionId, copyId: planned.copyId, songId: planned.songId,
+      path: planned.key === activeTrack?.key && source === 'netease' ? undefined : planned.path,
+    } : null;
+    void invoke<void>('music_prepare_next', { sessionId, next, intent: ++intent.current }).catch(() => {
+      if (live) latest.current.notify?.('预读未完成，将在曲末重试。');
+    });
+    return () => { live = false; };
+  }, [sessionId, canPrepare, activeTrack?.key, planned?.key, planned?.songId, planned?.path, source]);
+
   function step(direction: number, automatic = false) {
     if (!activeTrack || !snapshot) return;
-    const repeat = automatic && history.mode === 'one';
-    const next = repeat ? activeTrack : adjacent(entries, activeTrack.key, direction);
+    const next = automatic ? planned : adjacent(entries, activeTrack.key, direction);
     if (next) void play(next, next.key === activeTrack.key ? source : undefined, snapshot.sessionId);
   }
   useEffect(() => {
     if (snapshot?.phase !== 'ended' || !activeTrack || busy || engine.busy || handled.current === snapshot.sessionId) return;
     handled.current = snapshot.sessionId;
+    const plan = engine.sleep.planRef.current;
+    if (plan.mode === 'track' || (plan.mode === 'album' && !planned) ||
+        (plan.mode === 'countdown' && Date.now() >= plan.deadline)) {
+      engine.sleep.complete(snapshot.sessionId);
+      return;
+    }
     step(1, true);
   }, [snapshot, activeTrack, busy, engine.busy]);
 

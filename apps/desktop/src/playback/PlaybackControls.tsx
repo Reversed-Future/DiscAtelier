@@ -8,6 +8,7 @@ import { loadBlurayPlaylists, longestPlaylist } from '../optical/blurayPlaylists
 import { markIndexAt, segmentMarks } from '../optical/bluraySegments';
 import { time } from './gateway';
 import { audioTrackLabel } from './audioTrackLabel';
+import { SleepButton } from './SleepButton';
 import { EqualizerQuick } from './EqualizerQuick';
 import type { PlaybackController } from './usePlayback';
 
@@ -367,6 +368,7 @@ export function PlaybackControls({ player, keyboardSeek, onMenu, onStop, title, 
       <div className="playback-options">
         {menu && <button type="button" className="player-icon-button" aria-label="菜单" title="菜单"
           disabled={stopping} onClick={async () => { if (await player.control({ action: 'menu', direction: 'root' })) onMenu?.(); }}><Icon name="menu"/></button>}
+        {music && <SleepButton timer={player.sleep} cd={s.source.playlist.startsWith('cd-track:')} disabled={transportUnavailable}/>}
         {(extended || showVolume) && <div className="playback-volume">
           <button type="button" className="player-icon-button playback-volume-toggle"
             aria-label={shownVolume > 0 ? `静音（当前音量 ${shownVolume}%）` : '取消静音'} title={shownVolume > 0 ? '静音' : '取消静音'}

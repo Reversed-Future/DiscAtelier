@@ -16,25 +16,17 @@ fn requires_stop(phase: &discatelier_contracts::PlaybackPhase, source: &Playback
         && source.media_token != "local-audio"
 }
 
-#[tauri::command]
-pub async fn netease_play(
-    window: tauri::WebviewWindow,
+pub async fn resolve_song(
+    window: &tauri::WebviewWindow,
     edition_id: String,
     song_id: u64,
-    resume_seconds: Option<f64>,
-    guard: Option<crate::playback::PlaybackGuard>,
-) -> Result<PlaybackSnapshot, AppError> {
+) -> Result<(PlaybackSource, provider::SongStream), AppError> {
     let library = window.state::<LibraryState>().inner().clone();
     let directory = window.state::<DataLocation>().0.clone();
     let runtime = window
         .state::<Arc<discatelier_netease_runtime::Runtime>>()
         .inner()
         .clone();
-    let player = window.state::<PlaybackState>().inner().clone();
-    let video_window = window
-        .state::<crate::video_surface::VideoSurface>()
-        .handle();
-    let app = window.app_handle().clone();
     let edition = edition_id.clone();
     let (media_token, title) = commands::run(library.clone(), move |service| {
         let albums = service.music_albums(&edition)?;
@@ -62,8 +54,6 @@ pub async fn netease_play(
     .await?;
     tauri::async_runtime::spawn_blocking(move || {
         let settings = integration_settings::read(&directory)?;
-        let playback = crate::playback_settings::read(&directory)?;
-        let vlc = crate::playback_settings::vlc_path(&app, &playback)?;
         let stream = if settings.netease_mode == integration_settings::NeteaseMode::Builtin {
             let mut arguments = serde_json::json!({"id":song_id});
             if let Some(cookie) = crate::netease_auth::credentials::playback_cookie()? {
@@ -73,12 +63,6 @@ pub async fn netease_play(
         } else {
             provider::song_stream(&settings.netease_base_url, song_id)?
         };
-        if app
-            .state::<crate::playback_exit::PlaybackExit>()
-            .is_closing()
-        {
-            return Err(AppError::new("player", "应用正在关闭。"));
-        }
         let source = PlaybackSource {
             mount_point: edition_id,
             media_token,
@@ -89,6 +73,35 @@ pub async fn netease_play(
                 title
             },
         };
+        Ok((source, stream))
+    })
+    .await
+    .map_err(|_| AppError::new("player", "无法获取网易云音源。"))?
+}
+
+#[tauri::command]
+pub async fn netease_play(
+    window: tauri::WebviewWindow,
+    edition_id: String,
+    song_id: u64,
+    resume_seconds: Option<f64>,
+    guard: Option<crate::playback::PlaybackGuard>,
+) -> Result<PlaybackSnapshot, AppError> {
+    let library = window.state::<LibraryState>().inner().clone();
+    let directory = window.state::<DataLocation>().0.clone();
+    let player = window.state::<PlaybackState>().inner().clone();
+    let video_window = window
+        .state::<crate::video_surface::VideoSurface>()
+        .handle();
+    let app = window.app_handle().clone();
+    let (source, stream) = resolve_song(&window, edition_id, song_id).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if app
+            .state::<crate::playback_exit::PlaybackExit>()
+            .is_closing()
+        {
+            return Err(AppError::new("player", "应用正在关闭。"));
+        }
         let checkpoint = Arc::new(move |snapshot: &PlaybackSnapshot| {
             let mut library = library
                 .lock()
@@ -98,12 +111,34 @@ pub async fn netease_play(
                 .map_err(|e| e.clone())?
                 .save_playback(&PlaybackRecord::from(snapshot))
         });
+        if stream.preview && guard.as_ref().is_some_and(|g| g.switch_audio) {
+            return Err(AppError::new("netease", "当前仅可试听，已保留原音源。"));
+        }
+        if let Some(snapshot) = crate::music_output::launch(
+            &app,
+            &player,
+            guard.as_ref(),
+            &directory,
+            &source,
+            &stream.url,
+            resume_seconds.unwrap_or_default(),
+            checkpoint.clone(),
+        )? {
+            return Ok(snapshot);
+        }
+        let playback = crate::playback_settings::read(&directory)?;
+        let vlc = crate::playback_settings::vlc_path(&app, &playback)?;
         if let Some(guard) = guard.as_ref().filter(|g| g.switch_audio) {
-            if stream.preview {
-                return Err(AppError::new("netease", "当前仅可试听，已保留原音源。"));
-            }
-            return crate::music_handoff::switch(&player, guard.session_id.clone(), vlc,
-                video_window, source, Some(stream.url), checkpoint, &directory);
+            return crate::music_handoff::switch(
+                &player,
+                guard.session_id.clone(),
+                vlc,
+                video_window,
+                source,
+                Some(stream.url),
+                checkpoint,
+                &directory,
+            );
         }
         let mut current = player
             .lock()

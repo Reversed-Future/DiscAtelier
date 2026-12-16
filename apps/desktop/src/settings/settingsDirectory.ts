@@ -22,6 +22,7 @@ export const settingsGroups = [
   { label: '影音播放', pages: [
     { id: 'playback', label: '播放器与光驱', icon: 'disc', sections: [
       { id: 'mediaKeys', label: '播放控制', keywords: 'Windows SMTC 系统媒体控制 媒体键 视频 方向键 左右 快进 快退 跳转间隔 秒' },
+      { id: 'musicOutput', label: '音乐输出', keywords: '无缝播放 Gapless 响度均衡 ReplayGain WASAPI 独占 音频 输出设备 扬声器 耳机' },
       { id: 'bluray', label: '蓝光读取', keywords: 'KEYDB.cfg FindVUK MakeMKV libaacs 密钥' },
       { id: 'engines', label: '播放器路径', keywords: 'mpv.exe VLC libvlc.dll 内核' },
     ] },

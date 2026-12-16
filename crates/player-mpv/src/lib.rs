@@ -1,6 +1,7 @@
 use discatelier_application::OpticalPlaybackProbe;
 pub mod bluray;
 mod job;
+pub mod music;
 mod protocol;
 mod session;
 mod transport;

@@ -6,6 +6,7 @@ import { WindowSettings } from '../shell/WindowSettings';
 import { VideoSettings } from '../video/VideoSettings';
 import { Modal } from '../ui/Modal';
 import { useSettingsTransition } from './useSettingsTransition';
+import { MusicOutputSettings } from './MusicOutputSettings';
 import { PlaybackSettings } from '../optical/PlaybackSettings';
 import { IntegrationSettings } from '../integrations/IntegrationSettings';
 import { ExchangeSettings } from '../exchange/ExchangeSettings';
@@ -29,6 +30,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
   const [section, setSection] = useState<SectionId>(entryPoints[initialPage]);
   const [enhancementSection,setEnhancementSection] = useState<EnhancementSection>();
   const [subtitleSection, setSubtitleSection] = useState<SubtitleSection>();
+  const [outputVisited, setOutputVisited] = useState(false);
   const [assistantVisited, setAssistantVisited] = useState(false);
   const [busy, setBusy] = useState(false);
   const page = settingsPages.find(item => item.sections.some(tab => tab.id === section))!;
@@ -39,6 +41,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
   function navigate(id: SectionId) {
     if (busy || id === section) return;
     switchPane(id);
+    if (id === 'musicOutput') setOutputVisited(true);
     if (id === 'assistant') setAssistantVisited(true);
     if (id === 'appearance' || id === 'speech' || id === 'models') setSubtitleSection(id);
     if (id === 'interpolation' || id === 'rifeModels' || id === 'rifePerformance') setEnhancementSection(id);
@@ -57,7 +60,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
       case 'mediaKeys': case 'bluray': case 'engines': return <PlaybackSettings section={section} onBusy={setBusy}/>;
       case 'equalizer': return <EqualizerSettings/>;
       case 'app': case 'credits': return <AboutSettings section={section} onBusy={setBusy}/>;
-      case 'assistant': case 'appearance': case 'speech': case 'models': return null;
+      case 'musicOutput': case 'assistant': case 'appearance': case 'speech': case 'models': return null;
     }
   }
   return <Modal title="设置" onClose={onClose} busy={busy} className="settings-panel">
@@ -77,6 +80,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
             role={showTabs ? 'tabpanel' : 'region'}
             aria-labelledby={showTabs ? `settings-tab-${section}` : 'settings-page-title'}>
             {controls()}
+            {outputVisited && <div hidden={section !== 'musicOutput'}><MusicOutputSettings onBusy={setBusy}/></div>}
             {assistantVisited && <div hidden={section !== 'assistant'}>
               <IntegrationSettings kind="assistant" onBusy={setBusy}/>
             </div>}

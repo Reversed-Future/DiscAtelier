@@ -54,6 +54,8 @@ mod optical_menu_match;
 mod playback;
 mod playback_backend;
 mod music_handoff;
+mod music_output;
+mod music_sleep;
 mod playback_exit;
 #[cfg(feature = "performance-harness")]
 mod playback_fixture;
@@ -332,6 +334,11 @@ fn main() {
             equalizer::equalizer_get,
             equalizer::equalizer_save,
             equalizer_window::equalizer_window_open,
+            music_output::music_output_get,
+            music_output::music_output_save,
+            music_output::music_devices,
+            music_output::music_prepare_next,
+            music_sleep::music_sleep,
             playback_memory::playback_volume_get,
             playback_memory::playback_volume_save,
             spectrum::spectrum_start,

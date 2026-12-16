@@ -20,6 +20,9 @@ export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackControll
   const [error, setError] = useState('');
   const spinning = player.active && !player.snapshot?.paused;
   const { closing, close, stop } = usePlayerClose(player);
+  useEffect(() => {
+    if (player.open && player.stopAccepted && !player.busy && !closing) close();
+  }, [player.open, player.stopAccepted, player.busy, closing, close]);
   const source = player.snapshot?.source;
   const { metadata, linked, currentMetadata, currentLink, title: currentTitle } = player.cd;
   const { copy: linkedCopy, tracks: linkedTracks, resolving } = linked;
