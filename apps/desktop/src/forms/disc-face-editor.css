@@ -84,17 +84,18 @@
   position: relative; display: block; min-width: 0;
   font-size: 11px; font-variant-numeric: tabular-nums;
   border-radius: 3px; background: rgb(255 255 255 / 2.6%);
-  transition: background-color 135ms var(--ease);
+  transition: background-color 135ms var(--ease), box-shadow 135ms var(--ease);
 }
 .disc-face-coordinate:not(.is-empty):is(:hover, :focus-within) { background: rgb(255 255 255 / 7%); }
+.disc-face-coordinate[data-selected] { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 45%); }
 .disc-face-coordinate-focus, .disc-face-coordinate.is-empty {
   display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%;
-  padding: 5px 8px; color: var(--ink); line-height: 1.35; text-align: left;
+  padding: 5px; color: var(--ink); line-height: 1.35; text-align: left;
 }
 .disc-face-coordinate b { font-weight: 450; }
 .disc-face-coordinate em {
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--muted); font-size: 10px; font-style: normal;
+  color: var(--muted); font-size: clamp(9px, 2.26cqw, 10px); font-style: normal;
 }
 .disc-face-coordinate.is-empty { color: var(--muted); }
 .disc-face-coordinate-remove {
@@ -107,6 +108,9 @@
   .disc-face-coordinate-group { grid-template-columns: 28px minmax(0, 1fr); }
   .disc-face-coordinate-grid { gap: 4px; }
   .disc-face-coordinate-focus, .disc-face-coordinate.is-empty { padding-inline: 4px; }
+}
+@container (max-width: 380px) {
+  .disc-face-coordinate em { white-space: normal; height: 2.7em; }
 }
 @container (max-height: 575px) {
   .disc-face-editor-subhead { margin: 9px 0 4px; padding-top: 9px; }
@@ -128,26 +132,49 @@
   background: #080808;
 }
 .disc-face-editor-stage canvas:not(.disc-point-loupe) { display: block; max-width: 94%; max-height: 94%; width: auto; height: auto; object-fit: contain; cursor: crosshair; }
-.disc-point-loupe {
+.disc-point-loupe, .disc-point-color {
   position: absolute;
   top: 0;
   left: 0;
   z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 105ms var(--ease);
+}
+.disc-point-loupe {
   width: min(136px, 36cqw);
   height: auto;
   border-radius: 50%;
   background: #080808;
   box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px rgb(0 0 0 / 55%), 0 5px 20px rgb(0 0 0 / 45%);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 105ms var(--ease);
 }
-.disc-face-editor-stage[data-step="points"] .disc-point-loupe[data-visible] {
+.disc-point-color {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: #141414;
+  border: 1px solid #ffffff38;
+  border-radius: 5px;
+  color: #fff;
+  font: 12px/16px ui-monospace, Consolas, monospace;
+  box-shadow: 0 2px 8px #0005;
+}
+.disc-point-color::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--sample);
+  box-shadow: inset 0 0 0 1px #ffffff50;
+}
+.disc-face-editor-stage[data-step="points"] .disc-point-loupe[data-visible],
+.disc-face-editor-stage[data-step="points"] .disc-point-loupe[data-visible] + .disc-point-color {
   opacity: 1;
   transition-duration: 135ms;
 }
 @media (prefers-reduced-motion: reduce) {
-  .disc-face-editor-stage .disc-point-loupe { transition: none; }
+  .disc-face-editor-stage :is(.disc-point-loupe, .disc-point-color) { transition: none; }
 }
 .disc-face-editor-loading {
   position: absolute;
@@ -160,7 +187,7 @@
   font-size: 10px;
   letter-spacing: 0.04em;
 }
-.disc-face-editor-status {
+.disc-face-editor-status, .disc-picking-tips {
   position: absolute;
   pointer-events: none;
   left: 9px;
@@ -174,6 +201,16 @@
   letter-spacing: 0.04em;
 }
 .disc-face-editor-status[data-detected="true"] { color: var(--ok); }
+.disc-picking-tips {
+  left: auto;
+  right: 9px;
+  color: var(--muted);
+  transition: opacity 135ms var(--ease);
+}
+.disc-picking-tips[aria-hidden="true"] { opacity: 0; }
+@container (max-width: 318px) {
+  .disc-picking-tips { bottom: 36px; }
+}
 .disc-face-editor-actions {
   display: flex;
   justify-content: flex-end;
@@ -199,7 +236,7 @@
 }
 .disc-edge-trim input { min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .disc-edge-trim { transition: none; }
+  .disc-edge-trim, .disc-face-coordinate, .disc-picking-tips, .disc-face-editor-residual { transition: none; }
 }
 .disc-face-editor-preview .form-error { margin: 0; font-size: 11px; }
 @media (max-width: 740px) {

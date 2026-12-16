@@ -1,10 +1,3 @@
-import {
-  computeAuto,
-  enhanceDiscFace,
-  type DiscAdjust,
-} from './discFaceProcessing.ts';
-import { trimPrintEdge } from './discPrintEdge.ts';
-
 export interface Point {
   x: number;
   y: number;
@@ -34,9 +27,9 @@ export const PRINT_OUTER_RATIO = 58 / 60;
 export const PRINT_INNER_RATIO = 12 / 60;
 export const INNER_OUTER_RATIO = 12 / 58;
 
-function frameFrom(source: HTMLImageElement | HTMLCanvasElement): SourceFrame {
-  const width = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
-  const height = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+export function sourceFrame(source: HTMLImageElement): SourceFrame {
+  const width = source.naturalWidth;
+  const height = source.naturalHeight;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -48,32 +41,6 @@ function frameFrom(source: HTMLImageElement | HTMLCanvasElement): SourceFrame {
     gray[p] = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
   }
   return { width, height, data, gray };
-}
-
-/** Nudge a click onto the strongest nearby edge. */
-export function refinePoint(frame: SourceFrame, point: Point): Point {
-  const radius = 6;
-  let best = -1;
-  let result = point;
-  for (let dy = -radius; dy <= radius; dy += 1) {
-    for (let dx = -radius; dx <= radius; dx += 1) {
-      const x = Math.round(point.x + dx);
-      const y = Math.round(point.y + dy);
-      if (x < 1 || y < 1 || x >= frame.width - 1 || y >= frame.height - 1) continue;
-      const i = y * frame.width + x;
-      const gx = -frame.gray[i - frame.width - 1] + frame.gray[i - frame.width + 1]
-        - 2 * frame.gray[i - 1] + 2 * frame.gray[i + 1]
-        - frame.gray[i + frame.width - 1] + frame.gray[i + frame.width + 1];
-      const gy = -frame.gray[i - frame.width - 1] - 2 * frame.gray[i - frame.width] - frame.gray[i - frame.width + 1]
-        + frame.gray[i + frame.width - 1] + 2 * frame.gray[i + frame.width] + frame.gray[i + frame.width + 1];
-      const magnitude = gx * gx + gy * gy;
-      if (magnitude > best) {
-        best = magnitude;
-        result = { x, y };
-      }
-    }
-  }
-  return result;
 }
 
 export function fitEllipse(points: Point[]): Ellipse | null {
@@ -346,14 +313,14 @@ function optimizeHomography(outer: Point[], inner: Point[], initial: Matrix3) {
   return { matrix: homographyFromVector(values), residual: cost / (outer.length + inner.length) };
 }
 
-function renderWarp(source: SourceFrame, matrix: Matrix3, size: number) {
+export type DiscGeometry = NonNullable<ReturnType<typeof solveHomography>>;
+
+export function renderWarp(source: Omit<SourceFrame, 'gray'>, solved: DiscGeometry, size: number) {
+  const radius = size / 2 * PRINT_OUTER_RATIO;
+  const matrix = multiply([radius, 0, size / 2, 0, radius, size / 2, 0, 0, 1], solved.matrix);
   const inverse = invert(matrix);
   if (!inverse) return null;
-  const output = document.createElement('canvas');
-  output.width = size;
-  output.height = size;
-  const context = output.getContext('2d')!;
-  const image = context.createImageData(size, size);
+  const image = new ImageData(size, size);
   const data = image.data;
   // The exported square is the full 120 mm disc, edge to edge. The player
   // masks the print annulus at 20%–96.67% of this radius.
@@ -392,86 +359,5 @@ function renderWarp(source: SourceFrame, matrix: Matrix3, size: number) {
       data[index + 3] = 255;
     }
   }
-  context.putImageData(image, 0, 0);
-  return output;
-}
-
-function rotateCanvas(source: HTMLCanvasElement, degrees: number) {
-  if (Math.abs(degrees) < 0.01) return source;
-  const output = document.createElement('canvas');
-  output.width = source.width;
-  output.height = source.height;
-  const context = output.getContext('2d')!;
-  context.translate(output.width / 2, output.height / 2);
-  context.rotate(degrees * Math.PI / 180);
-  context.drawImage(source, -output.width / 2, -output.height / 2);
-  return output;
-}
-
-export function prepareDiscPrint(
-  source: HTMLImageElement,
-  outerPoints: Point[],
-  innerPoints: Point[],
-  adjust: DiscAdjust,
-  size = 900,
-) {
-  const frame = frameFrom(source);
-  const solved = solveHomography(outerPoints, innerPoints);
-  if (!solved) return null;
-  const targetRadius = size / 2 * PRINT_OUTER_RATIO;
-  const target: Matrix3 = [
-    targetRadius, 0, size / 2,
-    0, targetRadius, size / 2,
-    0, 0, 1,
-  ];
-  const matrix = multiply(target, solved.matrix);
-  const warped = renderWarp(frame, matrix, size);
-  if (!warped) return null;
-  const context = warped.getContext('2d', { willReadFrequently: true })!;
-  const raw = context.getImageData(0, 0, size, size);
-  const enhanced = enhanceDiscFace(raw, computeAuto(raw), adjust);
-  return { enhanced, residual: solved.residual, steepPerspective: solved.steepPerspective, frame };
-}
-
-export function finishDiscPrint(enhanced: ImageData, rotation: number, edgeTrimMm: number) {
-  const size = enhanced.width;
-  const pixels = trimPrintEdge(enhanced.data, size, size / 2 * PRINT_OUTER_RATIO, edgeTrimMm);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const image = pixels === enhanced.data ? enhanced : new ImageData(pixels, size, size);
-  canvas.getContext('2d')!.putImageData(image, 0, 0);
-  return rotateCanvas(canvas, rotation);
-}
-
-export function correctWithConcentricCircles(
-  source: HTMLImageElement,
-  outerPoints: Point[],
-  innerPoints: Point[],
-  adjust: DiscAdjust,
-  size = 900,
-  rotation = 0,
-  edgeTrimMm = 0,
-) {
-  const result = prepareDiscPrint(source, outerPoints, innerPoints, adjust, size);
-  if (!result) return null;
-  const { enhanced, ...details } = result;
-  return { ...details, canvas: finishDiscPrint(enhanced, rotation, edgeTrimMm) };
-}
-
-export function concentricDataUrl(
-  source: HTMLImageElement,
-  outerPoints: Point[],
-  innerPoints: Point[],
-  adjust: DiscAdjust,
-  size = 1200,
-  rotation = 0,
-  edgeTrimMm = 0,
-) {
-  const result = correctWithConcentricCircles(source, outerPoints, innerPoints, adjust, size, rotation, edgeTrimMm);
-  if (!result) return null;
-  return result.canvas.toDataURL('image/png');
-}
-
-export function sourceFrame(source: HTMLImageElement) {
-  return frameFrom(source);
+  return image;
 }

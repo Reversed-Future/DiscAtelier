@@ -187,7 +187,7 @@
 .source-attribution.source-button { margin: 0; padding: 11px 16px; border: 1px solid var(--line); border-radius: 2px; color: var(--muted); text-decoration: none; background: #ffffff06; transition: color 160ms ease, background-color 160ms ease; }
 .release-footer > .form-error { position: absolute; bottom: 100%; right: 0; background: var(--surface); }
 .edition-contents .metadata { margin-top: 18px; }
-.collection-tracks { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 16px; }
+.collection-tracks { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 16px; --track-actions-width: 55px; }
 .complete-content { margin-top: 16px; padding-left: 0; color: var(--muted); }
 .object-info .metadata dd { overflow-wrap: anywhere; white-space: pre-wrap; }
 .release-track-stack { flex: 1; }
@@ -195,7 +195,7 @@
 .release-tracks .track-list > li:first-child > div { padding-top: 0; }
 .release-track-scroll:focus-visible { outline: none; }
 .release-track-scroll .track-list { margin-top: 0; }
-.release-track-scroll .track-list li > .track-row { display: grid; width: 100%; text-align: left; gap: 8px; grid-template-columns: 54px minmax(0, 1fr) 40px auto; padding-block: 11px; }
+.release-track-scroll .track-list li > .track-row { display: grid; width: 100%; text-align: left; gap: 8px; grid-template-columns: 54px minmax(0, 1fr) 40px var(--track-actions-width, auto); padding-block: 11px; }
 .track-list .track-position, .track-list .track-duration { color: var(--muted); font-variant-numeric: tabular-nums; }
 .track-list .track-duration { text-align: right; }
 .track-heading h4 { color: var(--muted); font-weight: 400; font-size: 11px; margin: 16px 0 8px; }
@@ -239,6 +239,8 @@
   .release-summary .metadata > div { grid-template-columns: 1fr; gap: 5px; }
   .release-preview h3 { font-size: 18px; }
   .release-track-scroll .track-list li > .track-row { grid-template-columns: 28px minmax(0, 1fr); }
+  .collection-tracks .release-track-scroll .track-list li > .track-row { grid-template-columns: 28px minmax(0, 1fr) var(--track-actions-width); }
+  .collection-tracks .track-actions { grid-column: 3; grid-row: 1 / 3; }
   .release-track-scroll .track-duration { grid-column: 2; text-align: left; }
   .object-info { height: 640px; }
   .form-row .date-field { width: 100%; }

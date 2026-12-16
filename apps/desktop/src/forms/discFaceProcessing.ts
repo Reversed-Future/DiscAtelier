@@ -14,14 +14,7 @@ export const defaultDiscAdjust = (): DiscAdjust => ({
   clarity: 26,
 });
 
-function makeCanvas(width: number, height: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(width));
-  canvas.height = Math.max(1, Math.round(height));
-  return canvas;
-}
-
-export function enhanceDiscFace(raw: ImageData, auto: ReturnType<typeof computeAuto>, adjust: DiscAdjust) {
+export function enhanceDiscFace(raw: ImageData, auto: ReturnType<typeof computeAuto>, adjust: DiscAdjust, scale = 1) {
   const src = raw.data;
   const out = new Uint8ClampedArray(src);
   const gains = auto.wb;
@@ -29,17 +22,17 @@ export function enhanceDiscFace(raw: ImageData, auto: ReturnType<typeof computeA
   const exposure = Math.pow(2, adjust.exposure / 60);
   const contrast = 1 + adjust.contrast / 100 * 0.72;
   const saturation = 1 + adjust.saturation / 100;
+  // A channel only has 256 possible inputs. Keep the exact transform, including
+  // intermediate precision, while avoiding three powers for every output pixel.
+  const tables = gains.map(gain => Float64Array.from({ length: 256 }, (_, value) => {
+    const normalized = clamp((value / 255 * gain * exposure - auto.low) / range, 0, 1);
+    return clamp(0.5 + (Math.pow(normalized, auto.gamma) - 0.5) * contrast, 0, 1);
+  }));
   for (let i = 0; i < src.length; i += 4) {
     if (src[i + 3] < 8) continue;
-    let r = clamp((src[i] / 255 * gains[0] * exposure - auto.low) / range, 0, 1);
-    let g = clamp((src[i + 1] / 255 * gains[1] * exposure - auto.low) / range, 0, 1);
-    let b = clamp((src[i + 2] / 255 * gains[2] * exposure - auto.low) / range, 0, 1);
-    r = Math.pow(r, auto.gamma);
-    g = Math.pow(g, auto.gamma);
-    b = Math.pow(b, auto.gamma);
-    r = clamp(0.5 + (r - 0.5) * contrast, 0, 1);
-    g = clamp(0.5 + (g - 0.5) * contrast, 0, 1);
-    b = clamp(0.5 + (b - 0.5) * contrast, 0, 1);
+    let r = tables[0][src[i]];
+    let g = tables[1][src[i + 1]];
+    let b = tables[2][src[i + 2]];
     const lum = r * 0.2126 + g * 0.7152 + b * 0.0722;
     r = clamp(lum + (r - lum) * saturation, 0, 1);
     g = clamp(lum + (g - lum) * saturation, 0, 1);
@@ -50,7 +43,7 @@ export function enhanceDiscFace(raw: ImageData, auto: ReturnType<typeof computeA
   }
   const result = new ImageData(out, raw.width, raw.height);
   if (adjust.clarity <= 0) return result;
-  return unsharp(result, adjust.clarity / 100);
+  return unsharp(result, adjust.clarity / 100, 2.2 * scale);
 }
 
 export function computeAuto(imageData: ImageData) {
@@ -107,12 +100,12 @@ export function computeAuto(imageData: ImageData) {
   return { wb, low, high, gamma };
 }
 
-function unsharp(imageData: ImageData, amount: number) {
-  const base = makeCanvas(imageData.width, imageData.height);
+export function unsharp(imageData: ImageData, amount: number, radius = 2.2) {
+  const base = new OffscreenCanvas(imageData.width, imageData.height);
   base.getContext('2d')!.putImageData(imageData, 0, 0);
-  const blur = makeCanvas(imageData.width, imageData.height);
+  const blur = new OffscreenCanvas(imageData.width, imageData.height);
   const blurContext = blur.getContext('2d')!;
-  blurContext.filter = 'blur(2.2px)';
+  blurContext.filter = `blur(${radius}px)`;
   blurContext.drawImage(base, 0, 0);
   blurContext.filter = 'none';
   const blurData = blurContext.getImageData(0, 0, blur.width, blur.height).data;

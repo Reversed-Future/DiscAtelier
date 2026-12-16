@@ -62,14 +62,32 @@
 .track-row { position: relative; align-items: center; }
 .track-position, .track-heading-content, .track-duration { pointer-events: none; display: flex; align-items: center; min-height: 26px; }
 .track-duration { justify-content: flex-end; }
-.track-actions { display: flex; align-items: center; justify-content: flex-end; gap: 3px; pointer-events: auto; }
+.track-actions { display: flex; flex-direction: row-reverse; align-items: center; gap: 3px; }
 .track-action { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 3px; color: var(--muted); }
 .track-action:hover { color: var(--ink); background: #ffffff0f; }
 .track-action[aria-current="true"] { color: var(--ink); }
-.track-action.netease-action { color: #fff; }
-.track-action.netease-action:hover { color: #fff; }
-.track-action .icon { width: 13px; height: 13px; }
-.track-action .netease-logo { width: 18px; height: 18px; display: block; }
+.track-action:focus-visible { outline-offset: -1px; }
+/* Different SVG padding: both visible paths are about 10.5px high. */
+.track-action .icon { width: 18px; height: 18px; }
+.track-action .netease-logo { width: 14px; height: 14px; display: block; pointer-events: none; }
+/* Keep the hit targets still. Only the secondary glyph slides out from the play button. */
+@media (hover: hover) {
+  /* Only the play button starts hover. Once open, keep the gap between buttons hoverable. */
+  .track-actions:not(:hover) { pointer-events: none; }
+  .track-action { pointer-events: auto; }
+  .track-actions:not(:hover, :has(.track-action:focus-visible)) .netease-action:not([aria-current]) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .track-actions:not(:hover, :has(.track-action:focus-visible)) .netease-action:not([aria-current]) .netease-logo {
+    transform: translateX(14px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .track-action { transition: color 140ms var(--ease), background-color 140ms var(--ease), opacity 150ms var(--ease); }
+  .track-action .netease-logo { transition: transform 150ms var(--ease); }
+}
+@media (prefers-reduced-motion: reduce) { .track-action { transition: none; } }
 
 .track-heading-content { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .track-name { min-width: 0; overflow-wrap: anywhere; transition: color 140ms ease, opacity 140ms ease; }

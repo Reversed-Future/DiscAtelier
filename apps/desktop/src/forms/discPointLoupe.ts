@@ -2,9 +2,15 @@ import type { Point } from './discConcentric';
 
 const MAGNIFICATION = 4;
 
+export function snapRadius(displayScale: number, lensSize: number) {
+  // Keep the proposed point inside the lens even at maximum zoom.
+  return Math.min(6, lensSize * 0.4 / (displayScale * MAGNIFICATION));
+}
+
 /** Sample the original photo, without the fitted ellipses or previous markers. */
 export function showDiscPointLoupe(
-  lens: HTMLCanvasElement, source: HTMLImageElement, point: Point, pointer: Point,
+  lens: HTMLCanvasElement, badge: HTMLElement, hex: string,
+  source: HTMLImageElement, point: Point, target: Point, pointer: Point,
   displayScale: number, rotation: number, filter: string,
 ) {
   const stage = lens.parentElement!;
@@ -19,9 +25,15 @@ export function showDiscPointLoupe(
   // oscillate when the pointer hovers near the switching boundary.
   const left = x + gap + size > width - 8 || (lens.dataset.side === 'left' && x >= size + gap + 8);
   lens.dataset.side = left ? 'left' : 'right';
-  const tx = left ? x - gap - size : x + gap;
-  const ty = Math.max(8, Math.min(height - size - 8, y - size * 0.8));
-  lens.style.transform = `translate(${Math.round(tx)}px, ${Math.round(ty)}px)`;
+  const tx = Math.max(8, Math.min(width - size - 8, left ? x - gap - size : x + gap));
+  // Reserve the bottom hint row when the pointer approaches the edge.
+  const ty = Math.max(8, Math.min(height - size - badge.offsetHeight - 44, y - size * 0.8));
+  lens.style.transform = `translate(${tx}px, ${ty}px)`;
+  badge.style.transform = `translate(${tx + size / 2}px, ${ty + size + 8}px) translateX(-50%)`;
+  if (badge.textContent !== hex) {
+    badge.textContent = hex;
+    badge.style.setProperty('--sample', hex);
+  }
 
   const ctx = lens.getContext('2d')!;
   const center = lens.width / 2;
@@ -33,7 +45,7 @@ export function showDiscPointLoupe(
   ctx.rotate(rotation * Math.PI / 180);
   ctx.scale(zoom, zoom);
   ctx.filter = filter;
-  ctx.drawImage(source, point.x - radius, point.y - radius, radius * 2, radius * 2,
+  ctx.drawImage(source, point.x + 0.5 - radius, point.y + 0.5 - radius, radius * 2, radius * 2,
     -radius, -radius, radius * 2, radius * 2);
   ctx.restore();
 
@@ -53,6 +65,14 @@ export function showDiscPointLoupe(
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = '#fff';
   ctx.stroke();
+  ctx.rotate(rotation * Math.PI / 180);
+  const scale = displayScale * MAGNIFICATION;
+  ctx.beginPath();
+  ctx.arc((target.x - point.x) * scale, (target.y - point.y) * scale, 2, 0, 2 * Math.PI);
+  ctx.strokeStyle = 'rgba(0,0,0,.8)';
+  ctx.stroke();
+  ctx.fillStyle = '#ff7b61';
+  ctx.fill();
   ctx.restore();
   lens.dataset.visible = 'true';
 }
