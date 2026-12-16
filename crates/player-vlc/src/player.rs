@@ -86,6 +86,7 @@ impl Player {
     pub fn open(
         path: &Path,
         location: &str,
+        music_output: crate::music_output::MusicOutput,
         read_ahead: bool,
         window: usize,
         track: Option<u8>,
@@ -140,6 +141,7 @@ impl Player {
             options.push(CString::new(format!("--logfile={}", log.display())).unwrap());
             options.push(CString::new("--verbose=2").unwrap());
         }
+        music_output.configure(&mut options, location.to_str().unwrap_or_default());
         let args: Vec<_> = options.iter().map(|s| s.as_ptr()).collect();
         unsafe {
             let instance = (api.libvlc_new)(args.len() as i32, args.as_ptr());
@@ -192,6 +194,7 @@ impl Player {
                 equalizer: Mutex::new(None),
                 _disc_input: disc_input,
             };
+            music_output.select(&player.api, handle)?;
             (player.api.libvlc_media_player_set_hwnd)(handle, window as Handle);
             (player.api.libvlc_video_set_mouse_input)(handle, 1);
             (player.api.libvlc_video_set_key_input)(handle, 0);

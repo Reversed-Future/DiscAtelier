@@ -71,12 +71,16 @@ fn transfer(
     let committed = Arc::new(AtomicBool::new(false));
     let ready = committed.clone();
     let record = checkpoint.clone();
-    let staged = PlaybackSession::Vlc(VlcSession::prepare_music(
+    let output = match lock()?.as_ref() {
+        Some(PlaybackSession::Vlc(session)) => session.music_output(),
+        _ => return Err(changed()),
+    };
+    let staged = PlaybackSession::Vlc(VlcSession::start_with_output(
         vlc,
         window,
         source,
         url,
-        &prior,
+        prior.position_seconds,
         Arc::new(move |s| {
             if ready.load(Ordering::Acquire) {
                 record(s)
@@ -84,6 +88,8 @@ fn transfer(
                 Ok(())
             }
         }),
+        Some(&prior),
+        output,
     )?);
     let started = Instant::now();
     let mut corrected = None;

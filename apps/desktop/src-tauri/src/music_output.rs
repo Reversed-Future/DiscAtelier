@@ -9,9 +9,10 @@ use discatelier_contracts::{
     AppError, PlaybackControl, PlaybackPhase, PlaybackSnapshot, PlaybackSource,
 };
 use discatelier_player_mpv::{
-    music::{devices, Device, MusicSession, Output, Track},
+    music::{Device, Gain, MusicSession, Output, Track},
     Checkpoint,
 };
+use discatelier_player_vlc::music_output::{self as vlc, MusicOutput};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -48,9 +49,20 @@ pub fn music_output_get(directory: tauri::State<'_, DataLocation>) -> Result<Out
 }
 #[tauri::command]
 pub async fn music_devices(app: tauri::AppHandle) -> Result<Vec<Device>, AppError> {
-    tauri::async_runtime::spawn_blocking(move || devices(&executable(&app)?))
-        .await
-        .map_err(|_| error("读取音频设备失败。"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        let settings = crate::playback_settings::read(&app.state::<DataLocation>().0)?;
+        let path = crate::playback_settings::vlc_path(&app, &settings)?;
+        // Retain the endpoint keys already persisted by the original settings page.
+        Ok(vlc::devices(&path)?
+            .into_iter()
+            .map(|(id, description)| Device {
+                name: format!("wasapi/{}", id.braced()),
+                description,
+            })
+            .collect())
+    })
+    .await
+    .map_err(|_| error("读取音频设备失败。"))?
 }
 #[tauri::command]
 pub async fn music_output_save(app: tauri::AppHandle, output: Output) -> Result<(), AppError> {
@@ -71,6 +83,34 @@ pub async fn music_output_save(app: tauri::AppHandle, output: Output) -> Result<
         .map_err(|_| error("音乐输出设置未能保存。"))
 }
 
+pub enum Route {
+    Vlc(MusicOutput),
+    Started(PlaybackSnapshot),
+}
+
+fn vlc_output(output: &Output) -> Result<Option<MusicOutput>, AppError> {
+    if output.gapless || output.exclusive {
+        return Ok(None);
+    }
+    let device = if output.device == "auto" {
+        None
+    } else {
+        Some(
+            output
+                .device
+                .strip_prefix("wasapi/")
+                .and_then(|id| uuid::Uuid::parse_str(id).ok())
+                .ok_or_else(|| error("无效的输出设备。"))?,
+        )
+    };
+    let gain = match output.replay_gain {
+        Gain::No => vlc::Gain::Off,
+        Gain::Track => vlc::Gain::Track,
+        Gain::Album => vlc::Gain::Album,
+    };
+    Ok(Some(MusicOutput { device, gain }))
+}
+
 pub fn launch(
     app: &tauri::AppHandle,
     player: &PlaybackState,
@@ -80,7 +120,7 @@ pub fn launch(
     location: &str,
     seconds: f64,
     checkpoint: Checkpoint,
-) -> Result<Option<PlaybackSnapshot>, AppError> {
+) -> Result<Route, AppError> {
     let output = read(directory)?;
     let mut current = player.lock().map_err(|_| error("播放服务不可用。"))?;
     let track = || Track {
@@ -88,8 +128,10 @@ pub fn launch(
         location: location.to_owned(),
     };
     if let Some(g) = guard.filter(|g| g.switch_audio) {
-        let Some(PlaybackSession::Music(session)) = current.as_mut() else {
-            return Ok(None);
+        let session = match current.as_mut() {
+            Some(PlaybackSession::Music(session)) => session,
+            Some(PlaybackSession::Vlc(session)) => return Ok(Route::Vlc(session.music_output())),
+            _ => return Err(error("当前音乐状态已改变，请重试。")),
         };
         let prior = session.snapshot()?;
         if g.session_id.as_ref() != Some(&prior.session_id)
@@ -99,10 +141,22 @@ pub fn launch(
         {
             return Err(error("当前音乐状态已改变，请重试。"));
         }
-        return session.switch(&prior.session_id, track()).map(Some);
+        return session
+            .switch(&prior.session_id, track())
+            .map(Route::Started);
     }
-    if output == Output::default() {
-        return Ok(None);
+    if let Some(settings) = vlc_output(&output)? {
+        crate::logging::write(
+            "info",
+            "playback",
+            "VLC 音乐输出",
+            Some(&format!(
+                "replaygain={:?} system_device={}",
+                settings.gain,
+                settings.device.is_none()
+            )),
+        );
+        return Ok(Route::Vlc(settings));
     }
     if let Some(g) = guard {
         g.verify(current.as_ref())?
@@ -136,7 +190,7 @@ pub fn launch(
     let session = MusicSession::start(exe, output, track(), seconds, volume, filter, checkpoint)?;
     let snapshot = session.snapshot()?;
     *current = Some(PlaybackSession::Music(session));
-    Ok(Some(snapshot))
+    Ok(Route::Started(snapshot))
 }
 
 #[derive(serde::Deserialize)]
@@ -212,4 +266,36 @@ pub async fn music_prepare_next(
     })
     .await
     .map_err(|_| error("下一首未能预读。"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vlc_handles_device_selection_and_both_gain_modes() {
+        let mut settings = Output::default();
+        assert_eq!(vlc_output(&settings).unwrap(), Some(MusicOutput::default()));
+        let device = uuid::Uuid::new_v4();
+        settings.device = format!("wasapi/{}", device.braced());
+        for (gain, mapped) in [
+            (Gain::No, vlc::Gain::Off),
+            (Gain::Track, vlc::Gain::Track),
+            (Gain::Album, vlc::Gain::Album),
+        ] {
+            settings.replay_gain = gain;
+            assert_eq!(
+                vlc_output(&settings).unwrap(),
+                Some(MusicOutput {
+                    device: Some(device),
+                    gain: mapped
+                })
+            );
+        }
+        settings.gapless = true;
+        assert_eq!(vlc_output(&settings).unwrap(), None);
+        settings.gapless = false;
+        settings.exclusive = true;
+        assert_eq!(vlc_output(&settings).unwrap(), None);
+    }
 }

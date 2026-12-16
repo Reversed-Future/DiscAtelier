@@ -12,6 +12,7 @@ use std::{
 
 #[derive(Clone)]
 pub struct Start {
+    pub music_output: crate::music_output::MusicOutput,
     pub path: PathBuf,
     pub location: String,
     pub window: usize,
@@ -88,6 +89,7 @@ pub fn run(
     let result = Player::open(
         &start.path,
         &start.location,
+        start.music_output,
         start.read_ahead,
         start.window,
         start.track,

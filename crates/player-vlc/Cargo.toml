@@ -13,6 +13,7 @@ discatelier-application.workspace = true
 chrono.workspace = true
 uuid.workspace = true
 libloading = "=0.7.4"
+lofty = "=0.26.0"
 url = "2"
 
 [dev-dependencies]

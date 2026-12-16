@@ -1087,6 +1087,7 @@ dependencies = [
  "discatelier-application",
  "discatelier-contracts",
  "libloading",
+ "lofty",
  "serde_json",
  "sha2",
  "url",

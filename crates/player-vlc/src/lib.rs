@@ -14,6 +14,7 @@ pub mod interpolation;
 #[cfg(all(windows, feature = "rife-preview"))]
 mod preroll;
 mod stream;
+pub mod music_output;
 #[cfg(all(windows, feature = "rife-preview"))]
 mod switch_engine;
 #[cfg(test)]
@@ -36,6 +37,7 @@ pub(crate) struct Request {
     reply: mpsc::Sender<Result<(), AppError>>,
 }
 pub struct VlcSession {
+    music_output: music_output::MusicOutput,
     #[cfg(all(windows, feature = "rife-preview"))]
     local: Option<(worker::Start, Checkpoint)>,
     #[cfg(feature = "rife-preview")]
@@ -130,6 +132,7 @@ pub fn capture_menu(
     let player = player::Player::open(
         path,
         &location,
+        music_output::MusicOutput::default(),
         false,
         window,
         None,
@@ -188,6 +191,7 @@ impl VlcSession {
         };
         Self::launch(
             worker::Start {
+                music_output: music_output::MusicOutput::default(),
                 path,
                 location,
                 window,
@@ -262,6 +266,7 @@ impl VlcSession {
         let frames = Arc::new(Mutex::new(frame_rate::Window::default()));
         #[cfg(feature = "rife-preview")]
         let output = frames.clone();
+        let music_output = start.music_output;
         let worker = thread::spawn(move || {
             worker::run(start, initial, state, receiver, checkpoint, cancellation, restore_engine,
                 #[cfg(feature = "rife-preview")]
@@ -269,6 +274,7 @@ impl VlcSession {
             )
         });
         Ok(Self {
+            music_output,
             #[cfg(all(windows, feature = "rife-preview"))]
             local,
             #[cfg(feature = "rife-preview")]
@@ -295,6 +301,7 @@ impl VlcSession {
         }
         self.frames.try_lock().ok()?.fps(std::time::Instant::now())
     }
+    pub fn music_output(&self) -> music_output::MusicOutput { self.music_output }
     pub fn snapshot(&self) -> Result<PlaybackSnapshot, AppError> {
         self.snapshot
             .lock()

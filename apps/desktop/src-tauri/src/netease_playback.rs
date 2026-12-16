@@ -114,7 +114,7 @@ pub async fn netease_play(
         if stream.preview && guard.as_ref().is_some_and(|g| g.switch_audio) {
             return Err(AppError::new("netease", "当前仅可试听，已保留原音源。"));
         }
-        if let Some(snapshot) = crate::music_output::launch(
+        let output = match crate::music_output::launch(
             &app,
             &player,
             guard.as_ref(),
@@ -124,8 +124,9 @@ pub async fn netease_play(
             resume_seconds.unwrap_or_default(),
             checkpoint.clone(),
         )? {
-            return Ok(snapshot);
-        }
+            crate::music_output::Route::Started(snapshot) => return Ok(snapshot),
+            crate::music_output::Route::Vlc(output) => output,
+        };
         let playback = crate::playback_settings::read(&directory)?;
         let vlc = crate::playback_settings::vlc_path(&app, &playback)?;
         if let Some(guard) = guard.as_ref().filter(|g| g.switch_audio) {
@@ -152,13 +153,15 @@ pub async fn netease_play(
             return Err(AppError::new("player", "请先停止当前光盘播放。"));
         }
         drop(current.take());
-        let session = discatelier_player_vlc::VlcSession::start_stream(
+        let session = discatelier_player_vlc::VlcSession::start_with_output(
             vlc,
             video_window,
             source,
-            stream.url,
+            Some(stream.url),
             resume_seconds.unwrap_or_default(),
             checkpoint,
+            None,
+            output,
         )?;
         let session = PlaybackSession::Vlc(session);
         let mut snapshot = session.snapshot()?;

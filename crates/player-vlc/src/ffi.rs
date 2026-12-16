@@ -9,6 +9,12 @@ use std::{
 
 pub type Handle = *mut c_void;
 #[repr(C)]
+pub struct AudioDevice {
+    pub next: *mut AudioDevice,
+    pub id: *mut c_char,
+    pub description: *mut c_char,
+}
+#[repr(C)]
 pub struct Track {
     pub id: c_int,
     pub name: *mut c_char,
@@ -106,6 +112,11 @@ api! {
     libvlc_media_list_count: unsafe extern "C" fn(Handle) -> c_int,
     libvlc_media_list_item_at_index: unsafe extern "C" fn(Handle, c_int) -> Handle,
     libvlc_media_list_release: unsafe extern "C" fn(Handle),
+    libvlc_media_player_new: unsafe extern "C" fn(Handle) -> Handle,
+    libvlc_audio_output_device_enum: unsafe extern "C" fn(Handle) -> *mut AudioDevice,
+    libvlc_audio_output_device_list_release: unsafe extern "C" fn(*mut AudioDevice),
+    libvlc_audio_output_device_set: unsafe extern "C" fn(Handle, *const c_char, *const c_char),
+    libvlc_audio_output_device_get: unsafe extern "C" fn(Handle) -> *mut c_char,
     libvlc_media_player_new_from_media: unsafe extern "C" fn(Handle) -> Handle,
     libvlc_media_player_release: unsafe extern "C" fn(Handle),
     libvlc_media_player_set_hwnd: unsafe extern "C" fn(Handle, Handle),

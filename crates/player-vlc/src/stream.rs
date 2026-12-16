@@ -26,80 +26,46 @@ impl VlcSession {
         seconds: f64,
         checkpoint: Checkpoint,
     ) -> Result<Self, AppError> {
-        let location = local_location(&source, window)?;
-        Self::launch(
-            Start {
-                path,
-                location,
-                window,
-                seconds: seconds.max(0.0),
-                title: None,
-                track: None,
-                dvd: false,
-                bluray_menu: false,
-                bluray_direct: false,
-                playlist_duration: None,
-                read_ahead: false,
-                silent: false,
-            },
+        Self::start_with_output(
+            path,
+            window,
             source,
+            None,
+            seconds,
             checkpoint,
+            None,
+            Default::default(),
         )
     }
 
-    pub fn start_stream(
-        path: PathBuf,
-        window: usize,
-        source: PlaybackSource,
-        url: String,
-        seconds: f64,
-        checkpoint: Checkpoint,
-    ) -> Result<Self, AppError> {
-        validate_stream(&source, window, &url)?;
-        Self::launch(
-            Start {
-                path,
-                location: url,
-                window,
-                seconds: seconds.max(0.0),
-                title: None,
-                track: None,
-                dvd: false,
-                bluray_menu: false,
-                bluray_direct: false,
-                playlist_duration: None,
-                read_ahead: false,
-                silent: false,
-            },
-            source,
-            checkpoint,
-        )
-    }
-
-    /// Decode silently at the current clock. The controller only unmutes
-    /// this session once it has caught up with the still-playing source.
-    pub fn prepare_music(
+    /// Use the same VLC output for initial play and the muted decoder staged
+    /// during a source handoff. Video always uses the original output.
+    pub fn start_with_output(
         path: PathBuf,
         window: usize,
         source: PlaybackSource,
         url: Option<String>,
-        previous: &discatelier_contracts::PlaybackSnapshot,
+        seconds: f64,
         checkpoint: Checkpoint,
+        previous: Option<&discatelier_contracts::PlaybackSnapshot>,
+        music_output: crate::music_output::MusicOutput,
     ) -> Result<Self, AppError> {
         let location = if let Some(url) = url {
             validate_stream(&source, window, &url)?;
             url
-        } else if source.media_token == "local-audio" {
-            local_location(&source, window)?
         } else {
-            return Err(ffi::error("切换音源仅支持音乐。"));
+            if previous.is_some() && source.media_token != "local-audio" {
+                return Err(ffi::error("切换音源仅支持音乐。"));
+            }
+            local_location(&source, window)?
         };
         Self::launch_at(
             Start {
                 path,
                 location,
                 window,
-                seconds: previous.position_seconds,
+                music_output,
+                seconds: previous.map_or(seconds.max(0.0), |s| s.position_seconds),
                 title: None,
                 track: None,
                 dvd: false,
@@ -111,7 +77,7 @@ impl VlcSession {
             },
             source,
             checkpoint,
-            Some(previous),
+            previous,
         )
     }
 }

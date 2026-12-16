@@ -76,13 +76,58 @@ fn real_output() {
     assert_eq!(music.reset_next(&id, 2).unwrap(), None);
     music.prepare(&id, rev, track("late")).unwrap();
     music.prepare(&id, new_rev, track("second")).unwrap();
+    let mut sought = false;
     loop {
         let s = music.snapshot().unwrap();
+        if !sought && s.title == "second" && s.phase == PlaybackPhase::Playing {
+            // Both tracks are the same file: neither duration nor seekability changes.
+            music
+                .control(&s.session_id, PlaybackControl::Pause { paused: true })
+                .unwrap();
+            let duration = s.duration_seconds.expect("second track duration");
+            assert!(s.seekable, "second track lost seekability");
+            let target = duration * 0.5;
+            music
+                .control(&s.session_id, PlaybackControl::Seek { seconds: target })
+                .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                let at = music.snapshot().unwrap();
+                assert_eq!(at.session_id, s.session_id);
+                if at.paused && !at.seeking && (at.position_seconds - target).abs() < 0.05 {
+                    println!("second track seek: {} / {duration}", at.position_seconds);
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "seek failed at {}",
+                    at.position_seconds
+                );
+                thread::sleep(Duration::from_millis(10));
+            }
+            music
+                .control(&s.session_id, PlaybackControl::Pause { paused: false })
+                .unwrap();
+            for enabled in [false, true] {
+                music
+                    .control(
+                        &s.session_id,
+                        PlaybackControl::Equalizer {
+                            enabled,
+                            preamp: -3.,
+                            bands: vec![2.; 10],
+                        },
+                    )
+                    .unwrap();
+            }
+            sought = true;
+        }
         if !s.phase.active() || start.elapsed() > Duration::from_secs(12) {
             let rows = history.lock().unwrap();
             println!("{rows:?}");
             assert_eq!(s.phase, PlaybackPhase::Ended, "{:?}", s.error);
             assert_eq!(s.title, "second");
+            assert!(sought);
             assert_ne!(s.session_id, id);
             assert!(rows
                 .iter()

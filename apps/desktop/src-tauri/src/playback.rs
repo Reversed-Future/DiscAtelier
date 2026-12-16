@@ -229,7 +229,7 @@ pub async fn playback_start_local(
     if !std::path::Path::new(&path).is_file() {
         return Err(AppError::new("local-file-missing", "本地文件不存在。"));
     }
-    if audio {
+    let output = if audio {
         let app = window.app_handle().clone();
         let state = player.clone();
         let expected = guard.clone();
@@ -243,10 +243,13 @@ pub async fn playback_start_local(
                 resume_seconds.unwrap_or_default(), record,
             )
         }).await.map_err(|_| AppError::new("player", "启动音频输出失败。"))??;
-        if let Some(snapshot) = result {
-            return Ok(snapshot);
+        match result {
+            crate::music_output::Route::Started(snapshot) => return Ok(snapshot),
+            crate::music_output::Route::Vlc(output) => output,
         }
-    }
+    } else {
+        Default::default()
+    };
     let settings = crate::playback_settings::read(&directory)?;
     let vlc = crate::playback_settings::vlc_path(window.app_handle(), &settings)?;
     if let Some(guard) = guard.as_ref().filter(|g| g.switch_audio) {
@@ -266,12 +269,15 @@ pub async fn playback_start_local(
             "本地视频 · 外置 VLC，无法加载 AI 插帧滤镜"
         } else { "本地视频 · 内置 VLC" }, None);
     }
-    let session = discatelier_player_vlc::VlcSession::start_local(
+    let session = discatelier_player_vlc::VlcSession::start_with_output(
         vlc,
         if audio { 0 } else { video_window },
         source,
+        None,
         resume_seconds.unwrap_or_default(),
         checkpoint,
+        None,
+        output,
     )?;
     let session = PlaybackSession::Vlc(session);
     let mut snapshot = session.snapshot()?;

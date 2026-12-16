@@ -87,7 +87,14 @@ button:active { transform: scale(.98); }
 .workspace[data-list="true"] #scene { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .workspace[data-list="true"] .organizer { width: calc(100vw - 112px); margin-right: 0; }
 .optical-jump-prompt { position: fixed; z-index: 49; bottom: 56px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 28px; min-width: min(520px, calc(100vw - 36px)); padding: 13px 14px 13px 18px; border: 1px solid var(--line); border-radius: 6px; background: #1b1b1b; box-shadow: 0 16px 50px #0009; font-size: 12px; }
-.optical-jump-prompt > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.optical-jump-prompt[inert] { pointer-events: none; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Start on first paint and reverse immediately if another disc arrives during exit. */
+  .optical-jump-prompt { transition: opacity 200ms ease-in-out, translate 200ms ease-in-out; }
+  .optical-jump-prompt[inert] { translate: 0 5px; transition-duration: 170ms; }
+  @starting-style { .optical-jump-prompt:not([inert]) { opacity: 0; translate: 0 5px; } }
+}
+.optical-jump-copy { display: grid; gap: 4px; overflow-wrap: anywhere; }
 .optical-jump-prompt small { color: var(--muted); font-size: 11px; }
 .optical-jump-actions { display: flex; align-items: center; gap: 12px; margin-left: auto; flex: none; }
 .optical-jump-actions .solid-button { padding: 7px 16px; }

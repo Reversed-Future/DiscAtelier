@@ -120,6 +120,27 @@ impl Engine {
             .as_i64()
             .ok_or_else(|| error("无法确认音乐队列条目。"))
     }
+    // Observers live for the whole MPV process, but each track starts with a
+    // fresh snapshot. Equal durations and unchanged seekability are not re-sent.
+    async fn refresh_seek_info(&mut self, server: &mut Server) {
+        for name in ["seekable", "duration"] {
+            let result = server
+                .rpc(json!(["get_property", name]), &mut self.events)
+                .await;
+            // RPC can read ahead across a track boundary. Never apply a reply
+            // from a later track to this one, or vice versa.
+            if self.events.iter().any(|e| e["event"] == "end-file") {
+                return;
+            }
+            // Preserve wire order with any property changes read by rpc.
+            // Unknown duration (e.g. a live stream) must not stop playback.
+            if let Ok(data) = result {
+                self.events.push_back(json!({
+                    "event": "property-change", "name": name, "data": data
+                }));
+            }
+        }
+    }
     async fn act(&mut self, server: &mut Server, action: Action) -> Result<(), AppError> {
         match action {
             Action::Control(PlaybackControl::Stop) => {
@@ -288,6 +309,7 @@ impl Engine {
             self.state.event(&value, start.elapsed().as_secs_f64());
             if event == "file-loaded" {
                 self.waiting = None;
+                self.refresh_seek_info(&mut server).await;
             }
             if event == "end-file" {
                 // EOF can arrive while WASAPI still has queued samples. Never publish

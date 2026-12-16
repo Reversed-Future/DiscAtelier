@@ -5,7 +5,7 @@ use crate::{session::initial_snapshot, Checkpoint};
 use discatelier_contracts::{
     AppError, PlaybackControl, PlaybackPhase, PlaybackSnapshot, PlaybackSource,
 };
-pub use output::{devices, Device, Output};
+pub use output::{devices, Device, Gain, Output};
 use std::{
     path::PathBuf,
     sync::{

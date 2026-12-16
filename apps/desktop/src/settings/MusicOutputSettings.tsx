@@ -57,7 +57,7 @@ export function MusicOutputSettings({ onBusy }: { onBusy(value: boolean): void }
     catch (cause) { setError(errorMessage(cause)); }
     finally { setSaving(false); onBusy(false); }
   }}>
-    <p className="setting-intro">适用于本地音乐和网易云。更改后停止并重新播放即可生效。开启任一选项或指定设备时使用内置 MPV。</p>
+    <p className="setting-intro">本地音乐和网易云优先使用 VLC，支持设备选择和响度均衡。仅开启无缝播放或 WASAPI 独占时使用内置 MPV。停止并重新播放后生效。</p>
     <div className="setting-row"><span>输出设备</span>
       <button className="text-button" type="button" disabled={scanning || saving} onClick={refresh}>{scanning ? '正在查找…' : '刷新设备'}</button>
       <Select label="输出设备" value={output.device} options={options} onChange={device => change({ device })} disabled={disabled}/>
