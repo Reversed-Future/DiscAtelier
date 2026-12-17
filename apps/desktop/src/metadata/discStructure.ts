@@ -1,8 +1,12 @@
 import type { MetadataRelease, ReleaseTrack } from './gateway';
 import type { MediumDraft } from '../library/types';
 
+export function isOpticalCarrier(carrierId: string) {
+  return ['cd', 'dvd', 'bd'].includes(carrierId);
+}
+
 export function physicalDiscCount(media: readonly { carrierId: string }[]): number {
-  return media.every(row => ['cd', 'dvd', 'bd'].includes(row.carrierId)) ? media.length : 0;
+  return media.every(row => isOpticalCarrier(row.carrierId)) ? media.length : 0;
 }
 
 export function releaseDiscCount(formats: MetadataRelease['formats']): number {

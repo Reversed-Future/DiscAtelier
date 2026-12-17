@@ -1,11 +1,11 @@
 /* Radii on a 120 mm CD: hole 7.5, clear hub 12, print 58, metal 59.5, edge 60 mm. */
 .audio-disc.has-artwork.has-disc-artwork { background: transparent; }
 /* Keep the edge ramp on the host while a printed layer fades out. */
-.audio-disc { --disc-aa: 0.75px; }
+.audio-disc, .disc-surface { --disc-aa: 0.75px; }
 @media (min-resolution: 1.5dppx) {
-  .audio-disc { --disc-aa: 0.5px; }
+  .audio-disc, .disc-surface { --disc-aa: 0.5px; }
 }
-.audio-disc-layer.printed .audio-disc-artwork {
+.audio-disc-layer.printed .audio-disc-artwork, .disc-surface .disc-print {
   /* Tuck the print under the two fixed bevels to hide the rotating PNG's cut edge. */
   mask-image: radial-gradient(circle closest-side,
     transparent calc(20% - var(--disc-aa)), #000 calc(20% + var(--disc-aa)),

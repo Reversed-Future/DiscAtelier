@@ -72,7 +72,7 @@ fn upgrading_pre_lyrics_media_keeps_bindings_and_can_back_up_an_override() {
     let db = Connection::open(root.join("library.sqlite3")).unwrap();
     db.execute_batch(
         "ALTER TABLE local_media DROP COLUMN lyrics_path;
-         DELETE FROM schema_migrations WHERE version=26;
+         DELETE FROM schema_migrations WHERE version>=26;
          PRAGMA user_version=25;",
     )
     .unwrap();

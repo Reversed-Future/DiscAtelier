@@ -4,8 +4,16 @@ use rusqlite::{params, Transaction};
 
 /// The editor supplies the final media order. Never infer a move from a title or a carrier.
 pub fn sync(tx: &Transaction<'_>, request: &UpdateEdition) -> Result<(), AppError> {
-    let edition = &request.edition_id;
-    let media = &request.edition.media;
+    sync_faces(tx, &request.edition_id, &request.edition, request.disc_faces.as_deref())
+}
+
+pub(crate) fn sync_faces(
+    tx: &Transaction<'_>,
+    edition: &str,
+    draft: &discatelier_domain::EditionDraft,
+    faces: Option<&[Option<DiscFace>]>,
+) -> Result<(), AppError> {
+    let media = &draft.media;
     let mut statement = tx
         .prepare("SELECT asset_id FROM edition_discs WHERE edition_id=?1")
         .map_err(db_error)?;
@@ -14,7 +22,7 @@ pub fn sync(tx: &Transaction<'_>, request: &UpdateEdition) -> Result<(), AppErro
         .map_err(db_error)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(db_error)?;
-    let Some(faces) = &request.disc_faces else {
+    let Some(faces) = faces else {
         if !old.is_empty() {
             let mut slots = tx
                 .prepare("SELECT carrier_id FROM media WHERE edition_id=?1 ORDER BY position")
@@ -37,8 +45,8 @@ pub fn sync(tx: &Transaction<'_>, request: &UpdateEdition) -> Result<(), AppErro
         .map_err(db_error)?;
     for (index, face) in faces.iter().enumerate() {
         let Some(face) = face else { continue };
-        if media[index].carrier_id != "cd" {
-            return Err(AppError::new("invalid_disc", "只能为 CD 保存碟面。"));
+        if !matches!(media[index].carrier_id.as_str(), "cd" | "bd" | "dvd") {
+            return Err(AppError::new("invalid_disc", "仅 CD、BD 和 DVD 支持保存碟面。"));
         }
         let id = match face {
             DiscFace::Keep { asset_id } if old.contains(asset_id) => asset_id.clone(),
@@ -59,6 +67,7 @@ pub fn sync(tx: &Transaction<'_>, request: &UpdateEdition) -> Result<(), AppErro
     for id in old {
         tx.execute(
             "DELETE FROM assets WHERE id=?1
+            AND NOT EXISTS(SELECT 1 FROM archive_photos WHERE asset_id=?1)
             AND NOT EXISTS(SELECT 1 FROM edition_discs WHERE asset_id=?1)
             AND NOT EXISTS(SELECT 1 FROM editions WHERE cover_asset_id=?1)",
             [id],

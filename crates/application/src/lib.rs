@@ -1,5 +1,7 @@
 use discatelier_contracts::*;
 pub mod ordering;
+mod archives;
+pub use archives::ArchiveRepository;
 mod local_media;
 pub use local_media::MediaRepository;
 pub mod purchase_rates;

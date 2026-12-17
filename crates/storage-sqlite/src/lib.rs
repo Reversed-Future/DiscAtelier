@@ -1,3 +1,4 @@
+mod archives;
 mod artwork;
 mod local_media;
 pub mod media_relocation;

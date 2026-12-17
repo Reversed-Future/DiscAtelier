@@ -24,6 +24,55 @@ fn metadata() -> VideoMetadata {
     serde_json::from_value(json!({"work":{"source":"bangumi","externalId":311,"title":"作品","originalTitle":"原名","summary":"作品简介","premiereDate":"2010-01-01","posterUrl":"","episodeCount":12,"genres":["动画"],"people":[{"name":"人员","role":"导演"}]},"physical":{"territory":"日本","releaseDate":"2011-02-03","volume":"第1卷","includedContent":"第1–2集","packaging":"附小册子"}})).unwrap()
 }
 #[test]
+fn video_faces_survive_reopen_and_follow_the_remaining_disc() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let dir = directory();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let mut draft = request();
+    draft.edition.as_mut().unwrap().media = serde_json::from_value(json!([
+        {"carrierId":"bd","label":"本编"}, {"carrierId":"dvd","label":"花絮"}
+    ])).unwrap();
+    service.create_video_with_content(draft, metadata(), None).unwrap();
+    let item = service.list(query()).unwrap().copies.remove(0);
+    let png = |bytes: &[u8]| format!("data:image/png;base64,{}", STANDARD.encode(bytes));
+    let bd = png(include_bytes!("../../../apps/desktop/src-tauri/icons/32x32.png"));
+    let dvd = png(include_bytes!("../../../apps/desktop/src-tauri/icons/128x128.png"));
+    let mut update = UpdateEdition {
+        disc_faces: Some(vec![
+            Some(DiscFace::Replace { data_url: bd.clone() }),
+            Some(DiscFace::Replace { data_url: dvd.clone() }),
+        ]),
+        purchases: vec![],
+        request_id: uuid::Uuid::new_v4().to_string(),
+        edition_id: item.edition_id,
+        expected_revision: item.edition_revision,
+        edition: item.edition,
+        cover: CoverChange::Keep,
+        model: ModelChange::Keep,
+    };
+    service.update_video_with_content(update.clone(), metadata(), None).unwrap();
+    drop(service);
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let saved = service.list(query()).unwrap().copies.remove(0);
+    assert_eq!(saved.disc_assets.len(), 2);
+    for (i, expected) in [bd, dvd].into_iter().enumerate() {
+        let face = &saved.disc_assets[i];
+        assert_eq!(face.disc_index as usize, i + 1);
+        assert_eq!(service.cover(face.asset_id.clone()).unwrap(), expected);
+    }
+    let id = saved.disc_assets[1].asset_id.clone();
+    update.edition.media.remove(0);
+    update.disc_faces = Some(vec![Some(DiscFace::Keep { asset_id: id.clone() })]);
+    update.request_id = uuid::Uuid::new_v4().to_string();
+    update.expected_revision = saved.edition_revision;
+    service.update_video_with_content(update, metadata(), None).unwrap();
+    let moved = service.list(query()).unwrap().copies.remove(0);
+    assert_eq!(moved.disc_assets.len(), 1);
+    assert_eq!(moved.disc_assets[0].disc_index, 1);
+    assert_eq!(moved.disc_assets[0].asset_id, id);
+}
+
+#[test]
 fn physical_disc_contents_share_the_video_transaction_and_remain_separate_from_the_work() {
     let dir = directory();
     let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
@@ -550,6 +599,28 @@ fn optional_chapter_links_roundtrip_restore_and_validation() {
         connection
             .pragma_query_value::<i64, _>(None, "user_version", |row| row.get(0))
             .unwrap(),
-        26
+        27
     );
+}
+
+#[test]
+fn creation_keeps_physical_drafts_with_their_disc_index() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let dir = directory();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let mut input = request();
+    let image = format!("data:image/png;base64,{}", STANDARD.encode(include_bytes!(
+        "../../../apps/desktop/src-tauri/icons/32x32.png"
+    )));
+    input.physical = Some(serde_json::from_value(serde_json::json!({
+        "discFaces":[{"action":"replace","dataUrl":image}],
+        "accessories":[{"id":uuid::Uuid::new_v4().to_string(),"photos":[{"dataUrl":image}],
+            "details":{"condition":"","notes":"","record":{"type":"accessory","kind":"card",
+                "name":"","expected":1,"quantity":1,"state":"complete","shared":false}}}]
+    })).unwrap());
+    service.create_video(input, metadata()).unwrap();
+    let item = service.list(query()).unwrap().copies.remove(0);
+    assert_eq!(item.disc_assets.len(), 1);
+    assert_eq!(item.disc_assets[0].disc_index, 1);
+    assert!(service.archive(&item.id).unwrap().entries[0].photos[0].asset_id.is_some());
 }

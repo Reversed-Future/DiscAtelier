@@ -351,6 +351,7 @@ fn add(host: &ToolHost, args: AddCollection) -> Result<PreparedAction, AppError>
         cover: cover.clone(),
         model: None,
         model_token: None,
+        physical: None,
     };
     Ok(wrap(
         "add",

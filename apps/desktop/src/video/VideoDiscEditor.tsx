@@ -1,5 +1,6 @@
-import { usePaneChange } from '../ui/usePaneChange';
-import { useState } from 'react';
+import { usePaneTransition } from '../ui/usePaneTransition';
+import { useRef, useState } from 'react';
+import { DiscFaceField, type DiscFaceDraft } from '../forms/DiscFaceField';
 import type { Descriptor, EditionDraft, MediumDraft } from '../library/types';
 import type { EditionContent } from '../metadata/gateway';
 import { changeContentTracks } from '../metadata/creditTracks';
@@ -11,11 +12,12 @@ import { Select } from '../ui/Select';
 import { changeVideoMedia, videoDiscPages } from './physicalContents';
 
 interface Props {
+  discFaces?: DiscFaceDraft;
   focusDisc?: number; edition: EditionDraft; carriers: Descriptor[]; content: EditionContent;
-  onEdition(value: EditionDraft): void; onContent(value: EditionContent): void;
+  onEdition(value: EditionDraft, removedIndex?: number): void; onContent(value: EditionContent): void;
 }
 
-export function VideoDiscEditor({ edition, carriers, content, onEdition, onContent, focusDisc }: Props) {
+export function VideoDiscEditor({ edition, carriers, content, onEdition, onContent, focusDisc, discFaces }: Props) {
   const [importing, setImporting] = useState(false);
   const [active, setActive] = useState<number | null>(focusDisc ?? 1);
   const pages = videoDiscPages(content.tracks, edition);
@@ -23,7 +25,8 @@ export function VideoDiscEditor({ edition, carriers, content, onEdition, onConte
   const medium = number ? edition.media[number - 1] : null;
   const page = pages.find(page => (page.number ?? null) === number);
   const entries = page?.entries;
-  const body = usePaneChange<HTMLDivElement>(number);
+  const body = useRef<HTMLDivElement>(null);
+  const switchDisc = usePaneTransition(body);
   function renameDisc(label: string) {
     if (!number) return;
     if (page?.titleEntry) {
@@ -34,7 +37,7 @@ export function VideoDiscEditor({ edition, carriers, content, onEdition, onConte
   }
   function setMedia(media: MediumDraft[], removed?: number) {
     if (content.tracks.length) onContent(changeVideoMedia(content, edition, media, removed));
-    onEdition({ ...edition, media });
+    onEdition({ ...edition, media }, removed === undefined ? undefined : removed - 1);
   }
   function addDisc() {
     setMedia([...edition.media, { carrierId: 'bd', label: '' }]);
@@ -47,8 +50,8 @@ export function VideoDiscEditor({ edition, carriers, content, onEdition, onConte
     <p className="setting-hint">按这套发行实际附带的碟片填写。本编、特典影像和附赠 CD 可以分别记录。</p>
     <nav className="disc-tabs" aria-label="选择实体碟片" role="tablist">{pages.map(page => <button type="button" key={page.key}
       role="tab" aria-selected={number === (page.number ?? null)}
-      onClick={() => setActive(page.number ?? null)}>{page.number ? `Disc ${page.number} · ${page.name}` : '未分盘'}</button>)}</nav>
-    <div ref={body}>
+      onClick={() => switchDisc(number !== (page.number ?? null), () => setActive(page.number ?? null))}>{page.number ? `Disc ${page.number} · ${page.name}` : '未分盘'}</button>)}</nav>
+    <div ref={body} className="video-disc-body">
     {medium && number && <>
       <button type="button" className="text-button" onClick={() => setImporting(true)}>从光驱导入</button>
       {importing && <OpticalDiscImporter target={`Disc ${number} · ${page?.name || medium.label}`} occupied={!!entries?.length} onClose={() => setImporting(false)} onApply={(source, mode) => {
@@ -61,6 +64,7 @@ export function VideoDiscEditor({ edition, carriers, content, onEdition, onConte
         <label>盘名<input aria-label="盘名" maxLength={200} placeholder="例如：本编、特典映像或原声 CD" value={page?.titleEntry?.source.title || medium.label}
           onChange={e => renameDisc(e.target.value)}/></label>
       </div>
+      {discFaces && <DiscFaceField key={number} media={edition.media} index={number - 1} {...discFaces}/>}
       {edition.media.length > 1 && <button type="button" className="text-button" disabled={!!entries?.length}
         title={entries?.length ? '请先移走或移除这张碟片的内容' : undefined} onClick={() => {
           setMedia(edition.media.filter((_, i) => i !== number - 1), number);

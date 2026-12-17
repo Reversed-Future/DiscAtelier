@@ -5,7 +5,7 @@ import type { VideoMetadata } from '../video/gateway';
 import { videoWorks } from '../video/sources';
 import { partIssue } from '../video/parts';
 
-export type EditorPage = 'edition' | 'discs' | 'content' | 'model' | 'purchase';
+export type EditorPage = 'edition' | 'discs' | 'content' | 'model' | 'accessories' | 'purchase';
 export interface FieldIssue { page: EditorPage; message: string; selector: string; disc?: number; work?: number }
 
 export function editionIssue(edition: EditionDraft, carriers: Descriptor[], video: VideoMetadata): FieldIssue | null {

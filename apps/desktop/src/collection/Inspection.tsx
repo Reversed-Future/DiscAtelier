@@ -20,6 +20,8 @@ import { formatPrice } from '../library/money';
 import { Modal } from '../ui/Modal';
 import { Icon } from '../ui/Icon';
 import '../ui/paneSwitch.css';
+import { useArchiveVisible } from './archive/visibility';
+import { CollectionArchive } from './archive/CollectionArchive';
 import { copyAction, setContextActions } from '../ui/contextActions';
 import { EditionContents } from './EditionContents';
 import { useEditionContent } from './useEditionContent';
@@ -40,7 +42,11 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
 }) {
   const [neteaseOpen, setNeteaseOpen] = useState(false);
   const [chapterBusy, setChapterBusy] = useState(false);
+  const showArchive = useArchiveVisible();
   const [tab, setTab] = useState('metadata');
+  useLayoutEffect(() => {
+    if (!showArchive && tab === 'archive') setTab('metadata');
+  }, [showArchive, tab]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [localOpen, setLocalOpen] = useState(false);
   const editionContent = useEditionContent(item);
@@ -73,7 +79,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
     preferredKey: discState.preferred?.key, show: setChapterDisc,
   } : undefined} state={editionContent} albums={supplement.value} links={supplement.links} bindings={supplement.bindings} item={item} player={player}/>;
   const content = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { content.current?.querySelector(':scope > :not([inert])')?.scrollTo(0, 0); }, [tab, part?.id]);
+  useLayoutEffect(() => { if (tab !== 'archive') content.current?.querySelector(':scope > :not([inert])')?.scrollTo(0, 0); }, [tab, part?.id]);
   const fields = [
     ['版本', item.edition.editionLabel],
     ['自定义标签', item.edition.tags?.join('、') ?? ''],
@@ -104,6 +110,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
           <button className={tab === 'tracks' ? 'active' : ''} onClick={() => setTab('tracks')}>{isVideo ? '章节' : '曲目'}</button>
           {isVideo && <button className={tab === 'characters' ? 'active' : ''} onClick={() => setTab('characters')}>角色</button>}
           {isVideo && <button className={tab === 'gallery' ? 'active' : ''} onClick={() => setTab('gallery')}>图库</button>}
+          {showArchive && <button className={tab === 'archive' ? 'active' : ''} onClick={() => setTab('archive')}>实体</button>}
           <button className={tab === 'purchase' ? 'active' : ''} onClick={() => setTab('purchase')}>购入</button>
         </nav>
         <div ref={content} className="inspection-tab-content pane-stack persistent-pages" data-tab={tab}>
@@ -115,6 +122,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
           <div className="inspection-tracks-page" inert={tab !== 'tracks'}>{isVideo ? <CollectionVideoChapters key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} enabled={tab === 'tracks'} physical={trackContent} hasPhysical={discState.discs.length > 0 || item.edition.media.length > 1 || !!editionContent.content?.tracks.length} onSaved={onSaved} onBusy={setChapterBusy} player={player}/> : trackContent}</div>
           {isVideo && <div inert={tab !== 'characters'}><CollectionVideoCharacters key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} onSaved={onSaved} onBusy={setChapterBusy}/></div>}
           {isVideo && <div inert={tab !== 'gallery'}><CollectionVideoGallery key={`${item.editionId}:${item.editionRevision}:${works.length}:${part?.id || 'merged'}`} item={item} metadata={metadata} sourceKeys={part?.sourceKeys} enabled={tab === 'gallery'} onSaved={onSaved} onBusy={setChapterBusy}/></div>}
+          {showArchive && <div inert={tab !== 'archive'}><CollectionArchive key={item.id+':'+item.editionRevision} item={item} enabled={tab === 'archive'}/></div>}
           <div inert={tab !== 'purchase'}><dl className="metadata">{purchaseFields.map(([key, value]) =>
             <div key={key} onContextMenu={event => setContextActions(event, [
               copyAction(`复制${key}`, value || ''),

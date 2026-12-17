@@ -59,6 +59,7 @@ fn request() -> ImportCopy {
             },
             model: None,
             model_token: None,
+            physical: None,
             cover: None,
             existing_edition_id: None,
             expected_revision: None,
@@ -515,6 +516,7 @@ fn replacing_discogs_source_is_atomic_and_preserves_collection_and_supplements()
         cover: None,
         model: None,
         model_token: None,
+        physical: None,
     };
     service.create(duplicate).unwrap();
     let mut edition = first.edition.clone();
@@ -676,4 +678,26 @@ fn discogs_reimport_and_restore_keep_both_independent_editions() {
     assert!(service.supplement(&second.edition_id).unwrap().is_none());
     let backup = service.backup().unwrap();
     assert_eq!(service.prepare_restore(backup).unwrap().editions, 2);
+}
+
+#[test]
+fn creation_keeps_physical_drafts_with_their_disc_index() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let dir = directory();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let mut input = request();
+    let image = format!("data:image/png;base64,{}", STANDARD.encode(include_bytes!(
+        "../../../apps/desktop/src-tauri/icons/32x32.png"
+    )));
+    input.request.physical = Some(serde_json::from_value(serde_json::json!({
+        "discFaces":[null,{"action":"replace","dataUrl":image}],
+        "accessories":[{"id":uuid::Uuid::new_v4().to_string(),"photos":[{"dataUrl":image}],
+            "details":{"condition":"","notes":"","record":{"type":"accessory","kind":"card",
+                "name":"","expected":1,"quantity":1,"state":"complete","shared":false}}}]
+    })).unwrap());
+    service.import_copy(input).unwrap();
+    let item = service.list(query("")).unwrap().copies.remove(0);
+    assert_eq!(item.disc_assets.len(), 1);
+    assert_eq!(item.disc_assets[0].disc_index, 2);
+    assert!(service.archive(&item.id).unwrap().entries[0].photos[0].asset_id.is_some());
 }

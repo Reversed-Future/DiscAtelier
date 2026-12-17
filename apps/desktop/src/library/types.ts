@@ -26,7 +26,12 @@ export interface LibrarySnapshot {
   copies: LibraryCopy[]; categories: Descriptor[]; carriers: Descriptor[];
   amounts: Record<string, string>; ownedCount: number; mediumCount: number; unpricedCount: number;
 }
+export interface PhysicalDraft {
+  discFaces?: (DiscFace | null)[];
+  accessories: import('../collection/archive/records').Entry[];
+}
 export interface CreateCopy {
+  physical?: PhysicalDraft;
   requestId: string; edition: EditionDraft | null; existingEditionId: string | null; copy: CopyDraft;
   cover: string | null; model: string | null; modelToken?: string | null;
 }

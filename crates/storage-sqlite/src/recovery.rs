@@ -138,6 +138,7 @@ pub fn prepare(
         .map_err(db_error)?;
     crate::trash::expire(&mut staged)?;
     crate::models::validate_stored(&staged)?;
+    crate::archives::validate_stored(&staged)?;
     if version < 20 {
         // Older snapshots never owned the separate file links. Keep matching local copy IDs.
         crate::local_media::inherit_links(live, &mut staged)?;

@@ -12,7 +12,7 @@ import type { CoverChange, Descriptor, DiscFace, EditionDraft, LibraryCopy } fro
 import { library, errorMessage } from '../library/gateway';
 import { Modal } from '../ui/Modal';
 import { CoverField } from './CoverField';
-import { DiscFaceField } from './DiscFaceField';
+import { alignDiscFaces } from './alignDiscFaces';
 import { useModelDraft } from '../models/useModelDraft';
 import { ModelField } from '../models/ModelField';
 import { modelChangeRequest } from '../models/assets';
@@ -56,10 +56,7 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
   const [facesChanged, setFacesChanged] = useState(false);
   function changeEdition(next: EditionDraft, removedIndex?: number) {
     if (next.media !== edition.media) {
-      setFaces(previous => next.media.map((medium, i) => {
-        const from = removedIndex !== undefined && i >= removedIndex ? i + 1 : i;
-        return medium.carrierId === 'cd' ? previous[from] ?? null : null;
-      }));
+      setFaces(previous => alignDiscFaces(previous, next.media, removedIndex));
     }
     setEdition(next);
   }
@@ -116,7 +113,7 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
         </div></>}>{identity}</EditionIdentity>}
       </> : page === 'discs' || page === 'content' ? <EditionDetails page={page} edition={edition} carriers={carriers} onEdition={changeEdition}
         content={content.value} onContent={content.change} metadata={videoDraft} onMetadata={changeVideo} onBusy={setReading} focusDisc={navigation.target.disc} focusWork={navigation.target.work}
-        discFaces={<DiscFaceField media={edition.media} faces={faces} onChange={next => { setFaces(next); setFacesChanged(true); }}/>}/>
+        discFaces={{ faces, onBusy: setReading, onChange: next => { setFaces(next); setFacesChanged(true); } }}/>
         : <ModelField value={model} title={item.modelTitle} assetId={item.modelAssetId} actionsHost={modelActionsHost} onChange={setModel} onBusy={setReading} disabled={locked}/>}
       </fieldset>}
       {showPurchase && <fieldset hidden={page !== 'purchase'} disabled={busy || reading}>

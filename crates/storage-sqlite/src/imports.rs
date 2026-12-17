@@ -78,6 +78,7 @@ pub fn create(
         cover: request.cover.clone(),
         model: request.model.clone(),
         model_token: request.model_token.clone(),
+        physical: request.physical.clone(),
     };
     let id = writes::insert_copy(&transaction, &create, prepared)?;
     if current.is_none() {

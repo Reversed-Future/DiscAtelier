@@ -11,6 +11,7 @@ export const settingsGroups = [
     { id: 'data', label: '收藏数据', icon: 'archive', sections: [
       { id: 'backups', label: '存储与备份', keywords: '数据位置 目录 路径 创建 恢复 收藏 封面 模型 整库搬家 迁移包 导出 导入 媒体文件重定位 盘符' },
       { id: 'tags', label: '自定义标签', keywords: '管理 创建 新建 重命名 删除 音乐 影片 版本 多标签默认匹配方式 匹配任一 全部匹配 OR AND' },
+      { id: 'archives', label: '实体', keywords: '碟片 碟面 特典与附件 档案 腰封 歌词本 生写真 海报 外盒 照片 品相 详情 显示 隐藏' },
       { id: 'trash', label: '最近删除', keywords: '回收站 还原 恢复 清空 永久删除 30 天' },
       { id: 'logs', label: '诊断日志', keywords: '报错 复制 导出 查看 搜索 错误 警告 log' },
     ] },

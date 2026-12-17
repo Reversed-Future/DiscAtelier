@@ -6,6 +6,8 @@ mod recently_deleted;
 mod bluray;
 mod bundled_runtime;
 mod cd_metadata;
+mod archives;
+mod accessory_mask;
 mod commands;
 mod cover_export;
 mod credentials;
@@ -367,6 +369,12 @@ fn main() {
             commands::library_backup,
             commands::library_update_edition,
             commands::library_content_save,
+            accessory_mask::accessory_model_ready,
+            accessory_mask::accessory_model_download,
+            accessory_mask::accessory_mask,
+            archives::library_archive,
+            archives::library_archive_names,
+            archives::library_archive_save,
             commands::library_cover,
             cover_export::library_export_cover,
             cover_export::library_export_image,

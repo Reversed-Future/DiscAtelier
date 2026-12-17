@@ -8,6 +8,7 @@ fn request() -> CreateCopy {
     CreateCopy {
         model: None,
         model_token: None,
+        physical: None,
         cover: None,
         request_id: Uuid::new_v4().to_string(),
         existing_edition_id: None,

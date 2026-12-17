@@ -35,6 +35,8 @@ pub struct ImportCopyRequest {
     pub model: Option<String>,
     #[serde(default)]
     pub model_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub physical: Option<crate::PhysicalDraft>,
     pub existing_edition_id: Option<String>,
     pub expected_revision: Option<i64>,
 }

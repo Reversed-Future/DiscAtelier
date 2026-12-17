@@ -32,6 +32,7 @@ pub fn prepare_collection(
             cover,
             model: None,
             model_token: None,
+            physical: None,
             existing_edition_id: None,
             expected_revision: None,
         },

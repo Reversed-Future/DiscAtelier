@@ -1,3 +1,7 @@
+import { alignDiscFaces } from './alignDiscFaces';
+import { DraftAccessories } from '../collection/archive/DraftAccessories';
+import { useArchiveVisible } from '../collection/archive/visibility';
+import type { Entry } from '../collection/archive/records';
 import { leave } from '../ui/motion';
 import { LoadingButton } from '../ui/LoadingIndicator';
 import { EditionIdentity } from './EditionIdentity';
@@ -9,7 +13,7 @@ import { video, emptyVideo } from '../video/gateway';
 import { emptyEditionContent } from './useContentDraft';
 import { VideoFields } from '../video/VideoFields';
 import { useRef, useState } from 'react';
-import type { CoverChange, Descriptor, EditionDraft, LibraryCopy } from '../library/types';
+import type { CoverChange, Descriptor, DiscFace, EditionDraft, LibraryCopy } from '../library/types';
 import { emptyCopy } from '../library/types';
 import { library, errorMessage } from '../library/gateway';
 import { validatePurchase } from './purchase/validatePurchase';
@@ -45,6 +49,13 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
     catalogNumber: '',
     media: [{ carrierId: categoryId === 'music' ? 'cd' : 'bd', label: '' }],
   });
+  const [faces, setFaces] = useState<(DiscFace | null)[]>(() => edition.media.map(() => null));
+  const [accessories, setAccessories] = useState<Entry[]>([]);
+  const showAccessories = useArchiveVisible() || accessories.length > 0 || tab === 'accessories';
+  function changeEdition(next: EditionDraft, removedIndex?: number) {
+    if (next.media !== edition.media) setFaces(previous => alignDiscFaces(previous, next.media, removedIndex));
+    setEdition(next);
+  }
   const [discContent, setDiscContent] = useState(emptyEditionContent);
   const [videoDraft, setVideoDraft] = useState(emptyVideo);
   const [copy, setCopy] = useState(emptyCopy);
@@ -101,10 +112,11 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
       }
     }
   }
-  const identity = <EditionFields value={edition} onChange={setEdition} categories={categories}/>;
+  const identity = <EditionFields value={edition} onChange={changeEdition} categories={categories}/>;
   return <><Modal title={existing ? '再收一套' : isVideo ? '添加影片版本' : '添加音乐版本'} onClose={onClose} busy={locked} loading={reading || retryingCover} wide className="editor-panel">
-    {!existing && <EditionTabs page={tab} video={isVideo} purchase disabled={locked} onChange={navigate}/>}
+    {(!existing || showAccessories) && <EditionTabs copyOnly={!!existing} accessories={showAccessories} page={tab} video={isVideo} purchase disabled={locked} onChange={navigate}/>}
     <form className="editor-form" ref={navigation.form} onChange={navigation.clear} noValidate onSubmit={async event => {
+      if (event.target !== event.currentTarget) return;
       const dialog = event.currentTarget.closest('dialog');
       event.preventDefault();
       if (locked) return;
@@ -119,12 +131,14 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
         const modelToken = !existing && model.action === 'prepared' ? model.token : null;
         const neteaseAlbumId = !existing && !isVideo ? music?.albumId || null : null;
         const source = duplicate || (!isVideo ? imported : null);
-        const payload = JSON.stringify({ edition, purchase, coverData, modelToken, existingEditionId: existing?.editionId, token: source?.token, neteaseAlbumId, videoDraft, discContent, bundle: bundle.map(entry => entry.id) });
+        const discFaces = !existing && faces.some(Boolean) ? faces : undefined;
+        const physical = discFaces || accessories.length ? { discFaces, accessories } : undefined;
+        const payload = JSON.stringify({ physical, edition, purchase, coverData, modelToken, existingEditionId: existing?.editionId, token: source?.token, neteaseAlbumId, videoDraft, discContent, bundle: bundle.map(entry => entry.id) });
         if (payload !== attempt.current.payload) attempt.current = { payload, requestId: crypto.randomUUID() };
         setBusy(true); setError('');
-        const manualRequest = { requestId: attempt.current.requestId, edition: existing ? null : edition, existingEditionId: existing?.editionId || null, copy: purchase, cover: coverData, model: null, modelToken };
+        const manualRequest = { requestId: attempt.current.requestId, edition: existing ? null : edition, existingEditionId: existing?.editionId || null, copy: purchase, cover: coverData, model: null, physical, modelToken };
         const id = source
-          ? await discogs.importCopy({ requestId: attempt.current.requestId, token: source.token, edition: displayEdition, copy: purchase, cover: coverData, model: null, modelToken,
+          ? await discogs.importCopy({ requestId: attempt.current.requestId, token: source.token, edition: displayEdition, copy: purchase, cover: coverData, model: null, physical, modelToken,
             existingEditionId: existing?.editionId || null, expectedRevision: existing?.editionRevision || null, neteaseAlbumId }, existing ? null : discContent)
           : existing ? await library.create(manualRequest)
           : isVideo ? await video.create(manualRequest, videoDraft, discContent.tracks.length ? discContent : null)
@@ -148,7 +162,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
       </p>}
       <fieldset key={tab} disabled={locked}>
       {tab === 'edition' ? isVideo
-        ? <VideoFields value={videoDraft} onChange={setVideoDraft} edition={edition} onEdition={setEdition} cover={cover} onCover={setCover} onBusy={setReading}>{identity}</VideoFields>
+        ? <VideoFields value={videoDraft} onChange={setVideoDraft} edition={edition} onEdition={changeEdition} cover={cover} onCover={setCover} onBusy={setReading}>{identity}</VideoFields>
         : <EditionIdentity artwork={<>
           <CoverField edition={edition} value={cover} onChange={setCover} onBusy={setReading} remoteCover={music ? {label: '使用网易云封面', load: () => netease.albumCover(music.albumId)} : undefined}/>
           <div className="edition-import-tools"><h3>导入资料</h3>
@@ -157,8 +171,9 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
             <button type="button" className="text-button" onClick={() => setScanning(true)}>手机扫条码</button>
             {music && <><span className="form-note">{music.title}</span><button type="button" className="text-button" onClick={() => setMusic(null)}>解除网易云关联</button></>}
           </div></>}>{identity}</EditionIdentity>
-        : tab === 'discs' || tab === 'content' ? <EditionDetails page={tab} edition={edition} carriers={carriers} onEdition={setEdition}
+        : tab === 'discs' || tab === 'content' ? <EditionDetails discFaces={{faces, onChange: setFaces, onBusy: setReading}} page={tab} edition={edition} carriers={carriers} onEdition={changeEdition}
           content={discContent} onContent={setDiscContent} metadata={videoDraft} onMetadata={setVideoDraft} onBusy={setReading} focusDisc={navigation.target.disc} focusWork={navigation.target.work}/>
+        : tab === 'accessories' ? <DraftAccessories entries={accessories} onChange={setAccessories} copyOnly={!!existing}/>
         : tab === 'model' ? <ModelField value={model} actionsHost={modelActionsHost} onChange={setModel} onBusy={setReading} disabled={busy || reading}/> : <PurchaseFields value={copy} amount={amount} setAmount={setAmount} onChange={setCopy} title={displayEdition.title} creator={displayEdition.creator} onBusy={setReading}
         afterDate={<BundlePicker value={bundle} onChange={setBundle}/>}/>}
       </fieldset>
@@ -169,7 +184,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
   {sourceOpen && <DiscogsReplacement edition={edition} onClose={() => setSourceOpen(false)} onApply={({preview, content}) => {
     if (preview.existing) { setDuplicate(preview); navigation.navigate('purchase'); }
     else {
-      setImported(preview); setEdition(current => ({ ...preview.edition, tags: current.tags })); setDiscContent(content);
+      setImported(preview); changeEdition({ ...preview.edition, tags: edition.tags }); setDiscContent(content);
       if (preview.cover) setCover({action: 'replace', dataUrl: preview.cover});
       setCoverWarning(preview.coverError || ''); navigate('edition');
     }

@@ -46,6 +46,7 @@ pub(crate) fn remove_copy(transaction: &Transaction<'_>, id: &str) -> Result<(),
          FROM recently_deleted d JOIN copies c ON c.id=d.copy_id JOIN editions e ON e.id=c.edition_id WHERE c.id=?1",
         [id], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))
     ).map_err(db_error)?;
+    crate::archives::purge(transaction, id)?;
     transaction
         .execute("DELETE FROM purchases WHERE copy_id=?1", [id])
         .map_err(db_error)?;
@@ -125,6 +126,7 @@ fn delete_edition(
         transaction
             .execute(
                 "DELETE FROM assets WHERE id=?1
+            AND NOT EXISTS(SELECT 1 FROM archive_photos WHERE asset_id=?1)
                  AND NOT EXISTS(SELECT 1 FROM editions WHERE cover_asset_id=?1)
                  AND NOT EXISTS(SELECT 1 FROM edition_discs WHERE asset_id=?1)",
                 [id],
@@ -135,6 +137,7 @@ fn delete_edition(
         transaction
             .execute(
                 "DELETE FROM assets WHERE id=?1
+            AND NOT EXISTS(SELECT 1 FROM archive_photos WHERE asset_id=?1)
                  AND NOT EXISTS(SELECT 1 FROM edition_discs WHERE asset_id=?1)
                  AND NOT EXISTS(SELECT 1 FROM editions WHERE cover_asset_id=?1)",
                 [id],

@@ -11,6 +11,7 @@ import { PlaybackSettings } from '../optical/PlaybackSettings';
 import { IntegrationSettings } from '../integrations/IntegrationSettings';
 import { ExchangeSettings } from '../exchange/ExchangeSettings';
 import { EqualizerSettings } from '../playback/EqualizerSettings';
+import { ArchiveSettings } from './ArchiveSettings';
 import { TagSettings } from './TagSettings';
 import type { TagMatchMode } from '../library/types';
 import { RecentlyDeleted } from './RecentlyDeleted';
@@ -50,6 +51,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
 
   function controls() {
     switch (section) {
+      case 'archives': return <ArchiveSettings/>;
       case 'tags': return <TagSettings onBusy={setBusy} onChanged={onTagChanged} onModeChange={onTagMatchModeChange}/>;
       case 'trash': return <RecentlyDeleted onBusy={setBusy} onRecovered={onRecovered}/>;
       case 'window': return <WindowSettings/>;

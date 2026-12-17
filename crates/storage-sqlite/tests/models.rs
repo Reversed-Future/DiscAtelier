@@ -30,6 +30,7 @@ fn request() -> CreateCopy {
         cover: None,
         model: Some(model()),
         model_token: None,
+        physical: None,
         edition: Some(EditionDraft {
             tags: Vec::new(),
             category_id: "music".into(),
@@ -85,6 +86,7 @@ fn models_are_shared_idempotent_and_restored_after_removal() {
         edition: None,
         model: None,
         model_token: None,
+        physical: None,
         ..request
     };
     service.create(duplicate).unwrap();

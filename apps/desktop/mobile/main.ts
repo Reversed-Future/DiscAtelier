@@ -98,7 +98,7 @@ async function connect(){
     info=await request('/api/session');
     if(!info)throw Error('连接信息缺失');
     element('connection').textContent='已连接';element('title').textContent=info.mode==='barcode'?'把条码带回收藏':'把图片传到电脑';
-    element('subtitle').textContent=info.mode==='barcode'?'拍清条码，核对数字，再交给电脑搜索。':`本次可传 ${info.maxImages} 张，AI 识别由你在电脑上确认。`;
+    element('subtitle').textContent=info.mode==='barcode'?'拍清条码，核对数字，再交给电脑搜索。':`本次可传 ${info.maxImages} 张，发送后在电脑查看。`;
     element(info.mode==='barcode'?'barcode-panel':'images-panel').hidden=false;
   }catch(e){element('connection').textContent='未连接';status(e instanceof Error?e.message:'无法连接，请确认同一 Wi-Fi 并重新扫码');}
   update();

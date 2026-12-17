@@ -176,6 +176,14 @@ pub(crate) fn insert_copy(
             ],
         )
         .map_err(db_error)?;
+    if let Some(physical) = &request.physical {
+        if let Some(faces) = &physical.disc_faces {
+            let draft = request.edition.as_ref().filter(|_| request.existing_edition_id.is_none())
+                .ok_or_else(|| AppError::new("invalid_disc", "同版副本沿用已有碟面，请在版本编辑中修改。"))?;
+            crate::discs::sync_faces(transaction, &edition_id, draft, Some(faces))?;
+        }
+        crate::archives::create_entries(transaction, &id, &edition_id, &physical.accessories)?;
+    }
     Ok(id)
 }
 pub fn update(connection: &mut Connection, request: &UpdateCopy) -> Result<String, AppError> {

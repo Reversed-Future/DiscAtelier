@@ -88,7 +88,7 @@ export function MobileReceive({ mode, maxImages = 6, onReceive, onClose }: {
       {connection && <div className="mobile-connection">
         <img className="mobile-qr" src={connection.qrDataUrl} alt="手机连接二维码"/>
         <strong role="status">{mode === 'barcode' && barcodeCount ? `已接收 ${barcodeCount} 个条码` : connected ? '手机已连接' : '等待手机连接'}</strong>
-        <p className="utility-copy">{mode === 'barcode' ? '手机可连续扫描条码；每扫一个都会更新电脑搜索框，关闭窗口结束。' : mode === 'disc' ? '手机拍下碟面并把照片发回电脑，随后在电脑上调整圆边和色彩。' : `选择或拍摄最多 ${maxImages} 张图片，发送后在电脑确认识别。`}</p>
+        <p className="utility-copy">{mode === 'barcode' ? '手机可连续扫描条码；每扫一个都会更新电脑搜索框，关闭窗口结束。' : mode === 'disc' ? '手机拍下碟面并把照片发回电脑，随后在电脑上调整圆边和色彩。' : `选择或拍摄最多 ${maxImages} 张图片，发送后在电脑查看。`}</p>
         <div className="mobile-connection-actions"><button type="button" className="text-button" onClick={() => {
           void navigator.clipboard.writeText(connection.url).then(() => setCopied(true)).catch(() => setError('复制失败，请使用二维码连接。'));
         }}>{copied ? '已复制' : '复制连接'}</button><button type="button" className="text-button" onClick={() => {

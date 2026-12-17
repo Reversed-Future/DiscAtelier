@@ -40,6 +40,7 @@ fn draft() -> CreateCopy {
         existing_edition_id: None,
         model: None,
         model_token: None,
+        physical: None,
         cover: Some(cover()),
         edition: Some(EditionDraft {
             tags: Vec::new(),
@@ -428,7 +429,7 @@ fn schema_thirteen_migrates_asset_limit_and_accepts_large_covers() {
         connection
             .pragma_query_value::<i64, _>(None, "user_version", |row| row.get(0))
             .unwrap(),
-        26
+        27
     );
     assert_eq!(
         connection
@@ -642,9 +643,11 @@ fn disc_faces_follow_media_edits_and_restore_atomically() {
     let keep = Some(DiscFace::Keep { asset_id: id.clone() });
     request.request_id = Uuid::new_v4().to_string();
     request.expected_revision = saved.edition_revision;
+    request.edition.media[1].carrier_id = "vinyl".into();
     request.disc_faces = Some(vec![None, keep.clone(), None]);
     assert_eq!(service.update_edition(request.clone()).unwrap_err().code, "invalid_disc");
     assert_eq!(indices(&service.list(query()).unwrap().copies[0]), [1, 3]);
+    request.edition.media[1].carrier_id = "bd".into();
     request.edition.media.remove(0);
     request.disc_faces = Some(vec![None, keep]);
     service.update_edition(request.clone()).unwrap();
@@ -659,4 +662,237 @@ fn disc_faces_follow_media_edits_and_restore_atomically() {
     let preview = service.prepare_restore(backup).unwrap();
     service.restore(preview.token).unwrap();
     assert_eq!(indices(&service.list(query()).unwrap().copies[0]), [1, 3]);
+}
+
+#[test]
+fn custom_accessory_names_follow_saved_records_across_editions_and_restarts() {
+    use serde_json::json;
+    let dir = directory();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    service.create(draft()).unwrap();
+    let first = service.list(query()).unwrap().copies.remove(0);
+    let mut another = draft();
+    let edition = another.edition.as_mut().unwrap();
+    edition.barcode = "00002".into();
+    edition.catalog_number = "Ab-02".into();
+    service.create(another).unwrap();
+    let other = service.list(query()).unwrap().copies.into_iter()
+        .find(|copy| copy.edition_id != first.edition_id).unwrap();
+    let change = |revision, name: &str, shared| {
+        serde_json::from_value(json!({
+            "copyId": first.id, "editionRevision": first.edition_revision,
+            "revision": revision, "remove": false,
+            "entry": {
+                "id": Uuid::new_v4().to_string(), "photos": [],
+                "details": {"condition":"good","notes":"private","record":{
+                    "type":"accessory","kind":"custom","name":name,"expected":4,
+                    "quantity":2,"state":"partial","shared":shared
+                }}
+            }
+        })).unwrap()
+    };
+    let saved = service.save_archive(change(0, " 签名票根 ", false)).unwrap();
+    assert_eq!(saved.custom_names, ["签名票根"]);
+    assert!(service.save_archive(change(0, "未保存", true)).is_err());
+    let saved = service.save_archive(change(1, "签名票根", true)).unwrap();
+    assert_eq!(saved.custom_names, ["签名票根"]);
+    drop(service);
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let archive = service.archive(&other.id).unwrap();
+    assert!(archive.entries.is_empty());
+    assert_eq!(serde_json::to_value(archive).unwrap()["customNames"], json!(["签名票根"]));
+    for (i, entry) in saved.entries.into_iter().enumerate() {
+        let after = service.save_archive(discatelier_contracts::ArchiveChange {
+            copy_id: first.id.clone(), edition_revision: first.edition_revision,
+            revision: 2 + i as i64, entry, remove: true,
+        }).unwrap();
+        assert_eq!(after.custom_names.is_empty(), i == 1);
+    }
+}
+
+#[test]
+fn copy_archives_share_only_defaults_and_restore_photographs() {
+    use discatelier_contracts::{ArchiveChange, ArchiveRecord};
+    use serde_json::json;
+    let dir = directory();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let mut request = draft();
+    request.cover = None;
+    service.create(request).unwrap();
+    let first = service.list(query()).unwrap().copies.remove(0);
+    let mut second = draft();
+    second.existing_edition_id = Some(first.edition_id.clone());
+    second.edition = None;
+    second.cover = None;
+    service.create(second).unwrap();
+    let other = service
+        .list(query())
+        .unwrap()
+        .copies
+        .into_iter()
+        .find(|c| c.id != first.id)
+        .unwrap();
+    let change = json!({"copyId":first.id,"revision":0,"editionRevision":1,"remove":false,
+      "entry":{"id":Uuid::new_v4().to_string(),
+        "details":{"condition":"good","notes":"one","record":{"type":"accessory","kind":"card","name":"A","expected":3,"quantity":2,"state":"partial","shared":true}},
+        "photos":[{"dataUrl":cover()}]}});
+    let saved = service
+        .save_archive(serde_json::from_value(change.clone()).unwrap())
+        .unwrap();
+    let photo = saved.entries[0].photos[0].asset_id.clone().unwrap();
+    assert!(service
+        .save_archive(serde_json::from_value(change).unwrap())
+        .is_err());
+    let mut default = service.archive(&other.id).unwrap().entries.remove(0);
+    assert!(
+        default.photos.is_empty()
+            && default.details.condition.is_empty()
+            && default.details.notes.is_empty()
+    );
+    let ArchiveRecord::Accessory {
+        state,
+        quantity,
+        expected,
+        ..
+    } = &mut default.details.record;
+    assert_eq!((*quantity, *expected, state.as_str()), (0, 3, "unknown"));
+    *state = "missing".into();
+    service
+        .save_archive(ArchiveChange {
+            copy_id: other.id.clone(),
+            revision: 1,
+            edition_revision: 1,
+            entry: default,
+            remove: false,
+        })
+        .unwrap();
+    let mut remove = ArchiveChange {
+        copy_id: first.id.clone(),
+        revision: 2,
+        edition_revision: 1,
+        entry: saved.entries[0].clone(),
+        remove: false,
+    };
+    remove.entry.photos[0].asset_id = None;
+    remove.entry.photos[0].data_url = Some("bad".into());
+    assert!(service.save_archive(remove).is_err());
+    let saved = service.archive(&first.id).unwrap();
+    assert_eq!(saved.revision, 2);
+    assert_eq!(saved.entries[0].details.notes, "one");
+    let backup = service.backup().unwrap();
+    service
+        .save_archive(ArchiveChange {
+            copy_id: first.id.clone(),
+            revision: 2,
+            edition_revision: 1,
+            entry: saved.entries[0].clone(),
+            remove: true,
+        })
+        .unwrap();
+    assert!(service.cover(photo.clone()).is_err());
+    assert_eq!(service.archive(&other.id).unwrap().entries.len(), 1);
+    let preview = service.prepare_restore(backup).unwrap();
+    service.restore(preview.token).unwrap();
+    let trash = |revision| discatelier_contracts::DeleteCopy {
+        request_id: Uuid::new_v4().to_string(),
+        id: first.id.clone(),
+        expected_revision: revision,
+    };
+    service.delete(trash(first.revision)).unwrap();
+    assert!(service.archive(&first.id).is_err());
+    let deletion = service.recently_deleted().unwrap().remove(0);
+    service.restore_deleted(&deletion.deletion_id).unwrap();
+    assert_eq!(service.cover(photo.clone()).unwrap(), cover());
+    assert_eq!(
+        service.archive(&first.id).unwrap().entries[0].photos.len(),
+        1
+    );
+    let restored = service.list(query()).unwrap().copies.into_iter()
+        .find(|copy| copy.id == first.id).unwrap();
+    service.delete(trash(restored.revision)).unwrap();
+    let deletion = service.recently_deleted().unwrap().remove(0);
+    service.purge_deleted(&[deletion.deletion_id]).unwrap();
+    assert!(service.cover(photo).is_err());
+    assert_eq!(service.archive(&other.id).unwrap().entries.len(), 1);
+}
+
+#[test]
+fn accessory_display_is_separate_from_originals_and_reversible() {
+    use discatelier_contracts::ArchiveChange;
+    use serde_json::json;
+    let dir = directory();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let mut request = draft();
+    request.cover = None;
+    service.create(request).unwrap();
+    let first = service.list(query()).unwrap().copies.remove(0);
+    let display = format!("data:image/png;base64,{}", STANDARD.encode(include_bytes!(
+        "../../../apps/desktop/src-tauri/icons/128x128.png"
+    )));
+    let edit = json!({"copyId":first.id,"revision":0,"editionRevision":1,"remove":false,
+      "entry":{"id":Uuid::new_v4().to_string(),
+        "details":{"condition":"good","notes":"","record":{"type":"accessory","kind":"card","name":"A","expected":1,"quantity":1,"state":"complete","shared":false}},
+        "photos":vec![json!({"dataUrl":cover()});12],"display":{"dataUrl":display}}});
+    let saved = service.save_archive(serde_json::from_value(edit).unwrap()).unwrap();
+    assert_eq!(saved.entries[0].photos.len(), 12);
+    let id = saved.entries[0].display.as_ref().unwrap().asset_id.clone().unwrap();
+    let original = saved.entries[0].photos[0].asset_id.clone().unwrap();
+    drop(service);
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let mut entry = service.archive(&first.id).unwrap().entries.remove(0);
+    assert_eq!(service.cover(id.clone()).unwrap(), display);
+    let change = |entry| ArchiveChange {
+        copy_id: first.id.clone(), edition_revision: 1, revision: 1, entry, remove: false
+    };
+    let mut invalid = entry.clone();
+    invalid.photos.clear();
+    assert!(service.save_archive(change(invalid)).is_err());
+    entry.display = None;
+    let restored = service.save_archive(change(entry)).unwrap();
+    assert!(restored.entries[0].display.is_none());
+    assert_eq!(restored.entries[0].photos.len(), 12);
+    assert!(service.cover(id).is_err());
+    assert_eq!(service.cover(original).unwrap(), cover());
+}
+
+#[test]
+fn physical_drafts_commit_once_and_invalid_photos_rollback_everything() {
+    use serde_json::json;
+    let dir = directory();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let mut request = draft();
+    request.cover = None;
+    let entry = json!({
+        "id":Uuid::new_v4().to_string(),
+        "details":{"condition":"","notes":"","record":{"type":"accessory","kind":"custom",
+            "name":"透明胶片","expected":1,"quantity":1,"state":"complete","shared":true}},
+        "photos":[{"dataUrl":cover()}],"display":{"dataUrl":cover()}
+    });
+    request.physical = Some(serde_json::from_value(json!({
+        "discFaces":[{"action":"replace","dataUrl":cover()}], "accessories":[entry]
+    })).unwrap());
+    let mut bad = request.clone();
+    bad.physical.as_mut().unwrap().accessories[0].photos[0].data_url = Some("invalid".into());
+    assert!(service.create(bad).is_err());
+    assert!(service.list(query()).unwrap().copies.is_empty());
+    assert!(service.archive_names().unwrap().is_empty());
+    let id = service.create(request.clone()).unwrap();
+    assert_eq!(service.create(request.clone()).unwrap(), id);
+    drop(service);
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let copies = service.list(query()).unwrap().copies;
+    assert_eq!(copies.len(), 1);
+    assert_eq!(copies[0].disc_assets[0].disc_index, 1);
+    let saved = service.archive(&copies[0].id).unwrap();
+    assert_eq!(saved.entries.len(), 1);
+    assert!(saved.entries[0].photos[0].asset_id.is_some());
+    assert!(saved.entries[0].display.as_ref().unwrap().asset_id.is_some());
+    assert_eq!(service.archive_names().unwrap(), vec!["透明胶片"]);
+    request.request_id = Uuid::new_v4().to_string();
+    request.existing_edition_id = Some(copies[0].edition_id.clone());
+    request.edition = None;
+    assert!(service.create(request.clone()).is_err());
+    request.physical.as_mut().unwrap().disc_faces = None;
+    assert!(service.create(request).is_err());
+    assert_eq!(service.list(query()).unwrap().copies.len(), 1);
 }

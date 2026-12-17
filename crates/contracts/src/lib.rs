@@ -6,6 +6,8 @@ pub use video::*;
 mod purchase_rate;
 pub use purchase_rate::YenPurchaseRate;
 mod backup_management;
+mod archives;
+pub use archives::*;
 mod local_media;
 pub use local_media::*;
 pub use backup_management::*;
@@ -57,6 +59,8 @@ pub struct CreateCopy {
     pub model: Option<String>,
     #[serde(default)]
     pub model_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub physical: Option<crate::PhysicalDraft>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]

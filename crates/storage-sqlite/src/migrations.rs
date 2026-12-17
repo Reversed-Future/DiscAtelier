@@ -4,7 +4,7 @@ use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
-const MIGRATIONS: [&str; 26] = [
+const MIGRATIONS: [&str; 27] = [
     include_str!("../migrations/001_library.sql"),
     include_str!("../migrations/002_edition_assets.sql"),
     include_str!("../migrations/003_sources.sql"),
@@ -31,6 +31,7 @@ const MIGRATIONS: [&str; 26] = [
     include_str!("../migrations/024_edition_disc_faces.sql"),
     include_str!("../migrations/025_disc_index_one_based.sql"),
     include_str!("../migrations/026_local_lyrics.sql"),
+    include_str!("../migrations/027_copy_archives.sql"),
 ];
 // 0.6.6 embedded migration 22 with CRLF, 0.7.0 with LF. Only accept the
 // historical digest if the embedded script still matches the released SQL.
@@ -149,6 +150,35 @@ fn migrate(connection: &mut Connection, version: i64, live: Option<&Path>) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn archive_upgrade_keeps_the_released_schema_history() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL)",
+        )
+        .unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(26).enumerate() {
+            let version = i as i64 + 1;
+            db.execute_batch(sql).unwrap();
+            db.execute(
+                "INSERT INTO schema_migrations VALUES (?1,?2)",
+                rusqlite::params![version, migration_checksum(version, sql)],
+            )
+            .unwrap();
+        }
+        db.pragma_update(None, "user_version", 26).unwrap();
+        apply_staged(&mut db).unwrap();
+        apply_staged(&mut db).unwrap();
+        let count: i64 = db
+            .query_row("SELECT count(*) FROM archive_entries", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+        let version: i64 = db
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, MIGRATIONS.len() as i64);
+    }
 
     #[test]
     fn released_tag_preset_checksums_preserve_history_and_tags() {
