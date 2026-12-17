@@ -831,7 +831,14 @@ fn accessory_display_is_separate_from_originals_and_reversible() {
     )));
     let edit = json!({"copyId":first.id,"revision":0,"editionRevision":1,"remove":false,
       "entry":{"id":Uuid::new_v4().to_string(),
-        "details":{"condition":"good","notes":"","record":{"type":"accessory","kind":"card","name":"A","expected":1,"quantity":1,"state":"complete","shared":false}},
+        "details":{"condition":"good","notes":"","displayEdit":{
+            "ai":true,"correct":true,"width":"2","height":"3",
+            "corners":[{"x":0,"y":0},{"x":1,"y":0},{"x":1,"y":1},{"x":0,"y":1}],
+            "strokes":[{"restore":true,"polygon":false,"size":0.02,"opacity":75,"feather":3,
+                        "points":[{"x":0.5,"y":0.2}]},
+                       {"restore":false,"polygon":true,"outside":true,"size":0.04,"opacity":100,"feather":0,
+                        "points":[{"x":0.1,"y":0.5},{"x":0.5,"y":0.1},{"x":0.9,"y":0.5},{"x":0.5,"y":0.9}]}]},
+            "record":{"type":"accessory","kind":"card","name":"A","expected":1,"quantity":1,"state":"complete","shared":false}},
         "photos":vec![json!({"dataUrl":cover()});12],"display":{"dataUrl":display}}});
     let saved = service.save_archive(serde_json::from_value(edit).unwrap()).unwrap();
     assert_eq!(saved.entries[0].photos.len(), 12);
@@ -847,6 +854,11 @@ fn accessory_display_is_separate_from_originals_and_reversible() {
     let mut invalid = entry.clone();
     invalid.photos.clear();
     assert!(service.save_archive(change(invalid)).is_err());
+    let edit = entry.details.display_edit.take().unwrap();
+    assert!(edit.ai && edit.correct);
+    assert_eq!(edit.strokes[0].opacity, 75);
+    assert!(!edit.strokes[0].outside);
+    assert!(edit.strokes[1].outside);
     entry.display = None;
     let restored = service.save_archive(change(entry)).unwrap();
     assert!(restored.entries[0].display.is_none());

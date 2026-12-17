@@ -1,20 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '../../invoke';
 import { errorMessage } from '../../library/gateway';
-import { fullFrame, type Quad } from './corners';
+import { fullFrame, validQuad, type Quad } from './corners';
+import { createSurface, type Surface } from './displayMask';
+import type { DisplayEdit } from './maskGeometry';
 
-type Input = { corners:Quad|null; ratio:number; rgb:string };
-type Mode = 'corners'|'ai';
+type Input = { corners:Quad|null; ratio:number };
 let transfer: Promise<void> | undefined;
+const original=fullFrame();
 
-export function useDisplayPhoto(url:string) {
+export function useDisplayPhoto(url:string,edit?:DisplayEdit) {
   const [input,setInput]=useState<Input>();
-  const [mode,select]=useState<Mode>('corners');
-  const [corners,mark]=useState<Quad>(fullFrame);
-  const [dimensions,setDimensions]=useState({width:'',height:''});
+  const [correct,setCorrect]=useState(edit?.correct??true);
+  const [ai,setAI]=useState(edit?.ai??false);
+  const [corners,mark]=useState<Quad>(edit && validQuad(edit.corners)?edit.corners:original);
+  const [dimensions,setDimensions]=useState({width:edit?.width??'',height:edit?.height??''});
   const {width,height}=dimensions;
   const ratio=Number(width)/Number(height);
-  const measured=mode==='corners' && !!(width || height);
+  const measured=correct && !!(width || height);
   const valid=!measured || (Number(width)>0 && Number(height)>0 && ratio>=.02 && ratio<=50);
   const aspect=measured && valid ? ratio : undefined;
   const [dragging,drag]=useState(false);
@@ -22,16 +25,14 @@ export function useDisplayPhoto(url:string) {
   const [live,setLive]=useState(false);
   const [model,installed]=useState<boolean>();
   const [downloading,downloadingNow]=useState(false);
-  const [result,setResult]=useState<{url:string; mode:Mode; corners:Quad; aspect?:number}>();
   const [error,setError]=useState('');
   const worker=useRef<Worker|null>(null);
   const generation=useRef(0);
-  const inferred=useRef<Promise<string>|null>(null);
-  const manual=useRef(false);
-  const pendingCorners=useRef(corners);
-  const frame=useRef<number|null>(null);
-  const fullCorners=dragging ? null : corners;
-  const needsModel=mode==='ai' ? model : undefined;
+  const inferred=useRef<{rgb:string;task:Promise<string>}|undefined>(undefined);
+  const touched=useRef(!!edit);
+  const geometry=correct ? corners : original;
+  const request=useMemo(()=>({input,ai,correct,geometry,aspect,valid}),[input,ai,correct,geometry,aspect,valid]);
+  const [result,setResult]=useState<{request:typeof request;surface:Surface}>();
 
   useEffect(()=>{
     if(!url) return;
@@ -43,70 +44,65 @@ export function useDisplayPhoto(url:string) {
       if(data.task==='error') return setError(data.message);
       if(data.task==='loaded'){
         setInput(data);
-        mark(data.corners || fullFrame());
+        if(!edit) mark(data.corners || original);
       }
     };
     instance.postMessage({task:'load',url});
     const check=transfer?.then(()=>true) ?? invoke<boolean>('accessory_model_ready');
     check.then(ready=>{if(active)installed(ready);},()=>{if(active)installed(false);});
     return ()=>{active=false;instance.terminate();worker.current=null;generation.current++;};
-  },[url]);
+  },[url,edit]);
 
   useEffect(()=>{
-    if(input && !input.corners && model && !manual.current) select('ai');
+    if(input && !input.corners && model && !touched.current){
+      setCorrect(false);setAI(true);
+    }
   },[input,model]);
 
   useEffect(()=>{
     const instance=worker.current;
-    if(!instance || !input || !valid) return;
     const id=++generation.current;
+    if(!instance || !input) return;
     setError('');
-    if(mode==='ai' && !needsModel) return;
-    const fail=(cause:unknown)=>{if(id===generation.current)setError(errorMessage(cause));};
+    if(!valid || (ai && !model)){setLive(false);return;}
     instance.onmessage=async ({data})=>{
       if(id!==generation.current || data.id!==id) return;
-      if(data.task==='error'){setError(data.message);return;}
-      if(data.task==='live'){
-        const canvas=liveCanvas.current;
-        if(canvas){
-          canvas.width=data.img.width;
-          canvas.height=data.img.height;
-          canvas.getContext('2d')?.putImageData(data.img,0,0);
-          setLive(true);
-        }
-        return;
-      }
-      const image=new Image();
-      image.src=data.url;
       try {
-        await image.decode();
-        if(id===generation.current && fullCorners){
-          setResult({url:data.url,mode,aspect,corners:fullCorners});
-          setLive(false);
+        if(data.task==='error') throw Error(data.message);
+        if(data.task==='live'){
+          const canvas=liveCanvas.current;
+          if(canvas){
+            canvas.width=data.img.width;
+            canvas.height=data.img.height;
+            canvas.getContext('2d')?.putImageData(data.img,0,0);
+            setLive(true);
+          }
+          return;
         }
-      } catch(cause){fail(cause);}
+        let alpha:string|undefined;
+        if(ai){
+          const rgb:string=data.rgb;
+          if(inferred.current?.rgb!==rgb){
+            const task=invoke<string>('accessory_mask',{rgb});
+            inferred.current={rgb,task};
+            task.catch(()=>{if(inferred.current?.task===task) inferred.current=undefined;});
+          }
+          alpha=await inferred.current.task;
+        }
+        if(id!==generation.current) return;
+        setResult({request,surface:createSurface(data.img,geometry,alpha)});
+        setLive(false);
+      } catch(cause){
+        if(id===generation.current){setLive(false);setError(errorMessage(cause));}
+      }
     };
-    if(mode==='ai'){
-      inferred.current ??= invoke<string>('accessory_mask',{rgb:input.rgb}).catch(e=>{inferred.current=null;throw e;});
-      void inferred.current.then(alpha=>{
-        if(id===generation.current) instance.postMessage({task:'mask',id,alpha});
-      },fail);
-    } else if(fullCorners) {
-      instance.postMessage({task:'render',id,aspect,corners:fullCorners,fast:false});
-    }
-    return ()=>{generation.current++;};
-  },[input,mode,needsModel,fullCorners,aspect,valid]);
-
-  // Coalesce pointer samples, but keep the same generation for the entire drag.
-  useEffect(()=>{
-    pendingCorners.current=corners;
-    if(!valid || !dragging || mode!=='corners' || frame.current!==null) return;
-    const id=generation.current;
-    frame.current=requestAnimationFrame(()=>{
-      frame.current=null;
-      if(id===generation.current)worker.current?.postMessage({task:'render',id,aspect,corners:pendingCorners.current,fast:true});
-    });
-  },[dragging,corners,mode,aspect,valid]);
+    // Retain the last finished mask during a drag. Only run inference on release.
+    if(dragging && ai) return;
+    const frame=requestAnimationFrame(()=>instance.postMessage({
+      task:'render',id,aspect,corners:geometry,fast:dragging,ai,
+    }));
+    return ()=>{cancelAnimationFrame(frame);generation.current++;};
+  },[request,model,dragging]);
 
   async function download() {
     downloadingNow(true);setError('');
@@ -117,11 +113,10 @@ export function useDisplayPhoto(url:string) {
     } catch(cause){setError(errorMessage(cause));}
     finally {downloadingNow(false);}
   }
-  const ready=result && result.mode===mode && !dragging &&
-    (mode==='ai' || (result.corners===corners && result.aspect===aspect)) && valid && !error;
-  return {dimensions,setDimensions,valid,input,corners,mark,drag,mode,live,liveCanvas,choose:(value:Mode)=>{
-    manual.current=true;
-    drag(false);setLive(false);select(value);
-  },
+  const ready=!!result && result.request===request && !dragging && valid && !error && !live;
+  return {dimensions,setDimensions,valid,input,corners,drag,dragging,live,liveCanvas,
+    correct,ai,mark:(q:Quad)=>{touched.current=true;mark(q);},
+    toggleCorrection:()=>{touched.current=true;drag(false);setCorrect(v=>!v);},
+    toggleAI:()=>{touched.current=true;drag(false);setAI(v=>!v);},
     downloading,download,model,error,result,ready};
 }

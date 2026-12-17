@@ -6,6 +6,7 @@ import { useStaticArtwork } from '../../library/useStaticArtwork';
 import { Icon } from '../../ui/Icon';
 import { Modal } from '../../ui/Modal';
 import { presentPhoto, type Photo } from './records';
+import type { DisplayEdit } from './maskGeometry';
 import { DisplayEditor } from './DisplayEditor';
 
 const limit = 12;
@@ -38,8 +39,8 @@ export function PhotoView({ photo, close }: { photo: Photo; close(): void }) {
   </Modal>,document.body);
 }
 
-export function PhotoInput({ photos, display, change, onReading, disabled }: {
-  photos: Photo[]; display?:Photo; change(next: Photo[], display?:Photo): void; onReading(busy: boolean): void; disabled: boolean;
+export function PhotoInput({ photos, display, edit, change, onReading, disabled }: {
+  photos: Photo[]; display?:Photo; edit?:DisplayEdit; change(next: Photo[], display?:Photo, edit?:DisplayEdit): void; onReading(busy: boolean): void; disabled: boolean;
 }) {
   const [adjust,setAdjust]=useState<number>();
   const [mobile,setMobile] = useState(false);
@@ -57,7 +58,7 @@ export function PhotoInput({ photos, display, change, onReading, disabled }: {
   function add(images: string[]) {
     if (images.length > remaining) { setError('每件附件最多保留 12 张照片。'); return; }
     setError('');
-    change([...photos, ...images.map(dataUrl => ({ assetId:null, dataUrl }))],display);
+    change([...photos, ...images.map(dataUrl => ({ assetId:null, dataUrl }))],display,edit);
     if (!photos.length && images.length) setAdjust(0);
   }
   async function read(files: File[]) {
@@ -87,15 +88,15 @@ export function PhotoInput({ photos, display, change, onReading, disabled }: {
     <input type="file" hidden ref={file} multiple accept="image/png,image/jpeg,image/webp" onChange={e => {void read([...(e.target.files ?? [])]); e.target.value='';}}/>
     <div className="archive-strip" ref={strip}>{photos.map((p,i) => <div key={i}>
       <button type="button" onClick={() => setView(p)} aria-label={'查看附件照片'+(i+1)}><PhotoImage photo={p}/></button>
-      <button type="button" aria-label={'移除照片'+(i+1)} disabled={disabled} onClick={() => change(photos.filter((_,j)=>j!==i),i===0?undefined:display)}><Icon name="close"/></button>
+      <button type="button" aria-label={'移除照片'+(i+1)} disabled={disabled} onClick={() => change(photos.filter((_,j)=>j!==i),i===0?undefined:display,i===0?undefined:edit)}><Icon name="close"/></button>
       <button type="button" className="archive-pick" disabled={disabled} onClick={()=>setAdjust(i)}>{i?'设为展示图':'调整展示图'}</button>
     </div>)}</div>
     {display && <div className="archive-current"><PhotoImage photo={display}/><span>展示图</span>
       <button type="button" className="text-button" onClick={()=>change(photos)}>恢复原图</button></div>}
-    {!mobile && adjust!==undefined && photos[adjust] && <DisplayEditor photo={photos[adjust]} close={()=>setAdjust(undefined)}
-      apply={image=>{
+    {!mobile && adjust!==undefined && photos[adjust] && <DisplayEditor photo={photos[adjust]} edit={adjust===0?edit:undefined} close={()=>setAdjust(undefined)}
+      apply={(image,recipe)=>{
         const next=presentPhoto(photos,adjust,image);
-        change(next.photos,next.display);setAdjust(undefined);
+        change(next.photos,next.display,recipe);setAdjust(undefined);
       }}/>}
     {error && <p role="alert" className="form-error">{error}</p>}
     {view && <PhotoView photo={view} close={() => setView(undefined)}/>}

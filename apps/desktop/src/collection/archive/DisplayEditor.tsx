@@ -1,37 +1,89 @@
-import { CornerSource } from './CornerSource';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useStaticArtwork } from '../../library/useStaticArtwork';
 import { AnimatePresence } from 'motion/react';
-import { reduced } from '../../ui/motion';
-import { SwitchPane } from '../../ui/SwitchPane';
+import { useStaticArtwork } from '../../library/useStaticArtwork';
 import { Modal } from '../../ui/Modal';
+import { DisclosureBody } from '../../ui/DisclosureBody';
+import { SwitchPane } from '../../ui/SwitchPane';
+import { reduced } from '../../ui/motion';
 import { fullFrame } from './corners';
+import { CornerSource } from './CornerSource';
 import { useDisplayPhoto } from './useDisplayPhoto';
+import { compose, exportDisplay } from './displayMask';
+import type { DisplayEdit } from './maskGeometry';
+import { MaskStage } from './MaskStage';
+import { MaskTools } from './MaskTools';
+import { useRetouch } from './useRetouch';
 import type { Photo } from './records';
 import '../../ui/segmentedPair.css';
 import './display.css';
 
-export function DisplayEditor({photo,close,apply}:{
-  photo:Photo; close():void; apply(display?:Photo):void;
+const backgrounds=['棋盘','黑色','白色'];
+export function DisplayEditor({photo,edit,close,apply}:{
+  photo:Photo; edit?:DisplayEdit; close():void; apply(display?:Photo,edit?:DisplayEdit):void;
 }) {
   const saved=useStaticArtwork('cover',photo.assetId);
   const url=photo.dataUrl || saved.url;
-  const state=useDisplayPhoto(url);
-  const {input,mode,result,ready,model,downloading,error}=state;
-  const automatic=mode==='ai';
-  const needsModel=automatic && model===false;
-  const status=saved.failed?'原图读取失败。':error || (automatic
-    ? downloading?'正在下载并校验模型…':needsModel?'首次使用需下载 U²-Net-P（4.4 MiB），照片仅在本机处理。':
-      ready?'已移除背景，请检查主体边缘。':'正在本机识别主体…'
-    : !state.valid?'请填写实物宽和高，使用相同单位，或点「自动」恢复估算。':!input?'正在识别边缘…':input.corners?'已识别四角，拖动圆点或用方向键微调。':'未识别到完整四边，请拖动圆点或选择 AI 抠图。');
-  const preview=result ? <img src={result.url} alt="展示图预览" draggable={false}/> : <span>展示图预览</span>;
+  const state=useDisplayPhoto(url,edit);
+  const {input,correct,ai,result,ready,model,downloading,error}=state;
+  const needsModel=ai && model===false;
+  const surface=result?.surface;
+  const tools=useRetouch(surface,edit?.strokes);
+  const {strokes,active,pending,oval}=tools;
+  const [background,setBackground]=useState(0);
+  const [warning,warn]=useState('');
+  const subject=useRef<HTMLCanvasElement>(null);
+  const preview=useRef<HTMLDivElement>(null);
+  function refresh(){
+    if(!surface)return;
+    const src=surface.output.canvas;
+    const current=preview.current?.querySelector<HTMLCanvasElement>(':scope > div:not([inert]) canvas');
+    for(const canvas of [current,subject.current]){
+      if(!canvas)continue;
+      const ctx=canvas.getContext('2d')!;
+      ctx.globalCompositeOperation='copy';
+      ctx.drawImage(src,0,0);
+    }
+  }
+  useLayoutEffect(()=>{
+    warn('');
+    if(surface){compose(surface,strokes);refresh();}
+  },[surface,strokes,active,correct,ai,tools.warning]);
+
+  const status=saved.failed?'原图读取失败。':error || warning || tools.warning || (
+    !state.valid?'请填写相同单位的实物宽和高，或点「自动」恢复估算。':
+    downloading?'正在下载并校验模型…':needsModel?'首次使用需下载 U²-Net-P（4.4 MiB），照片仅在本机处理。':
+    !input?'正在识别边缘…':state.dragging?'松开鼠标后更新展示图。':
+    !ready?'正在处理照片…':active && tools.tool==='ellipse' ?
+    oval ? Math.round(oval.rx*2)+' × '+Math.round(oval.ry*2)+' px · 拖动边缘圆点缩放，拖动内部或按方向键移动。'
+      :'拖动绘制椭圆。按住 Shift 画正圆，按住 Alt 从圆心绘制。'
+    :active ? tools.polygon
+    ? '点击添加顶点，点首个顶点或按 Enter 闭合，Esc 取消。'
+    : '红色为已移除区域。滚轮缩放，右键拖动画面。':
+    correct?'拖动四角或用方向键微调。'+(ai?'矫正后自动移除背景。':''):
+    ai?'已移除背景，可用手动修整调整边缘。':strokes.length?'已应用手动修整。可以继续编辑或保存展示图。':'可开启四角矫正、AI 抠图或直接手动修整。');
+  const picture=surface && <canvas width={surface.src.width} height={surface.src.height} aria-label="展示图预览"/>;
+  const key=result && [result.request.ai,result.request.correct].join('-');
+  function finish(dismiss:(after?:()=>void)=>Promise<void>) {
+    if(!ready || !surface || pending)return;
+    if(!correct && !ai && !strokes.length){void dismiss(()=>apply());return;}
+    try {
+      const dataUrl=exportDisplay(surface,ai || !!strokes.length);
+      const recipe={correct,ai,corners:state.corners,...state.dimensions,strokes};
+      void dismiss(()=>apply({assetId:null,dataUrl},recipe));
+    } catch(cause){warn((cause as Error).message);}
+  }
   return createPortal(<Modal title="调整展示图" className="display-editor" onClose={close}>{dismiss=><>
     <div className="display-tools">
-      <div className="segmented-pair">
-        <button type="button" aria-pressed={!automatic} onClick={()=>state.choose('corners')}>四角矫正</button>
-        <button type="button" aria-pressed={automatic} onClick={()=>state.choose('ai')}>AI 抠图</button>
+      <div className="mask-modes">
+        <button type="button" className="mask-toggle" aria-pressed={correct} disabled={pending}
+          onClick={()=>{tools.setActive(false);state.toggleCorrection();}}>四角矫正</button>
+        <button type="button" className="mask-toggle" aria-pressed={ai} disabled={pending}
+          onClick={()=>{tools.setActive(false);state.toggleAI();}}>AI 抠图</button>
+        <button type="button" className="mask-toggle" aria-pressed={active} disabled={pending || (!active && !ready)}
+          onClick={()=>tools.setActive(!active)}>手动修整</button>
       </div>
-      {!automatic && <div className="display-size">
+      <div className="display-size" inert={!correct || active || needsModel}>
         <span>实物比例</span>
         {(['width','height'] as const).map((key,i)=><label key={key}>
           {i===1 && <span>∶</span>}
@@ -44,26 +96,32 @@ export function DisplayEditor({photo,close,apply}:{
         </label>)}
         <button type="button" className="text-button" aria-pressed={!state.dimensions.width && !state.dimensions.height}
           onClick={()=>state.setDimensions({width:'',height:''})}>自动</button>
-      </div>}
-      {!automatic && <button type="button" className="text-button" onClick={()=>state.mark(input?.corners || fullFrame())}>重置四角</button>}
-      {needsModel && <button type="button" className="text-button" disabled={downloading} onClick={()=>void state.download()}>下载模型</button>}
+        <button type="button" className="text-button" onClick={()=>state.mark(input?.corners || fullFrame())}>重置四角</button>
+      </div>
+      {needsModel && <button type="button" className="text-button mask-download" disabled={downloading} onClick={()=>void state.download()}>下载模型</button>}
+      <div className="mask-backgrounds" role="group" aria-label="预览背景">{backgrounds.map((name,i)=>
+        <button type="button" key={name} aria-pressed={background===i} data-background={i} aria-label={name+'背景'} title={name+'背景'} onClick={()=>setBackground(i)}/>)}</div>
     </div>
     <div className="display-comparison">
-      <CornerSource {...state} url={url}/>
-      <div className="display-result" aria-busy={!ready && !needsModel && !error}>
-        <div className="pane-stack" style={{visibility:state.live?'hidden':'visible'}}>
-          {reduced() ? <div>{preview}</div> : <AnimatePresence>
-            <SwitchPane key={result?.mode || 'pending'}>{preview}</SwitchPane>
+      <div className="display-left pane-stack persistent-pages">
+        <div inert={active}><CornerSource {...state} url={url}/></div>
+        <div inert={!active}>{surface && <MaskStage surface={surface} tools={tools} refresh={refresh} subject={subject}/>}</div>
+      </div>
+      <div className="display-result" data-background={background} aria-busy={!ready && !needsModel && !error}>
+        <div ref={preview} className="pane-stack" style={{visibility:state.live && !strokes.length?'hidden':'visible'}}>
+          {reduced() ? <div>{picture}</div> : <AnimatePresence>
+            {picture && <SwitchPane key={key}>{picture}</SwitchPane>}
           </AnimatePresence>}
         </div>
-        <canvas hidden={!state.live} ref={state.liveCanvas} aria-label="拖动预览"/>
-        {result && result.mode!==mode && <small>上次预览</small>}
+        <canvas hidden={!state.live || !!strokes.length} ref={state.liveCanvas} aria-label="拖动预览"/>
+        {result && !ready && !state.live && <small>上次预览</small>}
       </div>
     </div>
+    <DisclosureBody id="display-retouch" open={active}><MaskTools tools={tools}/></DisclosureBody>
     <div className="display-actions">
       <span role="status">{status}</span>
       <button type="button" className="text-button" disabled={!url} onClick={()=>void dismiss(()=>apply())}>使用原图</button>
-      <button type="button" className="solid-button" disabled={!ready} onClick={()=>void dismiss(()=>apply({assetId:null,dataUrl:result!.url}))}>应用展示图</button>
+      <button type="button" className="solid-button" disabled={!ready || pending} onClick={()=>finish(dismiss)}>应用展示图</button>
     </div>
   </>}</Modal>,document.body);
 }

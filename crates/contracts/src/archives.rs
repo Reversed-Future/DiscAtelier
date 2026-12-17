@@ -6,6 +6,40 @@ pub struct ArchiveDetails {
     pub condition: String,
     pub notes: String,
     pub record: ArchiveRecord,
+    /// Editing instructions for the display derived from the first original.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_edit: Option<DisplayEdit>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DisplayEdit {
+    pub correct: bool,
+    pub ai: bool,
+    pub corners: [DisplayPoint; 4],
+    pub width: String,
+    pub height: String,
+    pub strokes: Vec<MaskStroke>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DisplayPoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaskStroke {
+    pub restore: bool,
+    pub polygon: bool,
+    #[serde(default)]
+    pub outside: bool,
+    pub size: f64,
+    pub opacity: u8,
+    pub feather: u8,
+    pub points: Vec<DisplayPoint>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

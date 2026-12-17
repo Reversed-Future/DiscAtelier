@@ -40,7 +40,7 @@ export function ArchiveEditor({ initial, existing, draft, title, customNames, on
         <fieldset disabled={busy || confirm}>
           <ArchiveFields a={record} customNames={customNames}
             change={patch => updateDetails({...row.details, record: {...record, ...patch}})}/>
-          <PhotoInput photos={row.photos} display={row.display} disabled={busy || confirm} onReading={setReading} change={(photos,display)=>setRow(current=>({...current,photos,display}))}/>
+          <PhotoInput photos={row.photos} display={row.display} edit={row.details.displayEdit} disabled={busy || confirm} onReading={setReading} change={(photos,display,displayEdit)=>setRow(current=>({...current,photos,display,details:{...current.details,displayEdit}}))}/>
           <button type="button" className="archive-more" aria-expanded={more} aria-controls="archive-options"
             onClick={() => setMore(value => !value)}>
             更多选项

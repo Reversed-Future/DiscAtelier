@@ -1,9 +1,11 @@
+import type { DisplayEdit } from './maskGeometry';
+
 export const kinds = { obi: '腰封', booklet: '歌词本', photo: '生写真', card: '特典卡', shop: '店铺特典', box: '外盒', poster: '海报', insert: '封入特典', custom: '自定义附件' };
 export const conditions = { '': '未评级', sealed: '全新未拆', mint: '近全新', good: '良好', light: '轻微损伤', worn: '明显损伤', damaged: '严重损伤' };
 export const states = { unknown: '未确认', complete: '已持有', partial: '部分持有', missing: '缺失', excluded: '不适用' };
 export type Photo = { assetId: string | null; dataUrl?: string };
 export type Accessory = { type: 'accessory'; kind: keyof typeof kinds; name: string; expected: number; quantity: number; state: keyof typeof states; shared: boolean };
-export type Entry = { id: string; details: { record: Accessory; condition: keyof typeof conditions; notes: string }; photos: Photo[]; display?: Photo };
+export type Entry = { id: string; details: { record: Accessory; condition: keyof typeof conditions; notes: string; displayEdit?: DisplayEdit }; photos: Photo[]; display?: Photo };
 export type Archive = { revision: number; entries: Entry[]; customNames: string[] };
 export const options = (values: Record<string,string>) => Object.entries(values).map(([id,label]) => ({id,label}));
 

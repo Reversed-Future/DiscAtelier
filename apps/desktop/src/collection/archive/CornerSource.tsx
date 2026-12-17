@@ -5,9 +5,9 @@ import type { useDisplayPhoto } from './useDisplayPhoto';
 import { validQuad, type Quad } from './corners';
 import '../../forms/disc-face-editor.css';
 
-export function CornerSource({url, input, corners, mark, drag, mode}: {
+export function CornerSource({url, input, corners, mark, drag, correct}: {
   url:string;
-} & Pick<ReturnType<typeof useDisplayPhoto>,'input'|'corners'|'mark'|'drag'|'mode'>) {
+} & Pick<ReturnType<typeof useDisplayPhoto>,'input'|'corners'|'mark'|'drag'|'correct'>) {
   const stage=useRef<HTMLDivElement>(null);
   const image=useRef<HTMLImageElement>(null);
   const lens=useRef<HTMLCanvasElement>(null);
@@ -21,12 +21,12 @@ export function CornerSource({url, input, corners, mark, drag, mode}: {
     return ()=>window.removeEventListener('blur',hide);
   },[]);
   useLayoutEffect(()=>{
-    if(mode!=='corners') hide();
-  },[mode]);
+    if(!correct) hide();
+  },[correct]);
   useLayoutEffect(()=>{
     const source=image.current, canvas=lens.current;
     if(!canvas || !source || !badge.current || !stage.current) return;
-    if(active===undefined || !reader.current || mode!=='corners'){
+    if(active===undefined || !reader.current || !correct){
       delete canvas.dataset.visible;
       return;
     }
@@ -39,7 +39,7 @@ export function CornerSource({url, input, corners, mark, drag, mode}: {
     });
     showDiscPointLoupe(canvas,badge.current,color,source,point,point,
       {x:rect.left+x*rect.width,y:rect.top+y*rect.height},rect.width/source.naturalWidth,0,'none');
-  },[active,corners,mode]);
+  },[active,corners,correct]);
   function update(index:number,x:number,y:number) {
     const clamp=(v:number)=>Math.max(0,Math.min(1,v));
     const next=corners.slice() as Quad;
@@ -50,7 +50,7 @@ export function CornerSource({url, input, corners, mark, drag, mode}: {
     <div className="display-source" style={{aspectRatio:input?.ratio,width:input?'min(100cqw, '+input.ratio*100+'cqh)':'100%'}}>
       {url && <img ref={image} src={url} alt="原始照片" draggable={false}
         onLoad={e=>{reader.current=sourceColorReader(e.currentTarget);}}/>}
-      {input && <div inert={mode==='ai'} className="display-guides">
+      {input && <div inert={!correct} className="display-guides">
         <div className="corner-overlay" ref={stage}>
           <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
             <path fillRule="evenodd" d={'M0 0H1V1H0Z M'+corners.map(p=>p.x+','+p.y).join(' L')+'Z'}/>

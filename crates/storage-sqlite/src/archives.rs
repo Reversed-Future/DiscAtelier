@@ -115,6 +115,7 @@ fn read_entries(db: &Connection, copy: &str, edition: &str) -> Result<Vec<Archiv
                 photos: vec![],
                 display: None,
                 details: ArchiveDetails {
+                    display_edit: None,
                     condition: String::new(),
                     notes: String::new(),
                     record: ArchiveRecord::Accessory {
