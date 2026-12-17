@@ -5,6 +5,14 @@ const send = (value) => process.stdout.write(JSON.stringify(value) + '\n');
 // Upstream diagnostics must never enter the protocol or persist cookies.
 for (const name of ['log', 'info', 'warn', 'error', 'debug']) console[name] = () => {};
 let api;
+async function lyrics(id) {
+  try {
+    const response = await api.lyric_new({ id });
+    const body = response.body;
+    if (body?.code === 200 && (body.lrc?.lyric || body.yrc?.lyric)) return response;
+  } catch { /* Older services may only support line lyrics. */ }
+  return api.lyric({ id });
+}
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 let active = false;
 input.on('close', () => process.exit(0));
@@ -39,7 +47,7 @@ input.on('line', async line => {
       ? await api.search({ keywords: args.query, type: 10, limit: 20, offset: args.offset ?? 0 })
       : request.operation === 'album' ? await api.album({ id: args.id })
       : request.operation === 'songDetail' ? await api.song_detail({ ids: String(args.id) })
-      : request.operation === 'lyrics' ? await api.lyric({ id: args.id })
+      : request.operation === 'lyrics' ? await lyrics(args.id)
       : await require('./playback.cjs')(api, args.id, args.cookie);
     // Never forward upstream cookies, headers or errors containing request config.
     const reply = JSON.stringify({ id, body: response.body });

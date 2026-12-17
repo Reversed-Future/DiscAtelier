@@ -10,6 +10,7 @@ import { isAudioFile } from './mixedQueue';
 import { useSleepTimer } from './useSleepTimer';
 import { useMusicQueue } from './useMusicQueue';
 import { useSystemMedia } from './useSystemMedia';
+import { useDiscRotation } from './useDiscRotation';
 
 const VOLUME_KEY = 'discatelier.playback.volume';
 const clampVolume = (value: number) => Math.min(100, Math.max(0, Math.round(value)));
@@ -226,8 +227,9 @@ export function usePlayback(notify?: (message: string) => void) {
     },
   });
   const systemMedia = useSystemMedia(display, busy || musicQueue.busy, control, musicQueue);
+  const discRotor = useDiscRotation(isActive(snapshot?.phase) && !snapshot?.paused);
   return {
-    sleep, subtitleMemory, confirmation, snapshot: display, cd, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
+    discRotor, sleep, subtitleMemory, confirmation, snapshot: display, cd, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
     stopAccepted: snapshot != null && stopAcceptedFor === snapshot.sessionId,
     show: () => { musicQueue.setOpen(false); setOpen(true); systemMedia.refresh(); },
     hide: () => { setOpen(false); systemMedia.refresh(); }, active: isActive(snapshot?.phase), musicQueue,

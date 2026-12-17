@@ -3,6 +3,7 @@ import { AnimatePresence, useIsPresent } from 'motion/react';
 import { SwitchPane } from '../ui/SwitchPane';
 import type { LyricPage } from './useLyrics';
 import type { PlaybackController } from './usePlayback';
+import { useWordHighlight } from './useWordHighlight';
 import { useLyricClock } from './useLyricClock';
 import { lyricSeekSeconds } from './lyricClock';
 import { LyricOffset, useLyricOffset } from './LyricOffset';
@@ -33,10 +34,12 @@ function LyricContent({ player, page, loading, retry }: LyricsProps) {
   const frozen = loading || !present || !player.snapshot;
   const timing = useLyricOffset(page.offsetKey);
   const layers = useLyricLayers();
-  const cue = useLyricClock(parsed.lines, player.snapshot, frozen, timing.offsetMs);
+  const { cue, clock } = useLyricClock(parsed.lines, player.snapshot, frozen, timing.offsetMs);
   const index = cue?.index;
   const { list, target } = useLyricAlignment(parsed.lines, cue, following && !frozen);
   const highlight = following ? target : index;
+  const words = index === undefined ? undefined : parsed.lines[index]?.words;
+  useWordHighlight(list, clock, words, player.snapshot, timing.offsetMs, frozen);
   useEffect(() => () => clearTimeout(resumeTimer.current), []);
   function browse() {
     setFollowing(false);
@@ -65,14 +68,16 @@ function LyricContent({ player, page, loading, retry }: LyricsProps) {
               ...(line.text && translation ? [copyAction('复制双语歌词', line.text + '\n' + translation)] : []),
             ])}>
             {romanization && <small className="lyric-romanization" aria-hidden={!layers.romanized}><i>{romanization}</i></small>}
-            <span>{line.text || '♪'}</span>
+            <span>{line.words && (index === i || highlight === i)
+              ? line.words.map((word, j) => <span className="lyric-word" key={j}>{word.text}</span>)
+              : line.text || '♪'}</span>
             {translation && <small className="lyric-translation" aria-hidden={!layers.translated}><i>{translation}</i></small>}
           </button>;
         })}</div>
         : parsed.plain.length ? parsed.plain.map((line, i) => <p className="lyric-line" key={i} onContextMenu={event => setContextActions(event, [copyAction('复制歌词', line)])}>{line}</p>) : <p className="setting-hint">暂无歌词</p>}
     </div>
     <div className="lyrics-caption" inert={frozen}>
-      <span>{caption}</span>
+      <span>{caption}{parsed.lines.some(line => line.words) && ' · 逐字'}</span>
       {!loading && !following && <button className="text-button" onClick={() => { clearTimeout(resumeTimer.current); setFollowing(true); }}>回到当前</button>}
       {parsed.lines.some(line => line.translation) &&
         <button type="button" className="lyric-layer" aria-pressed={layers.translated} aria-label="译文" title={layers.translated ? '隐藏译文' : '显示译文'} onClick={layers.toggleTranslation}>译</button>}

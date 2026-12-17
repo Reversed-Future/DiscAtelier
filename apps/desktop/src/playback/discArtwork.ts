@@ -1,7 +1,7 @@
 import type { LibraryCopy } from '../library/types';
 import { physicalDiscNumber } from '../metadata/physicalDiscs.ts';
 
-// Use playback identity, never the disc currently being browsed.
+// Use the physical key of the displayed row, not its index in the filtered list.
 export function discArtwork(copy?: LibraryCopy | null, key?: string | null) {
   if (key === '' || !copy?.discAssets?.length) return null;
   const media = copy.edition.media;

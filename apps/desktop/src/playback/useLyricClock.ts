@@ -23,5 +23,5 @@ export function useLyricClock(lines: LyricLine[], snapshot: Snapshot | null, fro
     schedule();
     return () => window.clearTimeout(timer);
   }, [lines, snapshot, frozen, offsetMs]);
-  return cue;
+  return { cue, clock };
 }

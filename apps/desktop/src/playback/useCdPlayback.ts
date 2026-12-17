@@ -1,6 +1,6 @@
 import { useCdMetadata } from '../optical/useCdMetadata';
 import { useLinkedCd } from '../optical/useLinkedCd';
-import { useOpticalPresence } from '../optical/useOpticalPresence';
+import { usePlayingDisc } from '../optical/useOpticalPresence';
 import type { Snapshot } from './gateway';
 import { cdTitle } from './linkedLyricSong';
 
@@ -8,13 +8,12 @@ import { cdTitle } from './linkedLyricSong';
 export function useCdPlayback(snapshot: Snapshot | null) {
   const source = snapshot?.source.playlist.startsWith('cd-track:') ? snapshot.source : undefined;
   const metadata = useCdMetadata(source?.mountPoint, source?.mediaToken);
-  const presence = useOpticalPresence(!!source);
-  const link = source && presence.find(item => item.mediaToken === source.mediaToken && item.mountPoint === source.mountPoint);
+  const { link, pending } = usePlayingDisc(source?.mountPoint, source?.mediaToken);
   const linked = useLinkedCd(link);
   const number = source ? Number(source.playlist.slice('cd-track:'.length)) : 0;
   const currentMetadata = metadata.tracks.find(track => track.number === number);
   const currentLink = linked.tracks[number - 1];
   const nativeTitle = snapshot?.title === `${source?.label} · 曲目 ${number}` ? null : snapshot?.title;
   const title = number ? cdTitle(number, currentMetadata?.title || nativeTitle, currentLink?.title) : undefined;
-  return { metadata, linked, discKey: link?.discKey ?? null, currentMetadata, currentLink, title };
+  return { metadata, linked, pending, discKey: link?.discKey ?? null, currentMetadata, currentLink, title };
 }

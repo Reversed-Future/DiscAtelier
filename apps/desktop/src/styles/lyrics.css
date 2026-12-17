@@ -26,6 +26,13 @@
   }
 }
 .lyric-line[data-highlighted] { color: var(--ink); }
+@media (forced-colors: none) {
+  .lyric-word {
+    background: linear-gradient(to right, currentColor var(--sung, 0%), var(--muted) var(--sung, 0%));
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+}
 .lyric-line[aria-disabled="true"] { opacity: 1; cursor: default; }
 .lyrics-scroll[data-following="false"] { overflow-anchor: auto; }
 .lyric-rows .lyric-line { gap: 0; }

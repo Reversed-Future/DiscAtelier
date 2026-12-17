@@ -2,7 +2,7 @@ import type { Snapshot } from './gateway';
 import { activeLyric, type LyricLine } from './lyrics.ts';
 
 type Sample = Pick<Snapshot, 'sessionId' | 'positionSeconds' | 'updatedAt' | 'rate' | 'phase' | 'paused' | 'seeking'>;
-interface Clock {
+export interface Clock {
   session: string;
   offsetMs: number;
   published: number;
@@ -43,8 +43,12 @@ export function lyricSeekSeconds(seconds: number, offsetMs: number) {
   return Math.max(0, (Math.round(seconds * 1000) + offsetMs) / 1000);
 }
 
+export function lyricTimeMs(clock: Clock, now: number) {
+  return positionAt(clock, now) * 1000 - clock.offsetMs;
+}
+
 export function lyricFrame(lines: LyricLine[], clock: Clock, now: number) {
-  const position = (positionAt(clock, now) * 1000 - clock.offsetMs) / 1000;
+  const position = lyricTimeMs(clock, now) / 1000;
   const index = activeLyric(lines, position);
   const current = { index, target: index, arrival: 0, wake: 0 };
   const next = lines[index + 1];

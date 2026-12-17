@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { playable } from './mixedQueue';
 import { PlaybackDisc } from './PlaybackDisc';
 import { Icon } from '../ui/Icon';
@@ -22,14 +22,16 @@ export function MusicPlayer({ player }: { player: PlaybackController }) {
   const queue = player.musicQueue, { album, activeTrack } = queue;
   const browser = useAudioDiscBrowser(activeTrack?.editionId, album?.rows.map(track => track.disc) ?? [], activeTrack?.disc);
   const visible = album?.rows.filter(track => browser.includes(track.disc));
-  const spinning = player.active && !player.snapshot?.paused;
+  const [showLyrics, setShowLyrics] = useState(false);
+  const displayed = !showLyrics && browser.key !== undefined && browser.key !== activeTrack?.disc
+    ? visible?.[0] : activeTrack;
   return <section className="player-view audio-player" aria-label="音乐播放器" data-enter="soft" data-closing={closing} aria-busy={closing}>
     <header className="player-header"><button className="text-button" onClick={close} disabled={closing || player.busy}><Icon name="back"/>返回</button></header>
     <div className="audio-body">
-      <PlaybackDisc copy={album?.copy} pending={queue.busy && !album} discKey={activeTrack?.discKey} spinning={spinning}/>
+      <PlaybackDisc copy={album?.copy} pending={queue.busy && !activeTrack} discKey={displayed?.discKey} rotor={player.discRotor}/>
       <div className="audio-cd-content">
         <div className="local-audio-meta"><h2>{album?.selected.album || player.snapshot?.title}</h2><p>{album?.copy?.edition.creator || album?.cloud?.artists.join('，')}</p></div>
-        <AudioContentTabs player={player} songId={activeTrack?.songId ?? null} resolving={!activeTrack} discPicker={browser.picker} discKey={browser.key}>
+        <AudioContentTabs player={player} songId={activeTrack?.songId ?? null} resolving={!activeTrack} discPicker={browser.picker} discKey={browser.key} onLyricsChange={setShowLyrics}>
           <div className="audio-track-list" aria-label="专辑曲目">{visible?.map(track =>
             <QueueTrackButton key={track.key} number={track.number} title={track.title} current={track.key === activeTrack?.key}
               duration={track.duration} onPlay={playable(track) ? () => queue.play(track) : undefined}

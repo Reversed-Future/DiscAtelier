@@ -18,7 +18,6 @@ export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackControll
   useSpacePause(player, player.open);
   const [tracks, setTracks] = useState<CdTrack[]>([]);
   const [error, setError] = useState('');
-  const spinning = player.active && !player.snapshot?.paused;
   const { closing, close, stop } = usePlayerClose(player);
   useEffect(() => {
     if (player.open && player.stopAccepted && !player.busy && !closing) close();
@@ -47,7 +46,7 @@ export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackControll
           onClick={() => onSwitchDisc({ copy: linkedCopy, discKey: player.cd.discKey })}><Icon name="disc"/>切换碟片</button>}
     </header>
     <div className="audio-body">
-      <PlaybackDisc copy={linkedCopy} pending={resolving} discKey={player.cd.discKey} spinning={spinning}/>
+      <PlaybackDisc copy={linkedCopy} pending={player.cd.pending || resolving} discKey={player.cd.discKey} rotor={player.discRotor}/>
       <div className="audio-cd-content">
       <div className="local-audio-meta">
         <h2>{currentMetadata?.album || linkedCopy?.edition.title || '未知专辑'}</h2>

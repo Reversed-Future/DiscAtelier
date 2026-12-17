@@ -1,28 +1,30 @@
-export interface LyricLine { seconds: number; text: string; translation: string; romanization: string }
-export interface Lyrics { original: string; translation: string; romanization: string }
+import { enhancedLine, readYrc, shiftCue, stampMs, type TimedText } from './lyricWords.ts';
+
+export interface LyricLine extends TimedText { translation: string; romanization: string }
+export interface Lyrics { original: string; translation: string; romanization: string; wordTimed?: string }
 export function readLrc(text: string) {
-  const offsetMs = Number(/\[offset:\s*([+-]?\d+)\]/i.exec(text)?.[1] || 0);
-  const timed: { seconds: number; text: string }[] = [], plain: string[] = [];
-  for (const line of text.replace(/^\uFEFF/, '').split(/\r\n?|\n/)) {
-    const stamps = [...line.matchAll(/\[(\d+):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
-    const content = line.replace(/\[[^\]]*\]/g, '').trim();
-    for (const stamp of stamps) {
-      if (Number(stamp[2]) >= 60) continue;
-      const seconds = Number(stamp[1]) * 60 + Number(stamp[2]) + Number(`0.${stamp[3] || 0}`);
-      if (Number.isFinite(seconds)) timed.push({ seconds, text: content });
+  const offset = Number(/\[offset:\s*([+-]?\d+)\]/i.exec(text)?.[1] || 0);
+  const offsetMs = Number.isSafeInteger(offset) ? offset : 0;
+  const timed: TimedText[] = [], plain: string[] = [];
+  for (const raw of text.replace(/^\uFEFF/, '').split(/\r\n?|\n/)) {
+    const line = raw.replace(/\[(?!\d+:\d{2}(?:[.:]\d{1,3})?\])[^\]]*\]/g, '').trim();
+    const prefix = /^(?:\[\d+:\d{2}(?:[.:]\d{1,3})?\]\s*)+/.exec(line)?.[0];
+    if (!prefix) {
+      if (line) plain.push(line);
+      continue;
     }
-    if (!stamps.length && content) plain.push(content);
+    // Adjacent leading stamps repeat the line. Stamps after text time a word.
+    const starts = [...prefix.matchAll(/\[([^\]]+)\]/g)].map(m => stampMs(m[1])).filter(Number.isFinite);
+    if (!starts.length) continue;
+    const cue = enhancedLine(line.slice(prefix.length), starts[0]);
+    for (const start of starts) timed.push(shiftCue(cue, start - starts[0]));
   }
   timed.sort((a, b) => a.seconds - b.seconds);
   return { timed, plain, offsetMs };
 }
 export function parseLrc(text: string) {
   const { timed, plain, offsetMs } = readLrc(text);
-  for (const line of timed) line.seconds = cueSeconds(line.seconds, offsetMs);
-  return { timed, plain };
-}
-export function cueSeconds(seconds: number, offsetMs: number) {
-  return Math.max(0, Math.round(seconds * 1000) + offsetMs) / 1000;
+  return { timed: timed.map(line => shiftCue(line, offsetMs)), plain };
 }
 
 // The provider's auxiliary tracks can be rounded differently. Prefer an exact
@@ -48,7 +50,24 @@ export function lyricLines(value: Lyrics): { lines: LyricLine[]; plain: string[]
     return { ...line, translation: translation === line.text ? '' : translation,
       romanization: romanization === line.text || romanization === translation ? '' : romanization };
   });
-  return { lines, plain: original.plain };
+  const words = value.wordTimed ? readYrc(value.wordTimed) : [];
+  if (!words.length) return { lines, plain: original.plain };
+  // Line and word tracks can have different lead-ins. Retain auxiliary
+  // text for identical lyrics in occurrence order, including repeated choruses.
+  const byText = new Map<string, LyricLine[]>();
+  for (const line of lines) {
+    if (!byText.has(line.text)) byText.set(line.text, []);
+    byText.get(line.text)!.push(line);
+  }
+  const translated = matchTrack(value.translation), romanized = matchTrack(value.romanization);
+  return { lines: words.map((line, i) => {
+    const linked = byText.get(line.text)?.shift();
+    const next = words[i + 1]?.seconds;
+    const translation = linked?.translation || translated(line.seconds, next);
+    const romanization = linked?.romanization || romanized(line.seconds, next);
+    return { ...line, translation: translation === line.text ? '' : translation,
+      romanization: romanization === line.text || romanization === translation ? '' : romanization };
+  }), plain: [] };
 }
 export function activeLyric(lines: LyricLine[], seconds: number): number {
   let low = 0, high = lines.length;

@@ -138,13 +138,15 @@ fn usable(text: &str) -> bool {
         LazyLock::new(|| regex::Regex::new(r"\[[^\]\r\n]*\]").unwrap());
     static STAMP: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r"\[[0-9]+:([0-9]{2})(?:[.:][0-9]{1,3})?\]").unwrap());
+    static WORD_STAMP: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"<[0-9]+:[0-9]{2}(?:[.:][0-9]{1,3})?>").unwrap());
     if text.len() > LIMIT || text.contains('\0') {
         return false;
     }
     let mut plain = false;
     let mut timed = false;
     for line in text.split(['\r', '\n']) {
-        let content = !TAG.replace_all(line, "").trim().is_empty();
+        let content = !WORD_STAMP.replace_all(&TAG.replace_all(line, ""), "").trim().is_empty();
         let mut has_stamp = false;
         for stamp in STAMP.captures_iter(line) {
             has_stamp = true;
@@ -191,6 +193,12 @@ fn sidecar(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn word_timestamps_alone_do_not_mask_other_sources() {
+        assert!(!usable("[00:01]<00:01.00><00:02.00>"));
+        assert!(usable("[00:01]<00:01.00>春<00:02.00>风"));
+    }
 
     #[test]
     fn manual_lrc_overrides_automatic_and_recovers_if_missing_or_invalid() {
