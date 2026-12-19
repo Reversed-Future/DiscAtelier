@@ -36,7 +36,7 @@ export function BundlePicker({ excludeId, value, onChange }: {
     let live = true;
     setLoading(true); setError(''); setCandidates([]);
     const timer = setTimeout(() => {
-      void Promise.all(['music', 'video'].map(categoryId => library.list({ categoryId, status: null, query: text })))
+      void Promise.all(['music', 'video'].map(categoryId => library.list({ categoryId, status: 'current', query: text })))
         .then(pages => {
           if (!live) return;
           const seen = new Set<string>();

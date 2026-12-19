@@ -294,6 +294,24 @@ pub async fn optical_bluray_playlists(
 }
 
 #[tauri::command]
+pub async fn optical_bluray_title_playlist(
+    state: tauri::State<'_, OpticalState>,
+    mount_point: String,
+    token: String,
+    title: i32,
+    duration: f64,
+) -> Result<Option<String>, AppError> {
+    run(state.inner().clone(), move |_| {
+        let source = verify_disc(&mount_point, &token, discatelier_player_vlc::BD_MENU)?;
+        let root = PathBuf::from(format!("{}\\", source.mount_point));
+        Ok(discatelier_optical_windows::title_playlist::for_bookmark(
+            &root, title, duration,
+        ))
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn optical_dvd_title_count(
     state: tauri::State<'_, OpticalState>,
     mount_point: String,

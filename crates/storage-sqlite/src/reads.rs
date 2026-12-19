@@ -72,16 +72,19 @@ fn read(
     let mut statement = connection
         .prepare(
             "SELECT c.id,c.edition_id,c.revision,c.added_at,w.category_id,w.title,w.creator,
-          e.edition_label,e.barcode,e.catalog_number,c.status,c.acquired_at,p.amount_minor,
+          e.edition_label,e.barcode,e.catalog_number,CASE WHEN sale.copy_id IS NULL THEN c.status ELSE 'sold' END,c.acquired_at,p.amount_minor,
           p.currency,p.seller,p.purchase_url,c.storage_location,c.notes,e.revision,e.cover_asset_id,
           (SELECT count(*) FROM active_copies related WHERE related.edition_id=e.id),
           s.provider_id,s.external_id,s.fetched_at,e.model_asset_id,
-          (SELECT title FROM model_assets WHERE id=e.model_asset_id)
+          (SELECT title FROM model_assets WHERE id=e.model_asset_id),
+          sale.sold_at,sale.amount_minor,sale.currency,sale.platform,sale.notes
          FROM copies c JOIN editions e ON e.id=c.edition_id JOIN works w ON w.id=e.work_id
          JOIN purchases p ON p.copy_id=c.id
+         LEFT JOIN copy_sales sale ON sale.copy_id=c.id
          LEFT JOIN edition_sources s ON s.edition_id=e.id
          LEFT JOIN collection_order o ON o.copy_id=c.id
-         WHERE ((?3 IS NULL AND w.category_id=?1) OR (?3 IS NOT NULL AND e.id=?3)) AND (?2 IS NULL OR c.status=?2)
+         WHERE ((?3 IS NULL AND w.category_id=?1) OR (?3 IS NOT NULL AND e.id=?3)) AND (?2 IS NULL OR (sale.copy_id IS NULL AND (?2='current' OR c.status=?2))
+                OR (sale.copy_id IS NOT NULL AND ?2='sold'))
            AND (?4 OR NOT EXISTS(SELECT 1 FROM recently_deleted d WHERE d.copy_id=c.id))
          ORDER BY COALESCE(o.position,-1), c.added_at DESC, c.id",
         )
@@ -114,6 +117,16 @@ fn read(
                     },
                     copy: CopyDraft {
                         status: row.get(10)?,
+                        sale: match row.get::<_, Option<String>>(26)? {
+                            Some(sold_at) => Some(Sale {
+                                sold_at,
+                                amount_minor: row.get(27)?,
+                                currency: row.get(28)?,
+                                platform: row.get(29)?,
+                                notes: row.get(30)?,
+                            }),
+                            None => None,
+                        },
                         acquired_at: row.get(11)?,
                         amount_minor: row.get(12)?,
                         currency: row.get(13)?,
@@ -188,6 +201,9 @@ fn read(
                 .iter()
                 .map(|medium| medium.label.as_str()),
         );
+        if let Some(sale) = &copy.copy.sale {
+            fields.extend([sale.platform.as_str(), sale.notes.as_str()]);
+        }
         fields.extend(copy.edition.tags.iter().map(String::as_str));
         if let Some(source) = &copy.source {
             fields.push(source.provider_id.as_str());

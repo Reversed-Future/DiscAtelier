@@ -56,6 +56,7 @@ fn draft() -> CreateCopy {
             }],
         }),
         copy: CopyDraft {
+            sale: None,
             status: "owned".into(),
             acquired_at: "".into(),
             amount_minor: Some(100),
@@ -429,7 +430,7 @@ fn schema_thirteen_migrates_asset_limit_and_accepts_large_covers() {
         connection
             .pragma_query_value::<i64, _>(None, "user_version", |row| row.get(0))
             .unwrap(),
-        27
+        28
     );
     assert_eq!(
         connection

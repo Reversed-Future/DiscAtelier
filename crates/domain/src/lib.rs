@@ -25,7 +25,19 @@ pub struct EditionDraft {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Sale {
+    pub sold_at: String,
+    pub amount_minor: Option<i64>,
+    pub currency: String,
+    pub platform: String,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CopyDraft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sale: Option<Sale>,
     pub status: String,
     pub acquired_at: String,
     pub amount_minor: Option<i64>,

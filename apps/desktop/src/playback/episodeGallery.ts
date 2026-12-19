@@ -1,3 +1,4 @@
+import { chapterFiles } from '../local/collectionEpisodes.ts';
 import type { VideoMetadata, VideoWork } from '../video/gateway';
 import { mergeEpisodes, type MergedEpisodeGroup } from '../video/mergedEpisodes.ts';
 import { videoWorks } from '../video/sources.ts';
@@ -14,7 +15,7 @@ export interface EpisodeBinding {
 export interface PlayerEpisode {
   key: string;
   copyId: string;
-  path: string;
+  path: string | null;
   number: number | null;
   badge: string;
   title: string;
@@ -44,7 +45,7 @@ export function localEpisodeTitle(binding: EpisodeBinding) {
 export function videoBindingsForCopy(bindings: EpisodeBinding[], copyId: string) {
   const seen = new Set<string>();
   return bindings
-    .filter(binding => binding.copyId === copyId && VIDEO_EXTENSIONS.has(extension(binding.path)))
+    .filter(binding => binding.copyId === copyId && (binding.episode ?? 0) > 0 && VIDEO_EXTENSIONS.has(extension(binding.path)))
     .filter(binding => {
       const key = normalizePath(binding.path);
       if (seen.has(key)) return false;
@@ -70,65 +71,43 @@ function stillFor(row: { imageUrl?: string } | null, work: VideoWork | null) {
   return backdrop?.previewUrl || backdrop?.url || work?.posterUrl || '';
 }
 
-function titleMatches(binding: EpisodeBinding, row: { title: string; originalTitle: string }) {
-  return [row.title, row.originalTitle].some(title => !!title && binding.label.includes(title));
-}
-
-/** The same episode number may exist in several seasons. Prefer the group whose saved labels name its episode titles. */
-function groupScores(groups: MergedEpisodeGroup[], bindings: EpisodeBinding[]) {
-  return groups.map(group => {
-    const rows = new Map(group.rows.map(row => [Number(row.number), row]));
-    let score = 0;
-    for (const binding of bindings) {
-      const number = episodeNumber(binding);
-      if (number === null) continue;
-      const row = rows.get(number);
-      if (!row) continue;
-      score += 2;
-      if (titleMatches(binding, row)) score += 3;
-    }
-    return score;
-  });
-}
-
-function findRow(binding: EpisodeBinding, groups: MergedEpisodeGroup[], scores: number[]) {
-  const number = episodeNumber(binding);
-  if (number === null) return null;
-  const candidates = groups.flatMap((group, index) => group.rows
-    .filter(row => Number(row.number) === number)
-    .map(row => ({ group, row, index })));
-  if (!candidates.length) return null;
-  candidates.sort((left, right) =>
-    Number(titleMatches(binding, right.row)) - Number(titleMatches(binding, left.row))
-    || scores[right.index] - scores[left.index]
-    || left.index - right.index);
-  return candidates[0];
-}
-
 export function buildPlayerEpisodes(metadata: VideoMetadata | null, bindings: EpisodeBinding[], currentPath: string): PlayerEpisode[] {
   const works = videoWorks(metadata);
-  const groups = mergeEpisodes(works, metadata?.chapterLinks || []);
-  const scores = groupScores(groups, bindings);
-  return bindings.map((binding, index) => {
-    const match = findRow(binding, groups, scores);
-    const work = match ? workForGroup(match.group, works) : null;
-    const number = episodeNumber(binding);
-    const meta = [match?.group.label, match?.row.airDate, match?.row.duration].filter(Boolean).join(' · ');
+  const groups = mergeEpisodes(works, metadata?.chapterLinks);
+  const current = bindings.find(file => normalizePath(file.path) === normalizePath(currentPath));
+  if (!current?.episode) return [];
+  if (!groups.length) {
+    // A manually numbered collection has no provider data. Never invent a
+    // chapter from a file name, and show only one copy of each episode.
+    const numbered = new Map<number, EpisodeBinding>();
+    for (const file of bindings) {
+      if (file.episode && (!numbered.has(file.episode) || file === current)) numbered.set(file.episode, file);
+    }
+    return [...numbered].sort(([a], [b]) => a - b).map(([number, file]) => ({
+      key: normalizePath(file.path), copyId: file.copyId, path: file.path, number,
+      badge: String(number).padStart(2, '0'),
+      title: file.label.includes(` · 第 ${number} 章 · `) ? localEpisodeTitle(file) : `第 ${number} 集`,
+      meta: '', stillUrl: '', groupLabel: '',
+    }));
+  }
+  const files = chapterFiles(groups, bindings, current.path);
+  const group = groups.find(entry => entry.rows.some(row => files.get(row.key) === current));
+  if (!group) return [];
+  const work = workForGroup(group, works);
+  return group.rows.map(row => {
+    const path = files.get(row.key)?.path ?? null;
     return {
-      key: normalizePath(binding.path),
-      copyId: binding.copyId,
-      path: binding.path,
-      number,
-      badge: String(number ?? index + 1).padStart(2, '0'),
-      title: match?.row.title || match?.row.originalTitle || localEpisodeTitle(binding),
-      meta,
-      stillUrl: stillFor(match?.row || null, work),
-      groupLabel: match?.group.label || '',
+      key: row.key, copyId: current.copyId, path,
+      number: row.number && Number.isFinite(Number(row.number)) ? Number(row.number) : null,
+      badge: row.number.padStart(2, '0'),
+      title: row.title || row.originalTitle || `第 ${row.number} 集`,
+      meta: [!path && '未关联', group.label, row.airDate, row.duration].filter(Boolean).join(' · '),
+      stillUrl: stillFor(row, work), groupLabel: group.label,
     };
   });
 }
 
 export function currentEpisodeIndex(items: PlayerEpisode[], currentPath: string) {
   const key = normalizePath(currentPath);
-  return items.findIndex(item => item.key === key);
+  return items.findIndex(item => item.path && normalizePath(item.path) === key);
 }

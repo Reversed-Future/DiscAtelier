@@ -38,8 +38,17 @@ export class SubtitleSession {
   };
 }
 
-export function useSubtitleSession(session: string | undefined) {
-  const memory = useMemo(() => new SubtitleSession(), [session]);
+export function useSubtitleSession(session: string | undefined, previous?: SubtitleSession) {
+  const memory = useMemo(() => {
+    const fresh = new SubtitleSession();
+    if (previous && previous.mode !== 'file') {
+      fresh.localAI = previous.localAI;
+      fresh.mode = previous.mode;
+      fresh.language = previous.language;
+      fresh.override = previous.override;
+    }
+    return fresh;
+  }, [session]);
   useEffect(() => {
     const changed = () => {
       memory.release();

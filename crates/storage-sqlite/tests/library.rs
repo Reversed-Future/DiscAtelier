@@ -32,6 +32,7 @@ fn request() -> CreateCopy {
             ],
         }),
         copy: CopyDraft {
+            sale: None,
             status: "owned".into(),
             acquired_at: "2026-10-20".into(),
             amount_minor: Some(9990),
@@ -461,4 +462,57 @@ fn manages_tags_across_editions_and_preserves_unused_presets_in_backups() {
     let restore = service.prepare_restore(backup).unwrap();
     service.restore(restore.token).unwrap();
     assert_eq!(service.available_tags().unwrap(), ["另一个","预设"]);
+}
+
+#[test]
+fn sale_is_copy_scoped_reversible_and_survives_restore() {
+    let dir = database();
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let id = service.create(request()).unwrap();
+    service.save_optical_binding("disc", &id, "DISC").unwrap();
+    let item = service.list(query()).unwrap().copies.remove(0);
+    let mut sold = item.copy.clone();
+    sold.status = "sold".into();
+    sold.sale = Some(discatelier_domain::Sale {
+        sold_at: "2026-11-20".into(), amount_minor: Some(0), currency: "JPY".into(),
+        platform: "赠送".into(), notes: "留档".into(),
+    });
+    let edit = |revision, copy| UpdateCopy {
+        id: id.clone(), expected_revision: revision, request_id: Uuid::new_v4().to_string(), copy,
+    };
+    let filter = |status: &str| LibraryQuery { status: Some(status.into()), ..query() };
+    let mut invalid = sold.clone();
+    invalid.sale.as_mut().unwrap().sold_at = "2026-09-01".into();
+    assert_eq!(service.update(edit(1, invalid)).unwrap_err().code, "validation");
+    service.update(edit(1, sold.clone())).unwrap();
+    assert!(service.optical_binding("disc").unwrap().is_none());
+    assert!(service.list(filter("current")).unwrap().copies.is_empty());
+    assert!(service.list(filter("owned")).unwrap().copies.is_empty());
+    assert!(service.list(query()).unwrap().amounts.is_empty());
+    assert_eq!(service.update(edit(1, item.copy.clone())).unwrap_err().code, "conflict");
+    let mut another = request();
+    another.edition = None;
+    another.existing_edition_id = Some(item.edition_id);
+    let other = service.create(another).unwrap();
+    let all = service.list(query()).unwrap();
+    assert_eq!((all.owned_count, all.copies.len()), (1, 2));
+    assert_eq!(all.amounts["CNY"], "9990");
+    assert_eq!(service.list(filter("current")).unwrap().copies[0].id, other);
+    sold.sale.as_mut().unwrap().amount_minor = None;
+    service.update(edit(2, sold)).unwrap();
+    let backup = service.backup().unwrap();
+    service.update(edit(3, item.copy.clone())).unwrap();
+    assert_eq!(service.optical_binding("disc").unwrap().unwrap().copy_id, id);
+    let prepared = service.prepare_restore(backup).unwrap();
+    service.restore(prepared.token).unwrap();
+    let snapshot = service.list(LibraryQuery { query: "留档".into(), ..filter("sold") }).unwrap();
+    assert_eq!(snapshot.copies.len(), 1);
+    let restored = &snapshot.copies[0];
+    assert_eq!(restored.id, id);
+    assert_eq!(restored.copy.sale.as_ref().unwrap().amount_minor, None);
+    assert_eq!(restored.copy.amount_minor, Some(9990));
+    assert_eq!(restored.copy.storage_location, item.copy.storage_location);
+    assert!(service.optical_binding("disc").unwrap().is_none());
+    service.update(edit(restored.revision, item.copy)).unwrap();
+    assert_eq!(service.list(filter("owned")).unwrap().copies.len(), 2);
 }

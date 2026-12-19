@@ -1,4 +1,6 @@
 import { MusicSource } from './MusicSource';
+import { AutoplayNotice } from './AutoplayNotice';
+import type { useVideoAutoplay } from './useVideoAutoplay';
 import { LoadingButton } from '../ui/LoadingIndicator';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '../ui/Icon';
@@ -17,9 +19,9 @@ const seekKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Ho
 const chapterCache = new Map<string, DvdChapter[]>();
 const blurayCache = new Map<string, BlurayPlaylist | null>();
 
-function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean, keyboardTarget?: number | null) {
+function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean, fixedPosition?: number | null) {
   const [position, setPosition] = useState(0);
-  const keyboardActive = useRef(false);
+  const wasFixed = useRef(false);
   const clock = useRef({ display: 0, base: 0, baseAt: 0, playing: false, session: '' });
   // A single animation clock survives snapshot updates. Restarting the clock
   // on every 100ms position sample made the bar speed up and slow down.
@@ -31,16 +33,16 @@ function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean, k
     }
     const c = clock.current;
     const now = performance.now();
-    if (keyboardTarget != null) {
-      keyboardActive.current = true;
+    if (fixedPosition != null) {
+      wasFixed.current = true;
       c.session = s.sessionId;
-      c.display = c.base = keyboardTarget;
+      c.display = c.base = fixedPosition;
       c.playing = false;
       setPosition(c.display);
       return;
     }
-    if (keyboardActive.current || c.session !== s.sessionId) {
-      keyboardActive.current = false;
+    if (wasFixed.current || c.session !== s.sessionId) {
+      wasFixed.current = false;
       c.session = s.sessionId;
       c.display = s.positionSeconds;
     } else if (Math.abs(c.display - s.positionSeconds) > 2.5) {
@@ -53,7 +55,7 @@ function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean, k
     c.base = c.playing ? Math.max(c.display, s.positionSeconds) : s.positionSeconds;
     c.baseAt = now;
     setPosition(c.display);
-  }, [s?.sessionId, s?.positionSeconds, s?.paused, s?.phase, active, keyboardTarget]);
+  }, [s?.sessionId, s?.positionSeconds, s?.paused, s?.phase, active, fixedPosition]);
   useEffect(() => {
     let frame = 0;
     const tick = () => {
@@ -79,7 +81,9 @@ function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean, k
   return position;
 }
 
-export function PlaybackControls({ player, keyboardSeek, onMenu, onStop, title, extended = false, showVolume = false, showTitle = true, showEqualizer = false, fullscreen = false, onToggleFullscreen, onPrevious, onNext, canPrevious = true, canNext = true, repeat, onRepeat, navigation = 'track', onToggleEnhancement, enhancing, onToggleEpisodes, episodesOpen = false, volumeLayout = 'horizontal' }: {
+export function PlaybackControls({ player, autoplay, subtitleButton, keyboardSeek, onMenu, onStop, title, extended = false, showVolume = false, showTitle = true, showEqualizer = false, fullscreen = false, onToggleFullscreen, onPrevious, onNext, canPrevious = true, canNext = true, repeat, onRepeat, navigation = 'track', onToggleEnhancement, enhancing, onToggleEpisodes, episodesOpen = false, volumeLayout = 'horizontal' }: {
+  autoplay?: ReturnType<typeof useVideoAutoplay>;
+  subtitleButton?: React.ReactNode;
   keyboardSeek?: { position: number | null; cancel(): void };
   player: PlaybackController; onStop?(): void; onMenu?(): void; title?: string | null; extended?: boolean; showVolume?: boolean; showTitle?: boolean; showEqualizer?: boolean; fullscreen?: boolean; onToggleFullscreen?(): void;
   onPrevious?(): void; onNext?(): void; canPrevious?: boolean; canNext?: boolean; repeat?: 'list' | 'one'; onRepeat?(): void;
@@ -90,12 +94,16 @@ export function PlaybackControls({ player, keyboardSeek, onMenu, onStop, title, 
   const s = player.snapshot;
   const equalizerAvailable = showEqualizer && !!s;
   const previousLabel = navigation === 'episode' ? '上一集' : '上一首', nextLabel = navigation === 'episode' ? '下一集' : '下一首';
-  const smoothPosition = useSmoothPosition(s, player.active, keyboardSeek?.position);
+  // At EOF the last sample may fall short of the duration. During autoplay
+  // the retained snapshot also still says "playing". Freeze both at the end.
+  const finished = autoplay?.held ?? (autoplay && s?.phase === 'ended' ? s : null);
+  const fixedPosition = finished ? finished.durationSeconds || finished.positionSeconds : keyboardSeek?.position;
+  const smoothPosition = useSmoothPosition(s, player.active, fixedPosition);
   const [draft, setDraft] = useState<number | null>(null);
   const [pendingSeek, setPendingSeek] = useState<number | null>(null);
   useLayoutEffect(() => {
-    if (keyboardSeek?.position != null) { setDraft(null); setPendingSeek(null); }
-  }, [keyboardSeek?.position]);
+    if (fixedPosition != null) { setDraft(null); setPendingSeek(null); }
+  }, [fixedPosition]);
   const [volume, setVolume] = useState<number | null>(null);
   const [rate, setRate] = useState<number | null>(null);
   const [chapters, setChapters] = useState<DvdChapter[]>([]);
@@ -192,7 +200,8 @@ export function PlaybackControls({ player, keyboardSeek, onMenu, onStop, title, 
   const transportUnavailable = !player.active || s.phase === 'stopping';
   const menu = s.source.playlist === 'dvd-menu' || s.source.playlist === 'bd-menu';
   const duration = s.durationSeconds || 0;
-  const position = keyboardSeek?.position ?? draft ?? smoothPosition;
+  const displayed = fixedPosition ?? draft ?? smoothPosition;
+  const position = autoplay && duration > 0 ? Math.min(displayed, duration) : displayed;
   function chapterAt(seconds: number) {
     let index = -1;
     for (let at = 0; at < chapters.length; at++) if (seconds >= chapters[at].startSeconds) index = at;
@@ -349,6 +358,7 @@ export function PlaybackControls({ player, keyboardSeek, onMenu, onStop, title, 
         onPointerCancel={cancelSeekGesture} onBlur={cancelSeekGesture}/>
     </div>
     <div className="playback-times"><span>{time(position)}</span>{chaptered ? <span>第 {currentChapter + 1} / {chapters.length} 章</span> : segmented ? <span>第 {currentMark + 1} / {marks.length} 段</span> : null}<span>{time(s.durationSeconds)}</span></div>
+    {autoplay && <div className="autoplay-slot"><AutoplayNotice auto={autoplay}/></div>}
     {(music || player.active) && <div className="playback-actions" ref={actions}>
       <div className="playback-transport">
         <button type="button" className="player-icon-button" aria-label="停止" title="停止" disabled={transportUnavailable || player.busy}
@@ -367,7 +377,7 @@ export function PlaybackControls({ player, keyboardSeek, onMenu, onStop, title, 
       </div>
       <div className="playback-options">
         {menu && <button type="button" className="player-icon-button" aria-label="菜单" title="菜单"
-          disabled={stopping} onClick={async () => { if (await player.control({ action: 'menu', direction: 'root' })) onMenu?.(); }}><Icon name="menu"/></button>}
+          disabled={stopping || player.busy} onClick={async () => { autoplay?.cancel(); if (await player.control({ action: 'menu', direction: 'root' })) onMenu?.(); }}><Icon name="menu"/></button>}
         {music && <SleepButton timer={player.sleep} cd={s.source.playlist.startsWith('cd-track:')} disabled={transportUnavailable}/>}
         {(extended || showVolume) && <div className="playback-volume">
           <button type="button" className="player-icon-button playback-volume-toggle"
@@ -399,10 +409,19 @@ export function PlaybackControls({ player, keyboardSeek, onMenu, onStop, title, 
           maxHeight={Math.min(Math.max(popoverMax, 120), 180)} placement="above" className="audio-track-select"
           disabled={stopping || !s.audioTracks.length}
           onChange={id => void player.control({ action: 'audio', id: Number(id) })}/>}
+        {subtitleButton}
         {onToggleEnhancement && <button type="button" className="player-icon-button enhancement-toggle" aria-label="影像增强" title="影像增强 (I)"
           aria-pressed={enhancing} disabled={stopping} onClick={onToggleEnhancement}><Icon name="frames"/></button>}
         {onToggleEpisodes && <button type="button" className="player-icon-button playback-episodes-toggle" aria-label="选集" title="选集"
           aria-pressed={episodesOpen} disabled={stopping} onClick={onToggleEpisodes}><Icon name="list"/></button>}
+        {autoplay && <button type="button" className="player-icon-button autoplay-toggle" aria-label="自动连播"
+          title={autoplay.enabled ? '关闭自动连播' : '开启自动连播'} aria-pressed={autoplay.enabled}
+          disabled={stopping} onClick={autoplay.toggle}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <rect x="1.5" y="5.5" width="21" height="13" rx="6.5"/>
+            <g><path d="M10 9v6l5-3z" strokeLinejoin="round" fill="currentColor"/></g>
+          </svg>
+        </button>}
         {onToggleFullscreen && <button type="button" className="player-icon-button" aria-label={fullscreen ? '退出全屏' : '全屏'} title={fullscreen ? '退出全屏' : '全屏'}
           disabled={stopping} onClick={onToggleFullscreen}><Icon name={fullscreen ? 'fullscreenExit' : 'fullscreen'}/></button>}
         {equalizerAvailable && <EqualizerQuick onEdit={() => window.dispatchEvent(new CustomEvent('discatelier:open-settings', { detail: 'audio' }))}/>}

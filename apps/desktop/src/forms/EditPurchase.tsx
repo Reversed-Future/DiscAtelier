@@ -1,3 +1,4 @@
+import { SaleDialog } from '../collection/sales/SaleDialog';
 import { useState } from 'react';
 import type { LibraryCopy } from '../library/types';
 import { priceInput } from '../library/money';
@@ -17,13 +18,17 @@ export function usePurchaseEditor(item: LibraryCopy) {
     if (!bundle.length && JSON.stringify(value) === JSON.stringify(item.copy)) return { edits: [] };
     return { edits: [{ id: item.id, expectedRevision: item.revision, copy: value }, ...bundlePurchaseEdits(value, bundle)] };
   }
-  return { copy, setCopy, amount, setAmount, bundle, setBundle, changes };
+  return { canSell: item.copy.status === 'owned' || !!item.copy.sale, copy, setCopy, amount, setAmount, bundle, setBundle, changes };
 }
 
 export function PurchaseEditorPanel({ draft, id, title, creator, onBusy }: {
   draft: ReturnType<typeof usePurchaseEditor>; id: string; title: string; creator: string; onBusy(value: boolean): void;
 }) {
-  return <PurchaseFields value={draft.copy} amount={draft.amount} setAmount={draft.setAmount} onChange={draft.setCopy}
+  const [sale, setSale] = useState<boolean | null>(null);
+  return <><PurchaseFields value={draft.copy} amount={draft.amount} setAmount={draft.setAmount} onChange={draft.setCopy}
     title={title} creator={creator} onBusy={onBusy}
-    afterDate={<BundlePicker excludeId={id} value={draft.bundle} onChange={draft.setBundle}/>}/>;
+    onSale={draft.canSell && !draft.bundle.length && (draft.copy.status === 'owned' || draft.copy.sale) ? setSale : undefined}
+    afterDate={<BundlePicker excludeId={id} value={draft.bundle} onChange={draft.setBundle}/>}/>
+    {sale !== null && <SaleDialog draft undo={sale} title={title} copy={draft.copy} purchaseAmount={draft.amount}
+      onClose={() => setSale(null)} onSave={async next => draft.setCopy(next)}/>}</>;
 }

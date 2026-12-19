@@ -44,6 +44,6 @@ export function Browse({ items, selectedId, select, inspect, modelActive, takenI
         </button>;
       })}
     </div>
-    <div className="record-caption" ref={caption}><span className="record-counter">{String(index + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}</span><div className="record-title-line"><h1>{titles.title}</h1>{optical && <OpticalTitleBadge playing={optical.playing} drive={optical.drive} onOpen={onOptical}/>}</div><p>{titles.subtitle}</p></div>
+    <div className="record-caption" ref={caption}><span className="record-counter">{String(index + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}</span><div className="record-title-line"><h1>{titles.title}</h1>{selected?.copy.sale && <span className="sold-badge">已出</span>}{optical && <OpticalTitleBadge playing={optical.playing} drive={optical.drive} onOpen={onOptical}/>}</div><p>{titles.subtitle}</p></div>
   </div>;
 }

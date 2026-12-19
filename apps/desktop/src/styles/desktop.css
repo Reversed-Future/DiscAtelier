@@ -79,6 +79,17 @@ input:focus, input:focus-visible, textarea:focus, textarea:focus-visible { outli
 .local-files-panel > .panel-body > .local-files-saved { flex: 0 1 220px; }
 .local-files-summary { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .local-files-settings { margin-block: 8px 20px; }
+.window-modal > .panel-dialog.local-associate { height: auto; width: min(480px, calc(100vw - 36px)); }
+.local-associate .setting-hint { overflow-wrap: anywhere; margin: 0 0 16px; }
+.local-associate label { display: grid; gap: 8px; font-size: 12px; }
+.local-associate input { background: transparent; border: 1px solid var(--line); color: var(--ink); padding: 10px; }
+.local-associate .settings-actions { justify-content: flex-end; margin: 24px 0 0; }
+.local-associate .settings-actions button:nth-last-child(3) { margin-right: auto; }
+.local-files-table.local-saved-items[data-lyrics="false"] { table-layout: fixed; }
+.local-saved-items[data-lyrics="false"] th:first-child { width: 52%; }
+.local-saved-items[data-lyrics="false"] th:nth-child(2) { width: 15%; }
+.local-saved-items[data-lyrics="false"] th:last-child { width: 116px; }
+.local-saved-items .local-track-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .local-files-settings .data-path { margin: 6px 0 0; min-height: 18px; color: var(--muted); }
 .local-files-path { margin: 8px 0 0; font-size: 12px; opacity: .7; overflow-wrap: anywhere; }
 .local-files-path-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }

@@ -8,6 +8,7 @@ import type { PlaybackController } from '../playback/usePlayback';
 import { CollectionSourceData } from './CollectionSourceData';
 import { EpisodeList } from './EpisodeList';
 import { mergeEpisodes } from './mergedEpisodes';
+import { chapterFiles } from '../local/collectionEpisodes';
 import type { TrackPlayback } from '../metadata/TrackRow';
 
 interface LocalBinding { copyId: string; path: string; label: string; episode?: number | null; track?: number | null }
@@ -18,20 +19,19 @@ export function CollectionVideoChapters({ item, metadata, enabled, physical, has
   const physicalVisible = hasPhysical && tab === 'physical';
   const [local, setLocal] = useState<LocalBinding[]>([]);
   useEffect(() => {
-    let active = true;
+    let active = true, request = 0;
     const load = () => {
+      const token = ++request;
       void invoke<LocalBinding[]>('local_files_get').then(values => {
-        if (active) setLocal(values.filter(binding => binding.copyId === item.id));
+        if (active && token === request) setLocal(values.filter(binding => binding.copyId === item.id));
       }).catch(() => {});
     };
     load();
     window.addEventListener('local-files-changed', load);
     return () => { active = false; window.removeEventListener('local-files-changed', load); };
   }, [item.id]);
-  function localPlayback(number: string): TrackPlayback | undefined {
-    const episode = Number(number.replace(/\D+/g, ''));
-    const binding = local.find(value => value.episode === episode);
-    if (!binding || !episode) return undefined;
+  function localPlayback(binding?: LocalBinding): TrackPlayback | undefined {
+    if (!binding || binding.copyId !== item.id) return undefined;
     const current = player.active && player.snapshot?.source.playlist === `local:${binding.path}`;
     const playing = current && player.open;
     return {
@@ -48,7 +48,8 @@ export function CollectionVideoChapters({ item, metadata, enabled, physical, has
       <div className="chapter-source-page" inert={physicalVisible}>
         <CollectionSourceData sourceKeys={sourceKeys} item={item} metadata={metadata} kind="chapters" enabled={enabled && !physicalVisible} onSaved={onSaved} onBusy={onBusy}>{(works, loading) => {
           const groups = mergeEpisodes(works, metadata.chapterLinks || []);
-          return groups.length ? <EpisodeList groups={groups} localPlayback={localPlayback}/> : loading ? null : <p className="utility-copy">暂无作品分集信息。</p>;
+          const files = chapterFiles(groups, local);
+          return groups.length ? <EpisodeList groups={groups} localPlayback={key => localPlayback(files.get(key))}/> : loading ? null : <p className="utility-copy">暂无作品分集信息。</p>;
         }}</CollectionSourceData>
       </div>
     </div>

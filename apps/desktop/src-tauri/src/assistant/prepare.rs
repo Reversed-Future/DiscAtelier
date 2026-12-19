@@ -219,6 +219,7 @@ fn wrap(
 fn add(host: &ToolHost, args: AddCollection) -> Result<PreparedAction, AppError> {
     status(&args.status)?;
     let copy = CopyDraft {
+        sale: None,
         status: args.status.clone(),
         acquired_at: String::new(),
         amount_minor: None,

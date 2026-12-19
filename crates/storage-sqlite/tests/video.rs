@@ -599,7 +599,7 @@ fn optional_chapter_links_roundtrip_restore_and_validation() {
         connection
             .pragma_query_value::<i64, _>(None, "user_version", |row| row.get(0))
             .unwrap(),
-        27
+        28
     );
 }
 

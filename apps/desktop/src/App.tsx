@@ -25,6 +25,8 @@ import { useZoom } from './ui/useZoom';
 import { useScrollbars } from './ui/useScrollbars';
 import { Settings } from './settings/Settings';
 import { useCollectionArtwork } from './collection/useCollectionArtwork';
+import { SaleDialog } from './collection/sales/SaleDialog';
+import { useIncludeSold } from './collection/sales/visibility';
 import { prefetchVideoMetadata } from './video/useVideoMetadata';
 import { OpticalPanel } from './optical/OpticalPanel';
 import { CollectionList } from './collection/CollectionList';
@@ -67,6 +69,8 @@ export function App() {
   latestQuery.current = query;
   const [toolsPage, setToolsPage] = useState<ToolsPage>('menu');
   const [organize, setOrganize] = useState(false);
+  const includeSold = useIncludeSold();
+  const [sale, setSale] = useState<{ item: LibraryCopy; undo: boolean } | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [inspected, setInspected] = useState<LibraryCopy | null>(null);
   const [add, setAdd] = useState<{ existing?: LibraryCopy } | null>(null);
@@ -118,20 +122,25 @@ export function App() {
     const timer = setInterval(() => void checkExpiry(), 30 * 60 * 1000);
     return () => { live = false; clearInterval(timer); };
   }, []);
+  function invalidateShelf() {
+    snapshots.current = new Map();
+    prefetched.current.clear();
+  }
+  useEffect(invalidateShelf, [includeSold]);
   const refresh = useCallback(async (filter: LibraryQuery, reopen = false) => {
     const version = ++generation.current;
     if (!desktopAvailable()) { setError('请在 DiscAtelier 桌面窗口中打开收藏库。'); setLoading(false); return; }
     setLoading(true);
     try {
       if (reopen) await invoke('library_retry_open');
-      const result = await library.list(filter);
+      const result = await library.list({ ...filter, status: filter.status ?? (includeSold ? null : 'current') });
       if (version !== generation.current) return;
       snapshots.current.set(shelfKey(filter), result);
       setLoaded({ filter, snapshot: result }); setError('');
       setInspected(previous => previous ? result.copies.find(item => item.id === previous.id) || null : null);
     } catch (cause) { if (version === generation.current) setError(errorMessage(cause)); }
     finally { if (version === generation.current) setLoading(false); }
-  }, []);
+  }, [includeSold]);
   useEffect(() => { void refresh(query); }, [query, refresh]);
   useEffect(() => {
     if (!snapshot) return;
@@ -141,12 +150,12 @@ export function App() {
     if (snapshots.current.has(key) || prefetched.current.has(key)) return;
     const cache = snapshots.current;
     prefetched.current.add(key);
-    void library.list(filter).then(value => {
+    void library.list({ ...filter, status: filter.status ?? (includeSold ? null : 'current') }).then(value => {
       if (snapshots.current !== cache) return;
       cache.set(key, value);
       if (filter.categoryId === 'video') value.copies.slice(0, 8).forEach(copy => prefetchVideoMetadata(copy.editionId, copy.editionRevision));
     }).catch(() => prefetched.current.delete(key));
-  }, [snapshot?.ownedCount, query.categoryId, query.status, query.tags, query.tagMatchMode]);
+  }, [includeSold, snapshot?.ownedCount, query.categoryId, query.status, query.tags, query.tagMatchMode]);
   useEffect(() => { if (player.error) notify(player.error); }, [player.error]);
   useEffect(() => { if (player.open) setOpticalOpen(false); }, [player.open]);
   useEffect(() => { if (player.open || player.musicQueue.open) setAssistantOpen(false); }, [player.open, player.musicQueue.open]);
@@ -212,7 +221,7 @@ export function App() {
       ]);
       copy = pages.flatMap(page => page.copies).find(item => item.id === value.copyId);
     }
-    if (!copy) { setOpticalPrompt(null); notify('没有找到这张光盘对应的收藏'); return; }
+    if (!copy || copy.copy.sale) { setOpticalPrompt(null); notify('没有找到这张光盘对应的收藏'); return; }
     setOpticalPrompt(null);
     setInspected(null);
     setSelectedId(copy.id);
@@ -243,6 +252,12 @@ export function App() {
       if (item) return [
         { label: '查看收藏', run: () => setInspected(item) },
         ...(item.copy.status === 'transit' ? [{ label: '标记为已购入', run: () => markOwned(item) }] : []),
+        ...(item.copy.status === 'owned' ? [{ label: '标记为已出', run: () => setSale({ item, undo: false }) }] : []),
+        ...(item.copy.sale ? [
+          { label: '编辑出手记录', run: () => setSale({ item, undo: false }) },
+          { label: '撤销已出', run: () => setSale({ item, undo: true }) },
+          { label: '重新购入', run: () => setAdd({ existing: item }) },
+        ] : []),
         { label: '编辑版本', run: () => setEditing({ item, page: 'edition' }) },
         { label: '复制名称', run: () => navigator.clipboard.writeText(`${item.edition.title} ${item.edition.creator}`.trim()) },
         ...(item.coverAssetId ? [{ label: '下载封面', run: async () => {
@@ -253,6 +268,20 @@ export function App() {
       ];
       return [];
     }}/>
+    {sale && <SaleDialog title={sale.item.edition.title} copy={sale.item.copy} undo={sale.undo}
+      onClose={() => setSale(null)} onSave={async copy => {
+        const { id, revision } = sale.item;
+        await library.update({ requestId: crypto.randomUUID(), id, expectedRevision: revision, copy });
+        invalidateShelf();
+        const filter = latestQuery.current;
+        const remains = filter.status ? filter.status === copy.status : includeSold || !copy.sale;
+        if (!remains && (id === selectedId || id === current?.id)) {
+          const index = items.findIndex(item => item.id === id);
+          setSelectedId(items[index + 1]?.id ?? items[index - 1]?.id ?? '');
+        }
+        await refresh(filter);
+        notify(sale.undo ? '已恢复为已购入' : sale.item.copy.sale ? '出手记录已保存' : '已标记为已出');
+      }}/>}
     {deletingCopy && <DeleteCollection item={deletingCopy} onClose={() => setDeletingCopy(null)} onDeleted={async () => {
       snapshots.current.clear(); setInspected(null); setSelectedId(''); await refresh(query); notify('已移至最近删除');
     }}/>}
@@ -310,14 +339,23 @@ export function App() {
       <Icon name={player.snapshot?.paused && opticalVideoActive ? 'play' : 'disc'}/>
       <span className="video-disc-return-dot" data-playing={player.active && opticalVideoActive && !player.snapshot?.paused}/>
     </button>}
-    {inspected && <Inspection waitingForDisc={waitingForDisc} suspendDisc={!!editing || opticalOpen || !!settingsPage || !!opticalPrompt} markOwned={() => void markOwned(inspected)} markingOwned={markingId === inspected.id} metadata={currentVideo.value} metadataError={currentVideo.error} partId={partId} onPart={(id,instant) => {setPartId(id);setInstantFlip(instant);}} onOptical={() => setOpticalOpen(true)} key={inspected.id} player={player} item={inspected} carriers={snapshot?.carriers || []} artworkSlot={artwork.inspectionRef} prepareClose={artwork.prepareClose} modelBusy={artwork.busy} onClose={() => setInspected(null)} onSaved={async () => { const filter = { ...query, status: null, query: '' }; setQuery(filter); await refresh(filter); notify('已保存'); }}
+    {inspected && <Inspection onSale={undo => setSale({ item: inspected, undo })} onRepurchase={() => setAdd({ existing: inspected })}
+      waitingForDisc={waitingForDisc} suspendDisc={!!editing || opticalOpen || !!settingsPage || !!opticalPrompt} markOwned={() => void markOwned(inspected)} markingOwned={markingId === inspected.id} metadata={currentVideo.value} metadataError={currentVideo.error} partId={partId} onPart={(id,instant) => {setPartId(id);setInstantFlip(instant);}} onOptical={() => setOpticalOpen(true)} key={inspected.id} player={player} item={inspected} carriers={snapshot?.carriers || []} artworkSlot={artwork.inspectionRef} prepareClose={artwork.prepareClose} modelBusy={artwork.busy} onClose={() => setInspected(null)} onSaved={async () => { const filter = { ...query, query: '' }; setQuery(filter); await refresh(filter); notify('已保存'); }}
       onDeleted={async () => { snapshots.current.clear(); setInspected(null); setSelectedId(''); const filter = { ...query, status: null, query: '' }; setQuery(filter); await refresh(filter); notify('已移至最近删除'); }}
       edit={page => setEditing({ item: inspected, page })}/>}
     {editing && snapshot && <EditEdition key={'edit-' + editing.item.id} item={editing.item} initialPage={editing.page} categories={snapshot.categories} carriers={snapshot.carriers}
       onClose={() => setEditing(null)}
-      onSaved={categoryId => { snapshots.current.clear(); setSelectedId(editing.item.id); setQuery({ ...query, categoryId, artist: categoryId === 'music' ? query.artist : undefined }); notify('更改已保存'); }}/>}
+      onSaved={categoryId => { invalidateShelf(); setSelectedId(editing.item.id); setQuery({ ...query, categoryId, artist: categoryId === 'music' ? query.artist : undefined }); notify('更改已保存'); }}/>}
     {add && snapshot && <AddCopy categoryId={query.categoryId} categories={snapshot.categories} carriers={snapshot.carriers} existing={add.existing} onClose={() => setAdd(null)}
-      onSaved={async (id, categoryId) => { snapshots.current.clear(); setSelectedId(id); setQuery({ ...query, categoryId, artist: categoryId === 'music' ? query.artist : undefined }); notify('已加入收藏'); }}/>}
+      onSaved={async (id, categoryId) => {
+        invalidateShelf();
+        setSelectedId(id);
+        if (add.existing?.copy.sale) {
+          setInspected(null);
+          setQuery({ categoryId, status: 'owned', query: '' });
+        } else setQuery({ ...query, categoryId, artist: categoryId === 'music' ? query.artist : undefined });
+        notify('已加入收藏');
+      }}/>}
     {restoring && <RestoreLibrary onClose={() => setRestoring(false)} onRestored={() => {
       resetPurchaseRates(); snapshots.current.clear(); window.dispatchEvent(new Event('local-files-changed'));
       setInspected(null); setSelectedId(''); setQuery({ categoryId: 'music', status: null, query: '' }); notify('收藏已恢复');

@@ -10,6 +10,7 @@ import type { LibraryCopy } from '../library/types';
 import { isAudio, matchTrack, parseEpisode, parseTrack, type TrackTitle } from './match';
 import { albumTrackRefs, matchAlbumTrack } from './albumTrackRefs';
 import { loadVideoChapters } from './videoChapters';
+import { AssociateFile, assignPosition } from './AssociateFile';
 import { FolderPicker } from './FolderPicker';
 import { Select } from '../ui/Select';
 import { Modal } from '../ui/Modal';
@@ -57,13 +58,16 @@ function matchRow(item: LibraryCopy, file: ScannedFile, tracks: TrackTitle[]) {
     return { number: '', title: '', disc: null };
   }
   const matched = matchTrack(file.name, tracks);
-  const value = parseEpisode(file.name) || (matched ? matched.number : null);
+  const value = tracks.find(entry => entry.title === matched?.title)?.number ?? parseEpisode(file.name);
   return { number: value ? String(value) : '', title: matched?.title || '', disc: null };
 }
 
 export function LocalItemPanel({ player, item, onClose }: { player: PlaybackController; item: LibraryCopy; onClose(): void }) {
+  const [editing, setEditing] = useState<Binding | null>(null);
+  const video = item.edition.categoryId === 'video';
   const [all, setAll] = useState<Binding[]>([]);
   const [tracks, setTracks] = useState<TrackTitle[]>([]);
+  const [readingChapters, setReadingChapters] = useState(video);
   const [folder, setFolder] = useState('');
   const [files, setFiles] = useState<ScannedFile[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
@@ -84,7 +88,10 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
   useEffect(() => {
     let active = true;
     if (item.edition.categoryId === 'video') {
-      loadVideoChapters(item.editionId).then(values => { if (active) setTracks(values); }).catch(() => {});
+      setReadingChapters(true);
+      loadVideoChapters(item.editionId).then(values => { if (active) setTracks(values); })
+        .catch(cause => { if (active) setError(errorMessage(cause)); })
+        .finally(() => { if (active) setReadingChapters(false); });
       return () => { active = false; };
     }
     if (item.edition.categoryId !== 'music') return;
@@ -145,21 +152,26 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
   }
 
   function bindings(): Binding[] {
-    const category = item.edition.categoryId;
     return rows.map(row => {
       const value = Number(row.number);
-      const episode = category === 'video' && Number.isInteger(value) && value > 0 ? value : null;
-      const track = category === 'music' && Number.isInteger(value) && value > 0 ? value : null;
-      return {
-        copyId: item.id,
-        path: row.file.path,
-        lyricsPath: row.lyricsPath,
-        label: `${item.edition.title}${row.disc ? ` · ${row.disc}` : ''}${episode ? ` · 第 ${episode} 章${row.title ? ` · ${row.title}` : ''}` : track ? ` · 第 ${track} 轨${row.title ? ` · ${row.title}` : ''}` : ''}`,
-        episode,
-        track,
-        disc: category === 'music' ? row.disc : null,
-      };
+      const number = Number.isInteger(value) && value > 0 ? value : null;
+      return assignPosition({ copyId: item.id, path: row.file.path, lyricsPath: row.lyricsPath, label: '' },
+        item.edition.title, video, number, row.title, row.disc);
     });
+  }
+
+  async function saveBindings(next: Binding[]) {
+    await invoke('local_files_save', { bindings: next });
+    setAll(next);
+    window.dispatchEvent(new Event('local-files-changed'));
+  }
+
+  async function saveFile(file: Binding) {
+    const latest = await invoke<Binding[]>('local_files_get');
+    const index = latest.findIndex(value => value.copyId === file.copyId && value.path === file.path);
+    if (index < 0) throw new Error('文件关联已改变，请重新打开本地文件。');
+    latest[index] = { ...latest[index], episode: file.episode, track: file.track, disc: file.disc, label: file.label };
+    await saveBindings(latest);
   }
 
   const listed = useMemo(() => files.length ? bindings() : own, [files, rows, own, item]);
@@ -171,23 +183,13 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
     }
     const next = all.map(binding => binding.copyId === file.copyId && binding.path === file.path
       ? { ...binding, lyricsPath } : binding);
-    await invoke('local_files_save', { bindings: next });
-    setAll(next);
-    window.dispatchEvent(new Event('local-files-changed'));
+    await saveBindings(next);
   });
-
-  async function persist(): Promise<Binding[]> {
-    const next = [...all.filter(binding => binding.copyId !== item.id), ...bindings()];
-    await invoke('local_files_save', { bindings: next });
-    setAll(next);
-    return next;
-  }
 
   async function save() {
     setBusy(true); setError('');
     try {
-      await persist();
-      window.dispatchEvent(new Event('local-files-changed'));
+      await saveBindings([...all.filter(binding => binding.copyId !== item.id), ...bindings()]);
       setFiles([]); setRows([]);
     } catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); }
@@ -205,15 +207,15 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
   }
 
   function trackValue(row: Row) {
-    const index = tracks.findIndex(track => track.title === row.title && (!row.disc || track.disc === row.disc));
+    const index = tracks.findIndex(track => track.title === row.title && track.number === Number(row.number) && (!row.disc || track.disc === row.disc));
     const fallback = tracks.findIndex(track => track.title === row.title);
     return index >= 0 ? String(index) : fallback >= 0 ? String(fallback) : '';
   }
 
   function updateTitle(index: number, value: string) {
     const track = Number(value);
-    if (!Number.isInteger(track) || track < 0 || !tracks[track]) {
-      setRows(current => current.map((row, position) => position === index ? { ...row, title: '' } : row));
+    if (!value || !Number.isInteger(track) || track < 0 || !tracks[track]) {
+      setRows(current => current.map((row, position) => position === index ? { ...row, title: '', number: '', disc: null } : row));
       return;
     }
     const number = tracks[track].number || track + 1;
@@ -244,15 +246,15 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
       <div className="local-files-summary"><span>已扫描到 {own.length} 个文件</span><button type="button" className="text-button" disabled={busy} onClick={() => {
         setError('');
         const next = all.filter(binding => binding.copyId !== item.id);
-        void invoke('local_files_save', { bindings: next }).then(() => setAll(next)).catch(cause => setError(errorMessage(cause)));
+        setBusy(true);
+        void saveBindings(next).catch(cause => setError(errorMessage(cause))).finally(() => setBusy(false));
       }}>清除本收藏关联</button></div>
-      <div className={files.length ? 'local-files-table-wrap local-files-saved' : 'local-files-table-wrap'}><table className="local-files-table" data-lyrics={lyrics.visible}><thead><tr><th>文件</th><th>位置</th><th>{item.edition.categoryId === 'video' ? '章节' : '歌曲'}</th>{lyrics.visible && <th>歌词</th>}<th>操作</th></tr></thead><tbody>
+      <div className="local-files-table-wrap"><table className="local-files-table local-saved-items" data-lyrics={lyrics.visible}><thead><tr><th>文件</th><th>位置</th><th>{item.edition.categoryId === 'video' ? '章节' : '歌曲'}</th>{lyrics.visible && <th>歌词</th>}<th>操作</th></tr></thead><tbody>
         {own.map(binding => {
-          const associated = item.edition.categoryId === 'video'
-            ? binding.episode != null || !!savedTitle(binding)
-            : binding.track != null || !!savedTitle(binding);
+          const associated = video ? binding.episode != null : binding.track != null;
           return <tr key={binding.path} onContextMenu={event => setContextActions(event, [
             ...(associated && !busy ? [{label: '播放本地文件', run: () => play(binding.path)}] : []),
+            ...(!busy && !readingChapters ? [{label: associated ? '更改关联' : '关联', run: () => setEditing(binding)}] : []),
             {label: '打开文件所在位置', run: async () => {
               setError('');
               try { await invoke('local_file_reveal', {copyId: item.id, path: binding.path}); }
@@ -263,7 +265,8 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
           <td>{binding.episode ? `第 ${binding.episode} 章` : binding.track ? `${binding.disc ? `${binding.disc} · ` : ''}第 ${binding.track} 轨` : '—'}</td>
           <td><span className="local-track-title">{item.edition.categoryId === 'video' ? (savedTitle(binding) || (binding.episode ? `第 ${binding.episode} 章` : '—')) : savedTitle(binding) || '—'}</span></td>
           {lyrics.visible && lyrics.cell(binding.path)}
-          <td>{associated ? <button type="button" className="text-button" disabled={busy} onClick={() => void play(binding.path)}>播放</button> : <span className="local-files-miss">未关联</span>}</td></tr>;
+          <td><button type="button" className="text-button" disabled={busy || (!associated && readingChapters)}
+            onClick={() => associated ? void play(binding.path) : setEditing(binding)}>{associated ? '播放' : '关联'}</button></td></tr>;
         })}
       </tbody></table></div>
     </>}
@@ -290,5 +293,7 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
         <button type="button" className="solid-button" disabled={busy || !rows.length} onClick={() => void save()}>保存关联</button>
       </div>
     </>}
+    {editing && <AssociateFile file={editing} album={item.edition.title} video={video} tracks={tracks}
+      onClose={() => setEditing(null)} onSave={saveFile}/>}
   </Modal>;
 }

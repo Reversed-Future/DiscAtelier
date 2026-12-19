@@ -13,6 +13,7 @@ import { portraitCover } from '../library/coverShape';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { Descriptor, LibraryCopy } from '../library/types';
 import { mediumLabel } from '../library/mediumLabel';
+import { SaleDetails } from './sales/SaleSummary';
 import { statuses } from '../library/types';
 import { DeleteCollection } from './DeleteCollection';
 import { ConvertedPrice } from '../exchange/ConvertedPrice';
@@ -34,9 +35,10 @@ import { OpticalTitleBadge } from '../optical/OpticalTitleBadge';
 import { useCoverTilt } from './useCoverTilt';
 import { LocalItemPanel } from '../local/LocalItemPanel';
 
-export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, artworkSlot, prepareClose, modelBusy, markOwned, markingOwned, player, metadata, metadataError, partId, onPart, onOptical, waitingForDisc, suspendDisc = false, hidden = false }: {
+export function Inspection({ onSale, onRepurchase, item, carriers, onClose, onSaved, onDeleted, edit, artworkSlot, prepareClose, modelBusy, markOwned, markingOwned, player, metadata, metadataError, partId, onPart, onOptical, waitingForDisc, suspendDisc = false, hidden = false }: {
   item: LibraryCopy; carriers: Descriptor[]; onClose(): void; onSaved(): Promise<void>; onDeleted(): Promise<void>; edit(page: 'edition' | 'purchase'): void;
   artworkSlot(node: HTMLDivElement | null): void; prepareClose(): Promise<void>; modelBusy: boolean;
+  onSale(undo: boolean): void; onRepurchase(): void;
   markOwned(): void; markingOwned: boolean;
   player: PlaybackController; metadata:VideoMetadata|null; metadataError:string; partId:string; onPart(id:string,instant:boolean):void; onOptical(): void; waitingForDisc: React.RefObject<boolean>; suspendDisc?: boolean; hidden?: boolean;
 }) {
@@ -90,7 +92,7 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
   const purchaseFields = [
     ['状态', statuses.find(status => status.id === item.copy.status)?.label],
     ['购入日期', item.copy.acquiredAt], ['购入价格', formatPrice(item.copy.amountMinor, item.copy.currency)],
-    ['购入位置', item.copy.seller], ['购买链接', item.copy.purchaseUrl], ['存放位置', item.copy.storageLocation], ['备注', item.copy.notes],
+    ['购入位置', item.copy.seller], ['购买链接', item.copy.purchaseUrl], [item.copy.sale ? '原存放位置' : '存放位置', item.copy.storageLocation], ['备注', item.copy.notes],
   ].filter(([, value]) => value);
   return <><Modal title="收藏详情" onClose={onClose} busy={modelBusy || chapterBusy} beforeClose={async () => { discState.cancel(); await prepareClose(); }} inspection shared hidden={hidden}>
     <div className="inspection-layout">
@@ -127,7 +129,9 @@ export function Inspection({ item, carriers, onClose, onSaved, onDeleted, edit, 
             <div key={key} onContextMenu={event => setContextActions(event, [
               copyAction(`复制${key}`, value || ''),
               ...(!modelBusy && !chapterBusy ? [{label: '编辑购入', run: () => edit('purchase')}] : []),
-            ])}><dt>{key}</dt><dd>{value}{key === '购入价格' && <ConvertedPrice amount={item.copy.amountMinor} currency={item.copy.currency} acquiredAt={item.copy.acquiredAt}/>}</dd></div>)}</dl></div>
+            ])}><dt>{key}</dt><dd>{value}{key === '购入价格' && <ConvertedPrice amount={item.copy.amountMinor} currency={item.copy.currency} acquiredAt={item.copy.acquiredAt}/>}</dd></div>)}</dl>
+            <SaleDetails copy={item.copy} disabled={modelBusy || chapterBusy} onSale={onSale} onRepurchase={onRepurchase}/>
+          </div>
         </div>
         {player.error && <p className="form-error" role="alert">{player.error}</p>}
         {metadataError && <p className="form-error" role="alert">{metadataError}</p>}

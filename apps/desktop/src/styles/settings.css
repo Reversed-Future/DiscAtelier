@@ -143,9 +143,11 @@
 .update-progress { height: 2px; background: var(--line); margin-top: 12px; overflow: hidden; }
 .update-progress span { display: block; height: 100%; background: var(--ink); transform-origin: left; transition: transform 140ms linear; }
 #tools-popover { width: 272px; padding: 10px; background: #171717; border-radius: 5px; }
-.menu-filter { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 4px 0 12px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.menu-filter { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; padding: 4px 0 12px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
 .menu-filter button { padding: 9px 2px; font-size: 11px; color: var(--muted); border-radius: 3px; transition: color 140ms ease, background-color 140ms ease, transform 140ms var(--ease); }
-.menu-filter button[aria-pressed="true"] { background: #ffffff0c; color: var(--ink); }
+.menu-filter > span { position: absolute; inset: 4px auto 12px 0; width: 20%; pointer-events: none; background: #ffffff0c; border-radius: 3px; transition: transform 190ms var(--ease); }
+.menu-filter button[aria-pressed="true"] { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .menu-filter > span { transition: none; } }
 .collection-menu-row { display: grid; grid-template-columns: 17px auto minmax(0, 1fr) 14px; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; font-size: 12px; border-radius: 3px; }
 .collection-menu-main > .collection-menu-row { padding-block: 13px; }
 .collection-menu-row > strong { text-align: end; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

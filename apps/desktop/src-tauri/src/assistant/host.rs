@@ -161,7 +161,7 @@ impl Host for ToolHost {
                 let args: ChangeStatus = parse(arguments)?;
                 let p = with_library(&self.library, |s| {
                     let item = find(s, &args.id)?;
-                    if !["owned", "wanted", "transit"].contains(&args.status.as_str())
+                    if item.copy.sale.is_some() || !["owned", "wanted", "transit"].contains(&args.status.as_str())
                         || args.status == item.copy.status
                     {
                         return Err(error("目标状态无效或无需修改。"));

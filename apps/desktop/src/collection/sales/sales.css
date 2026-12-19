@@ -1,0 +1,8 @@
+.window-modal > .panel-dialog.sale-dialog { height: auto; width: min(476px, calc(100vw - 36px)); }
+.sale-dialog h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.sale-hint { margin: 8px 0 14px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+.sale-dialog .form-footer, .sale-actions { display: flex; gap: 16px; align-items: center; }
+.sale-actions { flex-wrap: wrap; margin-top: 14px; }
+.sold-badge { flex: none; align-self: center; margin-top: 4px; color: var(--muted); font-size: 11px; border: 1px solid var(--line); padding: 2px 6px; border-radius: 3px; }
+.sale-details h3 { border-top: 1px solid var(--line); padding-top: 20px; margin: 22px 0 12px; font-size: 14px; }
+.sale-details dd { white-space: pre-wrap; overflow-wrap: anywhere; }

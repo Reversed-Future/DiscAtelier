@@ -63,6 +63,12 @@ impl VideoSurface {
     /// child window; recognition already uses a visible 1280x720 surface.
     pub fn prepare(&self) -> Result<(), AppError> {
         unsafe {
+            // During a title handoff the existing host already has the exact
+            // player rectangle and clipping region, including fullscreen.
+            if IsWindowVisible(self.host as _) != 0 {
+                windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow(self.host as _, 1);
+                return Ok(());
+            }
             let mut client: RECT = std::mem::zeroed();
             if GetClientRect(self.owner as _, &mut client) == 0 {
                 return Err(error());
@@ -92,6 +98,7 @@ impl VideoSurface {
         Ok(())
     }
     pub fn hide(&self) {
+        crate::video_transition::clear();
         crate::subtitles::overlay::clear();
         unsafe {
             ShowWindow(self.host as _, SW_HIDE);
@@ -114,6 +121,7 @@ impl VideoSurface {
                 viewport.interactive.into(),
             );
             if !viewport.visible {
+                crate::video_transition::clear();
                 crate::subtitles::overlay::clear();
                 ShowWindow(self.host as _, SW_HIDE);
                 return Ok(());
@@ -153,6 +161,7 @@ impl VideoSurface {
                     DeleteObject(region);
                     return Err(error());
                 }
+                crate::video_transition::align(*self);
                 crate::subtitles::overlay::layout(self.host, width, top, height - bottom);
             }
         }

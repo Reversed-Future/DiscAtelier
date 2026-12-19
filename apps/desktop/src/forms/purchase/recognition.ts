@@ -14,7 +14,7 @@ export function fieldText(field: RecognizedField): string {
 }
 export function currentText(key: FieldKey, copy: CopyDraft, amount: string): string {
   if (key === 'price') return amount ? `${copy.currency} ${amount}` : '未填写';
-  if (key === 'status') return ({ owned: '已购入', transit: '在途', wanted: '想购入' })[copy.status] || copy.status;
+  if (key === 'status') return ({ owned: '已购入', transit: '在途', wanted: '想购入', sold: '已出' })[copy.status] || copy.status;
   return copy[key] || '未填写';
 }
 // Apply to a draft only. Unknown/absent fields cannot erase existing data.
@@ -30,7 +30,7 @@ export function applyFields(copy: CopyDraft, amount: string, fields: RecognizedF
       case 'acquiredAt': next.acquiredAt = field.value; break;
       case 'seller': next.seller = field.value; break;
       case 'purchaseUrl': next.purchaseUrl = field.value; break;
-      case 'status': next.status = field.value; break;
+      case 'status': if (!copy.sale) next.status = field.value; break;
     }
   }
   return { copy: next, amount: nextAmount };

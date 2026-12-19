@@ -44,7 +44,7 @@ export const PlayerEpisodes = memo(function PlayerEpisodes({ open, items, curren
   function step(direction: number) {
     const element = scroller.current, card = cards.current[Math.max(0, currentIndex)];
     const width = (card?.offsetWidth || 180) + 12;
-    element?.scrollBy({ left: direction * width, behavior: 'smooth' });
+    element?.scrollBy({ left: direction * width, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }
 
   function moveFocus(direction: number) {
@@ -54,13 +54,13 @@ export const PlayerEpisodes = memo(function PlayerEpisodes({ open, items, curren
     const card = cards.current[next];
     if (!card) return;
     card.focus();
-    card.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+    card.scrollIntoView({ block: 'nearest', inline: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }
 
   return <section className="player-episodes player-drawer" inert={!open} aria-label="选集" aria-busy={loading}>
     <header className="player-episodes-header">
       <strong>选集 <LoadingIndicator active={loading} label="正在读取选集"/></strong>
-      <span>{items.length} 集{currentIndex >= 0 ? ` · 当前第 ${items[currentIndex]?.number ?? currentIndex + 1} 集` : ''}</span>
+      <span>{items.length} 集{currentIndex >= 0 ? ` · 当前第 ${items[currentIndex]?.number ?? items[currentIndex]?.badge} 集` : ''}</span>
       <button type="button" className="player-icon-button" aria-label="关闭选集" title="关闭选集" onClick={onClose}><Icon name="close"/></button>
     </header>
     <div className="player-episodes-body">
@@ -71,7 +71,9 @@ export const PlayerEpisodes = memo(function PlayerEpisodes({ open, items, curren
       }}>
         {items.map((item, index) => <button type="button" key={item.key} ref={node => { cards.current[index] = node; }}
           className="player-episode-card" aria-current={index === currentIndex ? 'true' : undefined}
-          aria-label={`播放第 ${item.number ?? index + 1} 集 ${item.title}`} onClick={() => onSelect(index)}>
+          aria-disabled={!item.path} title={item.path ? item.title : '请在本地文件中关联本集'}
+          aria-label={`${item.path ? '播放' : '未关联'}第 ${item.number ?? item.badge} 集 ${item.title}`}
+          onClick={() => { if (item.path) onSelect(index); }}>
           <span className="player-episode-still">
             <VideoPicture src={item.stillUrl} alt={item.title}/>
             <span className="player-episode-number">{item.badge}</span>

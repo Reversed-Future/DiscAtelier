@@ -50,7 +50,9 @@ pub fn validate_edition(value: &EditionDraft) -> Result<(), String> {
     Ok(())
 }
 pub fn validate_copy(value: &CopyDraft) -> Result<(), String> {
-    if !["owned", "wanted", "transit"].contains(&value.status.as_str()) {
+    if !["owned", "wanted", "transit", "sold"].contains(&value.status.as_str())
+        || (value.status == "sold") != value.sale.is_some()
+    {
         return Err("收藏状态无效".into());
     }
     if !["CNY", "HKD", "JPY"].contains(&value.currency.as_str()) {
@@ -67,6 +69,20 @@ pub fn validate_copy(value: &CopyDraft) -> Result<(), String> {
         if date.format("%Y-%m-%d").to_string() != value.acquired_at {
             return Err("日期请使用 YYYY-MM-DD".into());
         }
+    }
+    if let Some(sale) = &value.sale {
+        let date = chrono::NaiveDate::parse_from_str(&sale.sold_at, "%Y-%m-%d")
+            .map_err(|_| "请填写出手日期")?;
+        if date.format("%Y-%m-%d").to_string() != sale.sold_at || sale.sold_at < value.acquired_at {
+            return Err("出手日期无效或早于购入日期".into());
+        }
+        if !["CNY", "HKD", "JPY"].contains(&sale.currency.as_str())
+            || sale.amount_minor.is_some_and(|n| !(0..=9_000_000_000_000).contains(&n))
+        {
+            return Err("出手价格或币种无效".into());
+        }
+        bounded(&sale.platform, 200, "出手平台")?;
+        bounded(&sale.notes, 4000, "出手备注")?;
     }
     bounded(&value.seller, 200, "购入位置")?;
     bounded(&value.storage_location, 200, "存放位置")?;

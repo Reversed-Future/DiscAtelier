@@ -3,6 +3,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { errorMessage } from '../library/gateway';
 import { optical, type KeydbProgress, type KeydbStatus, type PlaybackSettings as Settings } from './gateway';
 import SquishSwitch from '../ui/SquishSwitch';
+import { useAutoplayNoticeSetting, useAutoplaySetting } from '../playback/useAutoplaySetting';
 
 const initial: Settings = {
   videoSeekSeconds: 2,
@@ -50,6 +51,8 @@ async function base64(file: File) {
 }
 
 export function PlaybackSettings({ section, onBusy }: { section: 'mediaKeys' | 'bluray' | 'engines'; onBusy(value: boolean): void }) {
+  const [autoplay, setAutoplay] = useAutoplaySetting();
+  const [notice, setNotice] = useAutoplayNoticeSetting();
   const [value, setValue] = useState<Settings>(() => cachedSettings || initial);
   const [intervalDraft, setIntervalDraft] = useState<string | null>(null);
   const [keydb, setKeydb] = useState<KeydbStatus | null>(cachedKeydb);
@@ -143,6 +146,20 @@ export function PlaybackSettings({ section, onBusy }: { section: 'mediaKeys' | '
         </span>
       </div>
       <p className="setting-hint">播放视频时，按 ← 快退，按 → 快进。默认每次跳转 2 秒。</p>
+    </div>
+    <div className="settings-section">
+      <div className="setting-row">
+        <span>视频自动连播</span>
+        <SquishSwitch checked={autoplay} onChange={setAutoplay} ariaLabel="视频自动连播" width={36} height={20} radius={0} trackColor="#27272a" trackOnColor="#f5f5f5" colorDuration={220}/>
+      </div>
+      <p className="setting-hint">按本地选集或同一张光盘的播放顺序继续播放。播放器中的开关与这里同步。</p>
+    </div>
+    <div className="settings-section">
+      <div className="setting-row">
+        <span>连播提示</span>
+        <SquishSwitch checked={notice} onChange={setNotice} ariaLabel="连播提示" width={36} height={20} radius={0} trackColor="#27272a" trackOnColor="#f5f5f5" colorDuration={220}/>
+      </div>
+      <p className="setting-hint">片尾显示 5 秒倒计时，可取消本次连播。关闭提示不影响自动连播。</p>
     </div></>}
     {section === 'bluray' && <><div className="setting-row bluray-key-row">
       <span>蓝光密钥文件</span>

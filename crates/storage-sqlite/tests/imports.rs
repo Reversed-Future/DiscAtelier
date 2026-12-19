@@ -48,6 +48,7 @@ fn request() -> ImportCopy {
                 ],
             },
             copy: CopyDraft {
+                sale: None,
                 status: "owned".into(),
                 acquired_at: "".into(),
                 amount_minor: Some(1200),

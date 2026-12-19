@@ -1,0 +1,38 @@
+.player-header .video-heading { flex: 1; line-height: 1.6; }
+.video-heading > div, .autoplay-next { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Reuse the 15 + 30 px gap under the time labels, even with the drawers open. */
+.autoplay-slot { height: 45px; display: flex; align-items: center; justify-content: center; }
+.autoplay-notice {
+  display: grid; align-items: center; justify-items: center; min-width: 0;
+  color: var(--ink); font-size: 13px; white-space: nowrap;
+  opacity: 0; transition: opacity 210ms ease-in-out;
+}
+.autoplay-notice[data-visible="true"] { opacity: 1; transition-duration: 260ms; }
+.autoplay-notice > * { grid-area: 1 / 1; transition: opacity 170ms ease-in-out; }
+.autoplay-notice > [inert] { opacity: 0; }
+.autoplay-countdown { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.autoplay-clock {
+  position: relative; display: grid; place-items: center; flex: none; width: 24px; height: 24px;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.autoplay-clock svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: currentColor; stroke-width: 1.5; }
+.autoplay-clock circle { transition: stroke-dashoffset 120ms linear; }
+.autoplay-clock::before { content: ''; position: absolute; inset: .75px; border: 1.5px solid #ffffff30; border-radius: 50%; }
+.autoplay-next { max-width: min(35vw, 360px); margin-inline-start: 4px; color: #bdbdbd; }
+.autoplay-countdown button {
+  flex: none; margin-inline-start: 6px; border: 1px solid #ffffff2b; padding: 5px 10px;
+  background: #ffffff0d; border-radius: 4px; font-size: 12px; line-height: 16px; transition: background-color 140ms;
+}
+.autoplay-countdown button:hover, .autoplay-countdown button:focus-visible { background: #ffffff20; }
+.video-footer .autoplay-toggle { transition: color 160ms, background-color 160ms; }
+.autoplay-toggle svg { width: 19px; height: 19px; }
+.player-view [data-handoff="true"] button:disabled { opacity: 1; }
+.autoplay-toggle svg g { transition: transform 180ms var(--ease); transform: translateX(-4px); }
+.autoplay-toggle[aria-pressed="true"] svg g { transform: translateX(4px); }
+@media (max-width: 760px) { .autoplay-next { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .autoplay-notice, .autoplay-notice[data-visible], .autoplay-notice > *, .autoplay-clock circle,
+  .autoplay-countdown button, .video-footer .caption-toggle, .video-footer .autoplay-toggle, .autoplay-toggle svg g { transition: none; }
+  .autoplay-notice:not([inert]) { opacity: 1; }
+  .autoplay-notice[inert] { opacity: 0; }
+}

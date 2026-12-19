@@ -4,7 +4,7 @@ use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
-const MIGRATIONS: [&str; 27] = [
+const MIGRATIONS: [&str; 28] = [
     include_str!("../migrations/001_library.sql"),
     include_str!("../migrations/002_edition_assets.sql"),
     include_str!("../migrations/003_sources.sql"),
@@ -32,6 +32,7 @@ const MIGRATIONS: [&str; 27] = [
     include_str!("../migrations/025_disc_index_one_based.sql"),
     include_str!("../migrations/026_local_lyrics.sql"),
     include_str!("../migrations/027_copy_archives.sql"),
+    include_str!("../migrations/028_copy_sales.sql"),
 ];
 // 0.6.6 embedded migration 22 with CRLF, 0.7.0 with LF. Only accept the
 // historical digest if the embedded script still matches the released SQL.

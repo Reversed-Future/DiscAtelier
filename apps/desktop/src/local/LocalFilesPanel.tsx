@@ -97,8 +97,9 @@ export function LocalFilesPanel({ player, onClose }: { player: PlaybackControlle
   }
 
   function chapterFor(itemId: string, file: ScannedFile) {
-    const matched = matchTrack(file.name, trackTitles.get(itemId) || []);
-    return { number: matched?.number ?? null, title: matched?.title || '' };
+    const chapters = trackTitles.get(itemId) || [];
+    const matched = matchTrack(file.name, chapters);
+    return { number: chapters.find(entry => entry.title === matched?.title)?.number ?? null, title: matched?.title || '' };
   }
 
   function sortRows(values: Row[]) {
@@ -222,7 +223,9 @@ export function LocalFilesPanel({ player, onClose }: { player: PlaybackControlle
       if (position !== index || !row.copyId) return row;
       const albumTracks = trackTitles.get(row.copyId) || [];
       const track = Number(value);
-      if (!Number.isInteger(track) || track < 0 || !albumTracks[track]) return { ...row, trackTitle: '' };
+      if (!value || !Number.isInteger(track) || track < 0 || !albumTracks[track]) {
+        return { ...row, trackTitle: '', episode: null, track: null, disc: null };
+      }
       const video = items.find(item => item.id === row.copyId)?.edition.categoryId === 'video';
       return {
         ...row,

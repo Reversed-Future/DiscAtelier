@@ -75,6 +75,8 @@ export const optical = {
   blurayPlaylists: (mountPoint: string, token: string) =>
     invoke<BlurayPlaylist[]>('optical_bluray_playlists', { mountPoint, token }),
   dvdTitleCount: (mountPoint: string, token: string) => invoke<number>('optical_dvd_title_count', {mountPoint, token}),
+  blurayTitlePlaylist: (mountPoint: string, token: string, title: number, duration: number) =>
+    invoke<string | null>('optical_bluray_title_playlist', { mountPoint, token, title, duration }),
   dvdChapters: (mountPoint: string, token: string, title: number) =>
     invoke<DvdChapter[]>('optical_dvd_chapters', { mountPoint, token, title }),
 };

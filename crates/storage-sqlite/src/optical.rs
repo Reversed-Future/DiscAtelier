@@ -14,7 +14,7 @@ pub(crate) fn binding(
              JOIN active_copies c ON c.id=b.copy_id
              JOIN editions e ON e.id=c.edition_id
              JOIN works w ON w.id=e.work_id
-             WHERE b.media_token=?1",
+             WHERE b.media_token=?1 AND NOT EXISTS (SELECT 1 FROM copy_sales WHERE copy_id=b.copy_id)",
             params![media_token],
             |row| {
                 Ok(OpticalBinding {
@@ -48,7 +48,7 @@ pub(crate) fn save(
         return Err(AppError::new("validation", "光盘关联参数无效。"));
     }
     let exists: bool = connection
-        .query_row("SELECT 1 FROM active_copies WHERE id=?1", params![copy_id], |_| {
+        .query_row("SELECT 1 FROM active_copies WHERE id=?1 AND NOT EXISTS (SELECT 1 FROM copy_sales WHERE copy_id=?1)", params![copy_id], |_| {
             Ok(true)
         })
         .optional()

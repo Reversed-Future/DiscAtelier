@@ -93,6 +93,7 @@ pub fn parse(response: &Value, images: usize) -> Result<Recognition, AppError> {
             return Err(invalid());
         }
         let mut copy = CopyDraft {
+            sale: None,
             status: "owned".into(),
             acquired_at: String::new(),
             amount_minor: None,

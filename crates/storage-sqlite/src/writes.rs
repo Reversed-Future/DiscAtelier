@@ -150,6 +150,9 @@ pub(crate) fn insert_copy(
     };
     let id = Uuid::new_v4().to_string();
     let value = &request.copy;
+    if value.sale.is_some() {
+        return Err(AppError::new("validation", "请先添加购入记录，再标记为已出。"));
+    }
     transaction
         .execute(
             "INSERT INTO copies VALUES (?1,?2,?3,?4,?5,?6,?7,1)",
@@ -208,15 +211,30 @@ pub fn update(connection: &mut Connection, request: &UpdateCopy) -> Result<Strin
 fn update_purchase(
     transaction: &Transaction<'_>, id: &str, revision: i64, value: &CopyDraft,
 ) -> Result<(), AppError> {
+    // Keep the original purchase status constrained by migration 001.
+    // A sale row is the single source of truth for the effective sold status.
+    let status = if value.sale.is_some() { "owned" } else { &value.status };
     let changed = transaction.execute(
-        "UPDATE copies SET status=?1,acquired_at=?2,storage_location=?3,notes=?4,revision=revision+1 WHERE id=?5 AND revision=?6 AND id IN (SELECT id FROM active_copies WHERE id=?5)",
-        params![value.status,value.acquired_at,value.storage_location,value.notes,id,revision]
+        "UPDATE copies SET status=?1,acquired_at=?2,storage_location=?3,notes=?4,revision=revision+1 WHERE id=?5 AND revision=?6 AND id IN (SELECT id FROM active_copies WHERE id=?5)
+         AND (NOT ?7 OR status='owned')",
+        params![status,value.acquired_at,value.storage_location,value.notes,id,revision,value.sale.is_some()]
     ).map_err(db_error)?;
     if changed != 1 {
         return Err(AppError::new(
             "conflict",
             "这条收藏已发生变化，请重新打开后再编辑。",
         ));
+    }
+    if let Some(sale) = &value.sale {
+        transaction.execute(
+            "INSERT INTO copy_sales(copy_id,sold_at,amount_minor,currency,platform,notes)
+             VALUES(?1,?2,?3,?4,?5,?6)
+             ON CONFLICT(copy_id) DO UPDATE SET sold_at=excluded.sold_at,amount_minor=excluded.amount_minor,
+               currency=excluded.currency,platform=excluded.platform,notes=excluded.notes",
+            params![id, sale.sold_at, sale.amount_minor, sale.currency, sale.platform, sale.notes],
+        ).map_err(db_error)?;
+    } else {
+        transaction.execute("DELETE FROM copy_sales WHERE copy_id=?1", [id]).map_err(db_error)?;
     }
     transaction.execute("UPDATE purchases SET amount_minor=?1,currency=?2,seller=?3,purchase_url=?4 WHERE copy_id=?5",
         params![value.amount_minor,value.currency,value.seller,value.purchase_url,id]).map_err(db_error)?;

@@ -26,6 +26,7 @@ fn draft() -> CreateCopy {
             }],
         }),
         copy: CopyDraft {
+            sale: None,
             status: "owned".into(),
             acquired_at: "".into(),
             amount_minor: None,

@@ -5,6 +5,7 @@ import { ShelfTagFilter } from '../collection/ShelfTagFilter';
 import { shelfDefaults } from '../collection/shelfPreferences';
 import { statuses, type LibraryQuery, type LibrarySnapshot } from '../library/types';
 import { formatPrice } from '../library/money';
+import { SaleSummary } from '../collection/sales/SaleSummary';
 import { ConvertedTotal } from '../exchange/ConvertedPrice';
 import { Icon } from './Icon';
 
@@ -47,6 +48,7 @@ export function CollectionMenu({ page, onPage, query, snapshot, organize, onQuer
         if (page === 'artists' || !artist) document.getElementById('tools-toggle')?.focus();
       })}/>}>
     <div className="menu-filter" aria-label="收藏范围">
+      <span aria-hidden="true" style={{ transform: 'translateX(' + ((statuses.findIndex(item => item.id === query.status) + 1) * 100) + '%)' }}/>
       {[{ id: 'all', label: '全部' }, ...statuses].map(item => <button key={item.id} aria-pressed={(query.status || 'all') === item.id}
         onClick={() => choose(() => onQuery({ ...query, status: item.id === 'all' ? null : item.id }))}>{item.label}</button>)}
     </div>
@@ -59,10 +61,12 @@ export function CollectionMenu({ page, onPage, query, snapshot, organize, onQuer
     <button className="collection-menu-row" onClick={() => choose(onOptical)}><Icon name="disc"/><span>光驱</span><Icon name="chevronRight"/></button>
     <button className="collection-menu-row" onClick={() => choose(onSettings)}><Icon name="settings"/><span>设置</span><Icon name="chevronRight"/></button>
     <div className="menu-summary" aria-label="收藏统计">
-      <div><span>{snapshot?.copies.length || 0} 套</span><span>{snapshot?.mediumCount || 0} 张</span></div>
+      {query.status === 'sold' && snapshot ? <SaleSummary snapshot={snapshot}/> : <>
+      <div><span>{snapshot?.copies.filter(item => !item.copy.sale).length || 0} 套</span><span>{snapshot?.mediumCount || 0} 张</span></div>
       <div>{Object.entries(snapshot?.amounts || {}).map(([currency, amount]) => <span key={currency}>{formatPrice(amount, currency)}</span>)}</div>
       <ConvertedTotal snapshot={snapshot}/>
       {!!snapshot?.unpricedCount && <small>{snapshot.unpricedCount} 套未填价格</small>}
+      </>}
     </div></CollectionMenuPages>
   </div>;
 }

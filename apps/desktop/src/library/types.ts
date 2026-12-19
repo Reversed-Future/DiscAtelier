@@ -5,7 +5,11 @@ export interface EditionDraft {
   categoryId: string; title: string; creator: string; editionLabel: string;
   barcode: string; catalogNumber: string; tags?: string[]; media: MediumDraft[];
 }
+export interface Sale {
+  soldAt: string; amountMinor: number | null; currency: string; platform: string; notes: string;
+}
 export interface CopyDraft {
+  sale?: Sale;
   status: string; acquiredAt: string; amountMinor: number | null; currency: string;
   seller: string; purchaseUrl: string; storageLocation: string; notes: string;
 }
@@ -70,7 +74,7 @@ export interface LibraryGateway {
 export interface BackupEntry { path: string; name: string; byteLength: number }
 export interface RestorePreview { mediaFiles: number; legacyMedia: boolean; token: string; copies: number; editions: number; assets: number; models: number }
 export const statuses: Descriptor[] = [
-  { id: 'owned', label: '已购入' }, { id: 'wanted', label: '想购入' }, { id: 'transit', label: '在途' },
+  { id: 'owned', label: '已购入' }, { id: 'wanted', label: '想购入' }, { id: 'transit', label: '在途' }, { id: 'sold', label: '已出' },
 ];
 export const currencies: Descriptor[] = ['CNY', 'HKD', 'JPY'].map(id => ({ id, label: id }));
 export const emptyCopy = (): CopyDraft => ({

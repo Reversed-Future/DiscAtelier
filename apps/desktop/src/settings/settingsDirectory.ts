@@ -11,7 +11,7 @@ export const settingsGroups = [
     { id: 'data', label: '收藏数据', icon: 'archive', sections: [
       { id: 'backups', label: '存储与备份', keywords: '数据位置 目录 路径 创建 恢复 收藏 封面 模型 整库搬家 迁移包 导出 导入 媒体文件重定位 盘符' },
       { id: 'tags', label: '自定义标签', keywords: '管理 创建 新建 重命名 删除 音乐 影片 版本 多标签默认匹配方式 匹配任一 全部匹配 OR AND' },
-      { id: 'archives', label: '实体', keywords: '碟片 碟面 特典与附件 档案 腰封 歌词本 生写真 海报 外盒 照片 品相 详情 显示 隐藏' },
+      { id: 'archives', label: '实体', keywords: '首页 全部 已出 出手 碟片 碟面 特典与附件 档案 腰封 歌词本 生写真 海报 外盒 照片 品相 详情 显示 隐藏' },
       { id: 'trash', label: '最近删除', keywords: '回收站 还原 恢复 清空 永久删除 30 天' },
       { id: 'logs', label: '诊断日志', keywords: '报错 复制 导出 查看 搜索 错误 警告 log' },
     ] },
@@ -22,7 +22,7 @@ export const settingsGroups = [
   ] },
   { label: '影音播放', pages: [
     { id: 'playback', label: '播放器与光驱', icon: 'disc', sections: [
-      { id: 'mediaKeys', label: '播放控制', keywords: 'Windows SMTC 系统媒体控制 媒体键 视频 方向键 左右 快进 快退 跳转间隔 秒' },
+      { id: 'mediaKeys', label: '播放控制', keywords: 'Windows SMTC 系统媒体控制 媒体键 视频 方向键 左右 快进 快退 跳转间隔 秒 自动连播 连播提示 自动换集 片尾 倒计时 下一集 光盘' },
       { id: 'musicOutput', label: '音乐输出', keywords: '无缝播放 Gapless 响度均衡 ReplayGain WASAPI 独占 音频 输出设备 扬声器 耳机' },
       { id: 'bluray', label: '蓝光读取', keywords: 'KEYDB.cfg FindVUK MakeMKV libaacs 密钥' },
       { id: 'engines', label: '播放器路径', keywords: 'mpv.exe VLC libvlc.dll 内核' },

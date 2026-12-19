@@ -76,6 +76,7 @@ mod updates;
 mod video_input;
 mod video_metadata;
 mod video_surface;
+mod video_transition;
 mod fullscreen_frame;
 mod window_layout;
 
@@ -266,6 +267,7 @@ fn main() {
             updates::update_download,
             updates::update_install,
             video_surface::playback_viewport,
+            video_transition::playback_transition,
             video_surface::playback_focus_video,
             video_surface::playback_fullscreen,
             video_surface::playback_pointer,
@@ -329,6 +331,7 @@ fn main() {
             optical::optical_unbind,
             optical::optical_bluray_playlists,
             optical::optical_dvd_title_count,
+            optical::optical_bluray_title_playlist,
             optical::optical_dvd_chapters,
             optical::optical_presence,
             optical::playback_settings_get,

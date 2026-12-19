@@ -29,6 +29,7 @@ fn cover(extra_zero: bool) -> String {
 }
 fn copy() -> CopyDraft {
     CopyDraft {
+        sale: None,
         status: "owned".into(),
         acquired_at: "".into(),
         amount_minor: Some(100),

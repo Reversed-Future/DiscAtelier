@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '../invoke';
 import { library } from '../library/gateway';
 import type { LibraryCopy } from '../library/types';
@@ -24,9 +24,11 @@ function loadBindings(force = false) {
   if (force) { bindingCache = null; bindingRequest = null; }
   if (bindingCache) return Promise.resolve(bindingCache);
   if (!bindingRequest) {
-    bindingRequest = invoke<EpisodeBinding[]>('local_files_get')
-      .then(values => { bindingCache = values; return values; })
-      .finally(() => { bindingRequest = null; });
+    const pending = invoke<EpisodeBinding[]>('local_files_get');
+    bindingRequest = pending;
+    void pending.then(values => {
+      if (bindingRequest === pending) bindingCache = values;
+    }, () => {}).finally(() => { if (bindingRequest === pending) bindingRequest = null; });
   }
   return bindingRequest;
 }
@@ -35,7 +37,7 @@ function loadVideoCopies() {
   if (!videoCopies) {
     videoCopies = library.list({ categoryId: 'video', status: null, query: '' })
       .then(snapshot => snapshot.copies)
-      .catch(() => { videoCopies = null; return []; });
+      .catch(error => { videoCopies = null; throw error; });
   }
   return videoCopies;
 }
@@ -52,7 +54,7 @@ function loadMetadata(copy: LibraryCopy) {
   const key = `${copy.editionId}:${copy.editionRevision}`;
   if (!metadataCache.has(key)) {
     metadataCache.set(key, fetchVideoMetadata(copy.editionId, copy.editionRevision)
-      .catch(() => { metadataCache.delete(key); return null; }));
+      .catch(error => { metadataCache.delete(key); throw error; }));
   }
   return metadataCache.get(key)!;
 }
@@ -65,12 +67,10 @@ export function usePlayerEpisodes(source: Source | undefined) {
   const [metadata, setMetadata] = useState<VideoMetadata | null>(null);
   const [copyId, setCopyId] = useState('');
   const [loading, setLoading] = useState(false);
-  const resolvedCopy = useRef('');
 
   useEffect(() => {
     let active = true, request = 0;
     if (!currentPath) {
-      resolvedCopy.current = '';
       setBindings([]);
       setMetadata(null);
       setCopyId('');
@@ -83,23 +83,21 @@ export function usePlayerEpisodes(source: Source | undefined) {
       try {
         const all = await loadBindings(force);
         if (!active || token !== request) return;
-        setBindings(all);
         const normalized = normalizePath(currentPath);
-        const current = all.find(binding => normalizePath(binding.path) === normalized);
-        const id = current?.copyId || source?.mountPoint || '';
-        if (!active || token !== request) return;
-        setCopyId(id);
-        if (id !== resolvedCopy.current) {
-          resolvedCopy.current = id;
-          setMetadata(null);
-        }
-        if (!id) return;
+        const current = all.find(binding => binding.copyId === source?.mountPoint && normalizePath(binding.path) === normalized);
+        const id = current?.copyId || '';
+        if (!id) { setBindings([]); setCopyId(''); return; }
         const copy = await loadCopy(id);
-        if (!active || token !== request || !copy) return;
+        if (!active || token !== request) return;
+        if (!copy) { setBindings([]); setCopyId(''); return; }
         const value = await loadMetadata(copy);
-        if (active && token === request) setMetadata(value);
+        if (active && token === request) {
+          setCopyId(id);
+          setMetadata(value);
+          setBindings(all);
+        }
       } catch {
-        if (active && token === request) setMetadata(null);
+        if (active && token === request) setBindings([]);
       } finally {
         if (active && token === request) setLoading(false);
       }
@@ -114,8 +112,8 @@ export function usePlayerEpisodes(source: Source | undefined) {
   }, [currentPath, source?.mountPoint]);
 
   return useMemo(() => {
-    const scoped = copyId ? videoBindingsForCopy(bindings, copyId) : [];
+    const scoped = copyId && copyId === source?.mountPoint ? videoBindingsForCopy(bindings, copyId) : [];
     const items = buildPlayerEpisodes(metadata, scoped, currentPath);
     return { items, currentIndex: currentEpisodeIndex(items, currentPath), copyId, loading };
-  }, [bindings, metadata, copyId, currentPath, loading]);
+  }, [bindings, metadata, copyId, currentPath, source?.mountPoint, loading]);
 }

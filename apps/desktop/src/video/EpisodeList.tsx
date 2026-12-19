@@ -6,13 +6,13 @@ import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 import { copyAction, setContextActions } from '../ui/contextActions';
 
-export function EpisodeList({groups, localPlayback}: {groups: MergedEpisodeGroup[]; localPlayback?(number: string): TrackPlayback | undefined}) {
+export function EpisodeList({groups, localPlayback}: {groups: MergedEpisodeGroup[]; localPlayback?(key: string): TrackPlayback | undefined}) {
   const [picture, setPicture] = useState<{url:string;title:string}|null>(null);
   const [synopsis, setSynopsis] = useState<{title:string;text:string}|null>(null);
   return <><div className="video-chapter-scroll">{groups.map(group => <section key={group.key}>
     {groups.length > 1 && !!group.label.trim() && <h4 className="video-episode-group">{group.label}</h4>}
     <ol className="video-chapter-list">{group.rows.map(row => {
-      const action = localPlayback?.(row.number);
+      const action = localPlayback?.(row.key);
       const title = row.originalTitle || row.title || `第 ${row.number} 集`;
       const {summary, imageUrl} = row;
       return <li key={row.key} onContextMenu={event => setContextActions(event, [

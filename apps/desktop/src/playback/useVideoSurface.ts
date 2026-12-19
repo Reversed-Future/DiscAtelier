@@ -3,14 +3,14 @@ import { playback } from './gateway';
 import { errorMessage } from '../library/gateway';
 
 // The video is native. Only its rectangle crosses IPC; no decoded pixels do.
-export function useVideoSurface(visible: boolean, fullscreen: boolean, chromeVisible: boolean, interactive = false, footerExpanded = false) {
+export function useVideoSurface(visible: boolean, fullscreen: boolean, chromeVisible: boolean, interactive = false, footerExpanded = false, session?: string) {
   const surface = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLElement>(null), footer = useRef<HTMLElement>(null);
   const [error, setError] = useState('');
-  const current = useRef({ visible, fullscreen, interactive });
-  current.current = { visible, fullscreen, interactive };
+  const current = useRef({ visible, fullscreen, interactive, session });
+  current.current = { visible, fullscreen, interactive, session };
   const refresh = useRef(() => {});
-  useLayoutEffect(() => { refresh.current(); }, [visible, fullscreen, chromeVisible, interactive, footerExpanded]);
+  useLayoutEffect(() => { refresh.current(); }, [visible, fullscreen, chromeVisible, interactive, footerExpanded, session]);
   useEffect(() => {
     let disposed = false, running = false, dirty = false, frame = 0, until = 0, last = '';
     async function update() {
@@ -23,7 +23,7 @@ export function useVideoSurface(visible: boolean, fullscreen: boolean, chromeVis
         clipTop: current.current.fullscreen && top ? Math.max(0, Math.round((top.bottom-rect.top)*scale)) : 0,
         // The footer is a bottom overlay. Clip whatever it covers, including its expanded episode area.
         clipBottom: bottom ? Math.max(0, Math.round((rect.bottom-bottom.top)*scale)) : 0 };
-      const key = JSON.stringify(viewport);
+      const key = JSON.stringify([current.current.session, viewport]);
       if (key === last) return;
       running = true;
       try {

@@ -8,6 +8,9 @@ export function validatePurchase(copy: CopyDraft, amount: string): { value: Copy
   catch (cause) {
     return { issue: {page: 'purchase', selector: 'input[aria-label="价格"]', message: (cause as Error).message} };
   }
+  if (copy.sale && copy.sale.soldAt < copy.acquiredAt) {
+    return { issue: {page: 'purchase', selector: '.date-field button', message: '购入日期不能晚于出手日期'} };
+  }
   if (copy.purchaseUrl) {
     let url;
     try { url = new URL(copy.purchaseUrl); } catch { /* Report beside the field below. */ }

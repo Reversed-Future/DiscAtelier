@@ -109,8 +109,8 @@ pub fn definitions() -> Value {
         tool("control_playback", "仅按用户明确指令暂停、继续、停止、跳转秒数或上下曲。next/previous 使用应用现有的有效网易云播放列表，沿用实体顺序、Disc 绑定及独立单曲关联，不自行重建。列表未就绪按错误提示处理。seek 须 seconds，其余 seconds=null。", json!({"action":{"type":"string","enum":["pause","resume","stop","seek","next","previous"]},"seconds":{"type":["number","null"]}}), json!(["action","seconds"])),
         tool(
             "search_library",
-            "搜索本地收藏并返回统计与一页结果。从 offset=0 开始，沿用原查询和 nextOffset 翻页。",
-            json!({"category":{"type":"string","enum":["music","video"]},"query":{"type":"string"},"status":{"type":["string","null"],"enum":["owned","wanted","transit",null]},"offset":{"type":"integer","minimum":0}}),
+            "搜索本地收藏并返回统计与一页结果。owned 为目前持有，sold 为曾拥有但已出，null 包含全部历史记录。从 offset=0 开始，沿用原查询和 nextOffset 翻页。",
+            json!({"category":{"type":"string","enum":["music","video"]},"query":{"type":"string"},"status":{"type":["string","null"],"enum":["owned","wanted","transit","sold",null]},"offset":{"type":"integer","minimum":0}}),
             json!(["category", "query", "status"])
         ),
         tool(

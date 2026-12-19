@@ -20,6 +20,7 @@ export type Control = { action: 'subtitle'; id: number } | { action: 'pause'; pa
 export const isActive = (phase?: Phase) => !!phase && ['loading', 'playing', 'paused', 'buffering', 'stopping'].includes(phase);
 let viewportQueue: Promise<void> = Promise.resolve();
 export const playback = {
+  transition: (stage: 'sample' | 'hold' | 'fade' | 'clear') => invoke<void>('playback_transition', { stage }),
   netease: (editionId: string, songId: number, guard: PlaybackGuard, resumeSeconds = 0) => invoke<Snapshot>('netease_play', { editionId, songId, guard, resumeSeconds }),
   viewport: (viewport: { x: number; y: number; width: number; height: number; visible: boolean; clipTop?: number; clipBottom?: number; interactive?: boolean }) => {
     const update = viewportQueue.then(() => invoke<void>('playback_viewport', { viewport }));

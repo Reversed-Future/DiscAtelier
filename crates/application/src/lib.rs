@@ -206,7 +206,7 @@ impl<R: LibraryRepository> LibraryService<R> {
             || query
                 .status
                 .as_ref()
-                .is_some_and(|status| !["owned", "wanted", "transit"].contains(&status.as_str()))
+                .is_some_and(|status| !["owned", "wanted", "transit", "sold", "current"].contains(&status.as_str()))
             || query.query.len() > 1000
         {
             return Err(AppError::new("validation", "搜索条件无效"));
@@ -216,7 +216,9 @@ impl<R: LibraryRepository> LibraryService<R> {
         let mut totals: BTreeMap<String, i128> = BTreeMap::new();
         let mut owned_count = 0;
         let mut unpriced_count = 0;
-        let medium_count = copies.iter().map(|item| item.edition.media.len()).sum();
+        let medium_count = copies.iter()
+            .filter(|item| query.status.as_deref() == Some("sold") || item.copy.sale.is_none())
+            .map(|item| item.edition.media.len()).sum();
         for item in &copies {
             if item.copy.status == "owned" {
                 owned_count += 1;

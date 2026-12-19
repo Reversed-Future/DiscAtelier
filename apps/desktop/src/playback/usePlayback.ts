@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSubtitleSession } from './useSubtitleSession';
+import { mayAdvance, type NextVideo } from './videoSequence';
+import { useEpisodePreferences, type Continuation } from './useEpisodePreferences';
 import { useCdPlayback } from './useCdPlayback';
 import { usePlaybackConfirmation } from './usePlaybackConfirmation';
 import { choosePlayback, type PlaybackTarget } from './playbackSelection';
@@ -29,7 +31,11 @@ function rememberVolume(value: number) {
 export function usePlayback(notify?: (message: string) => void) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const cd = useCdPlayback(snapshot);
-  const subtitleMemory = useSubtitleSession(isActive(snapshot?.phase) ? snapshot?.sessionId : undefined);
+  const [continuation, setContinuation] = useState<Continuation>();
+  const continuing = continuation && continuation.session === snapshot?.sessionId ? continuation : undefined;
+  const subtitleMemory = useSubtitleSession(isActive(snapshot?.phase) || snapshot?.phase === 'ended' ? snapshot?.sessionId : undefined,
+    continuing?.subtitles);
+  useEpisodePreferences(snapshot, continuing);
   const display = useMemo(() => snapshot && cd.title && cd.title !== snapshot.title
     ? { ...snapshot, title: cd.title } : snapshot, [snapshot, cd.title]);
   const [busy, setBusy] = useState(false);
@@ -85,7 +91,7 @@ export function usePlayback(notify?: (message: string) => void) {
       const version = revision.current;
       let delay = 1000;
       if (pending.current && !switchingFrom.current) {
-        timer = setTimeout(poll, 400);
+        timer = setTimeout(poll, snapshotRef.current?.phase === 'ended' ? 90 : 400);
         return;
       }
       try {
@@ -95,6 +101,12 @@ export function usePlayback(notify?: (message: string) => void) {
         if (!stopped && version === revision.current &&
           (!pending.current || (switchingFrom.current && value?.sessionId === switchingFrom.current))) setSnapshot(value);
         if (isActive(value?.phase)) delay = value?.phase === 'buffering' && value.paused ? 80 : 400;
+        if (value && (value.source.mediaToken === 'local-video' || value.source.playlist.endsWith('.mpls')
+          || value.source.playlist === 'dvd-menu' || value.source.playlist === 'bd-menu') &&
+          (value.phase === 'loading' || value.phase === 'stopping' ||
+            (value.phase === 'ended' && snapshotRef.current?.phase !== 'ended') ||
+            (value.phase === 'playing' && value.durationSeconds &&
+              (value.positionSeconds < 1 || value.durationSeconds - value.positionSeconds <= 2)))) delay = 90;
         if (!stopped && version === revision.current && !pending.current && value?.phase === 'ended' && value.source.playlist.startsWith('cd-track:') && advanced.current !== value.sessionId) {
           advanced.current = value.sessionId;
           const drives = sleep.planRef.current.mode === 'track' ? [] : await optical.list();
@@ -173,11 +185,12 @@ export function usePlayback(notify?: (message: string) => void) {
     };
     volumeTimer.current = setTimeout(flush, 40);
   };
-  function select(target: PlaybackTarget, launch: (guard: PlaybackGuard, current: Snapshot | null) => Promise<Snapshot>, transportSession?: string, handoff?: string) {
+  function select(target: PlaybackTarget, launch: (guard: PlaybackGuard, current: Snapshot | null) => Promise<Snapshot>, transportSession?: string, handoff?: string, autoFrom?: Snapshot) {
     const trigger = document.activeElement;
     return execute(async () => {
       revision.current++;
       const current = await playback.snapshot();
+      if (autoFrom && !mayAdvance(autoFrom, current)) return false;
       const playing = current && current.sessionId === snapshot?.sessionId && cd.title
         ? { ...current, title: cd.title } : current;
       const choice = await choosePlayback(playing, target, isActive(current?.phase), title => confirmation.ask(title, trigger), handoff ?? transportSession);
@@ -199,6 +212,11 @@ export function usePlayback(notify?: (message: string) => void) {
         revision.current++;
       }
       if (alive.current) {
+        const previous = autoFrom ?? current;
+        const sameVideo = transportSession && previous && previous.source.mountPoint === value.source.mountPoint
+          && previous.source.mediaToken === value.source.mediaToken && value.source.mediaToken === 'local-video';
+        setContinuation(previous && (autoFrom || sameVideo)
+          ? { session: value.sessionId, previous, subtitles: subtitleMemory } : undefined);
         setSnapshot(value);
         if (!transportSession) {
           musicQueue.setOpen(false);
@@ -229,6 +247,16 @@ export function usePlayback(notify?: (message: string) => void) {
   const systemMedia = useSystemMedia(display, busy || musicQueue.busy, control, musicQueue);
   const discRotor = useDiscRotation(isActive(snapshot?.phase) && !snapshot?.paused);
   return {
+    advanceVideo: (from: Snapshot, next: NextVideo) => {
+      if (next.kind === 'local') {
+        return select({ mountPoint: next.copyId, playlist: 'local:' + next.path },
+          guard => playback.startLocal(next.copyId, next.path, guard, 0), from.sessionId, undefined, from);
+      }
+      const { mountPoint, mediaToken } = from.source;
+      return select({ mountPoint, mediaToken, playlist: next.playlist, titleNumber: next.title },
+        guard => playback.start(mountPoint, mediaToken, next.playlist, 0, next.title, null, guard),
+        from.sessionId, undefined, from);
+    },
     discRotor, sleep, subtitleMemory, confirmation, snapshot: display, cd, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
     stopAccepted: snapshot != null && stopAcceptedFor === snapshot.sessionId,
     show: () => { musicQueue.setOpen(false); setOpen(true); systemMedia.refresh(); },
