@@ -112,18 +112,19 @@ with sqlite3.connect(library) as db:
     """)
 db.close()
 before = snapshot()
-assert len(before[0]) == 22
-print("Original migration 22:", before[0][-1], flush=True)
+assert len(before[0]) == (27 if origins == ["0.9.1"] else 22)
+print("Original migration 22:", before[0][21], flush=True)
 launch(app, "collection")
 if len(origins) == 2:
     assert install(origins[1], "setup") == app
     launch(app, "migration-error")
     assert snapshot() == before
 if target:
-    if package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"], ["0.8.2"]):
+    verify_reuse = package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"], ["0.8.2"], ["0.9.1"])
+    if verify_reuse:
         check_components(app.parent)
     assert install(target, package) == app
-    if package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"], ["0.8.2"]):
+    if verify_reuse:
         check_components(app.parent)
     if tuple(map(int, target.split("."))) >= (0, 8, 1):
         plugin = app.parent / "vlc/plugins/stream_filter/libatelier_playlist_seek_plugin.dll"
