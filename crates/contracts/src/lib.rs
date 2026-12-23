@@ -17,6 +17,8 @@ mod supplements;
 pub use supplements::*;
 mod music_albums;
 pub use music_albums::*;
+mod game_details;
+pub use game_details::*;
 mod content;
 pub use content::*;
 mod models;

@@ -10,23 +10,23 @@ pub fn create(
     content: Option<&EditionContent>,
     prepared: &crate::models::prepared::PreparedModels,
 ) -> Result<String, AppError> {
+    let game = content.is_some_and(|c| c.game.is_some());
+    let category = if game { "game" } else { "music" };
     if request.existing_edition_id.is_some()
+        || (game && album.is_some())
         || request
             .edition
             .as_ref()
-            .is_none_or(|edition| edition.category_id != "music")
+            .is_none_or(|e| e.category_id != category)
     {
-        return Err(AppError::new(
-            "validation",
-            "网易云资料只能用于新增音乐版本。",
-        ));
+        return Err(AppError::new("validation", "资料与新增版本的分区不符。"));
     }
     let encoded = match content {
         None => serde_json::to_vec(&(request, album)),
         Some(content) => serde_json::to_vec(&(request, album, content)),
     }
     .map_err(|_| AppError::new("validation", "数据编码失败。"))?;
-    let payload = format!("create-music:{:x}", Sha256::digest(encoded));
+    let payload = format!("create-{category}:{:x}", Sha256::digest(encoded));
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;

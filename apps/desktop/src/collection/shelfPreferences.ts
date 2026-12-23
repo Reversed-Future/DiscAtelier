@@ -8,7 +8,7 @@ export function shelfDefaults(): ShelfDefaults {
     const stored = JSON.parse(localStorage.getItem(preferenceKey) ?? 'null');
     if (!stored || typeof stored !== 'object') return initial;
     return {
-      categoryId: stored.categoryId === 'video' ? 'video' : 'music',
+      categoryId: stored.categoryId === 'video' || stored.categoryId === 'game' ? stored.categoryId : 'music',
       status: statuses.some(item => item.id === stored.status) ? stored.status : null,
       tagMatchMode: stored.tagMatchMode === 'all' ? 'all' : 'any',
       tags: Array.isArray(stored.tags) ? [...new Set<string>(stored.tags.filter((tag: unknown) => typeof tag === 'string' && tag.length > 0))] : [],

@@ -1,0 +1,11 @@
+.panel-dialog.offline-games { width: min(760px, calc(100vw - 48px)); height: min(680px, calc(100vh - 64px)); }
+.offline-games .game-search { margin: 0; }
+.offline-games .game-search input { flex: 1; min-width: 0; }
+.offline-games .select-control { flex: 0 0 180px; min-width: 0; }
+.offline-games .game-results { position: relative; min-height: 0; }
+.offline-games .game-row { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 14px; padding: 13px 12px; }
+.offline-games .game-row span:not(.offline-platform) { grid-column: 1 / -1; }
+.offline-games .offline-platform { max-width: 170px; color: var(--ink); }
+.offline-games .game-row[aria-pressed=true] { background: #ffffff10; box-shadow: inset 2px 0 var(--ink); }
+.offline-games .offline-paging { display: flex; align-items: center; gap: 14px; }
+.offline-games .game-bar { min-height: 40px; }

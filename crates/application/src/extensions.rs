@@ -5,7 +5,7 @@ use discatelier_contracts::{
 };
 
 pub trait ExtensionRepository {
-    fn create_music(
+    fn create_with_content(
         &mut self,
         request: &CreateCopy,
         album: Option<&MusicSupplement>,
@@ -45,6 +45,26 @@ pub trait ExtensionRepository {
     fn assistant_save(&mut self, id: &str, payload: &str) -> Result<(), AppError>;
 }
 impl<R: LibraryRepository + ExtensionRepository> LibraryService<R> {
+    pub fn create_game(
+        &mut self,
+        request: CreateCopy,
+        content: EditionContent,
+    ) -> Result<String, AppError> {
+        crate::validate_create(&request)?;
+        if request.existing_edition_id.is_some()
+            || request
+                .edition
+                .as_ref()
+                .is_none_or(|e| e.category_id != "game")
+            || content.game.is_none()
+            || !content.tracks.is_empty()
+        {
+            return Err(AppError::new("validation", "请选择游戏实体版本。"));
+        }
+        discatelier_contracts::validate_content(&content)?;
+        self.repository
+            .create_with_content(&request, None, Some(&content))
+    }
     pub fn create_music(
         &mut self,
         request: CreateCopy,
@@ -74,7 +94,7 @@ impl<R: LibraryRepository + ExtensionRepository> LibraryService<R> {
             validate_supplement(album)?;
         }
         self.repository
-            .create_music(&request, album.as_ref(), content.as_ref())
+            .create_with_content(&request, album.as_ref(), content.as_ref())
     }
     pub fn supplement(&self, edition: &str) -> Result<Option<MusicSupplement>, AppError> {
         crate::request_id(edition)?;

@@ -11,6 +11,8 @@ import { PlaybackSettings } from '../optical/PlaybackSettings';
 import { IntegrationSettings } from '../integrations/IntegrationSettings';
 import { ExchangeSettings } from '../exchange/ExchangeSettings';
 import { EqualizerSettings } from '../playback/EqualizerSettings';
+import { IgdbSettings } from '../game/IgdbSettings';
+import { GameSettings } from './GameSettings';
 import { ArchiveSettings } from './ArchiveSettings';
 import { TagSettings } from './TagSettings';
 import type { TagMatchMode } from '../library/types';
@@ -31,6 +33,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
   const [section, setSection] = useState<SectionId>(entryPoints[initialPage]);
   const [enhancementSection,setEnhancementSection] = useState<EnhancementSection>();
   const [subtitleSection, setSubtitleSection] = useState<SubtitleSection>();
+  const [igdbVisited,setIgdbVisited] = useState(false);
   const [outputVisited, setOutputVisited] = useState(false);
   const [assistantVisited, setAssistantVisited] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,6 +45,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
   function navigate(id: SectionId) {
     if (busy || id === section) return;
     switchPane(id);
+    if (id === 'igdb') setIgdbVisited(true);
     if (id === 'musicOutput') setOutputVisited(true);
     if (id === 'assistant') setAssistantVisited(true);
     if (id === 'appearance' || id === 'speech' || id === 'models') setSubtitleSection(id);
@@ -51,6 +55,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
 
   function controls() {
     switch (section) {
+      case 'gameImages': return <GameSettings/>;
       case 'archives': return <ArchiveSettings/>;
       case 'tags': return <TagSettings onBusy={setBusy} onChanged={onTagChanged} onModeChange={onTagMatchModeChange}/>;
       case 'trash': return <RecentlyDeleted onBusy={setBusy} onRecovered={onRecovered}/>;
@@ -62,7 +67,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
       case 'mediaKeys': case 'bluray': case 'engines': return <PlaybackSettings section={section} onBusy={setBusy}/>;
       case 'equalizer': return <EqualizerSettings/>;
       case 'app': case 'credits': return <AboutSettings section={section} onBusy={setBusy}/>;
-      case 'musicOutput': case 'assistant': case 'appearance': case 'speech': case 'models': return null;
+      case 'igdb': case 'musicOutput': case 'assistant': case 'appearance': case 'speech': case 'models': return null;
     }
   }
   return <Modal title="设置" onClose={onClose} busy={busy} className="settings-panel">
@@ -82,6 +87,7 @@ export function Settings({ initialPage, libraryAvailable, onRestore, onRecovered
             role={showTabs ? 'tabpanel' : 'region'}
             aria-labelledby={showTabs ? `settings-tab-${section}` : 'settings-page-title'}>
             {controls()}
+            {igdbVisited && <div hidden={section !== 'igdb'}><IgdbSettings onBusy={setBusy}/></div>}
             {outputVisited && <div hidden={section !== 'musicOutput'}><MusicOutputSettings onBusy={setBusy}/></div>}
             {assistantVisited && <div hidden={section !== 'assistant'}>
               <IntegrationSettings kind="assistant" onBusy={setBusy}/>

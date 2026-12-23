@@ -14,11 +14,13 @@
 .supplement-disc-pages { flex: 1; }
 .supplement-track-scroll { min-height: 0; overflow: auto; }
 .supplement-track { display: flex; align-items: baseline; gap: 18px; padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.supplement-track:last-child { border-bottom: 0; }
 .supplement-track strong { font-weight: 400; }
 .supplement-track time { margin-left: auto; color: var(--muted); }
 .integration-results { grid-column: 1 / -1; overflow: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: none; }
 .integration-results::-webkit-scrollbar { display: none; }
 .integration-results button { display: flex; align-items: center; gap: 20px; padding: 14px 8px; width: 100%; border-bottom: 1px solid var(--line); text-align: left; transition: background-color 160ms ease; }
+.integration-results button:last-child { border-bottom: 0; }
 .netease-result-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .netease-result-text strong { font-size: 14px; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .netease-result-text > span { color: var(--muted); font-size: 12px; }
@@ -58,7 +60,7 @@
 /* A credit disclosure belongs to the track; only track boundaries get rules. */
 .track-list > li:not(.track-heading) { border-bottom: 1px solid var(--line); }
 /* Keep the footer action divider as the only closing line. */
-.release-track-scroll .track-list > li:last-child { border-bottom: 0; }
+.track-list > li:last-child { border-bottom: 0; }
 .track-row { position: relative; align-items: center; }
 .track-position, .track-heading-content, .track-duration { pointer-events: none; display: flex; align-items: center; min-height: 26px; }
 .track-duration { justify-content: flex-end; }
@@ -116,6 +118,7 @@
 .track-link-title { margin: 0 0 20px; font-size: 14px; }
 .track-link-list { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; }
 .track-link-list button { width: 100%; display: flex; align-items: center; gap: 20px; text-align: left; padding: 14px 4px; border-bottom: 1px solid var(--line); font-size: 12px; transition: background-color 150ms; }
+.track-link-list button:last-child { border-bottom: 0; }
 .track-link-list button:hover { background: #ffffff06; }
 .track-link-list span, .track-link-list time { color: var(--muted); }
 .track-link-list time { margin-left: auto; }
@@ -152,6 +155,7 @@
 .edition-music-links h3 { margin: 0 0 10px; font-size: 13px; font-weight: 500; }
 .edition-linked-albums { max-height: 30%; overflow: auto; margin-bottom: 20px; }
 .edition-linked-albums > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.edition-linked-albums > div:last-child { border-bottom: 0; }
 .edition-linked-albums strong, .edition-linked-albums small { display: block; overflow-wrap: anywhere; }
 .edition-linked-albums strong { font-size: 13px; font-weight: 500; }
 .edition-linked-albums small { margin-top: 4px; color: var(--muted); }

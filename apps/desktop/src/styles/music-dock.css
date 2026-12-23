@@ -20,6 +20,7 @@
 .music-album-tabs button[aria-pressed="true"]::after { transform: scaleX(1); }
 .music-queue-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .music-queue-track { display: grid; grid-template-columns: 24px minmax(0, 1fr) 36px; gap: 12px; width: 100%; padding: 12px 8px; text-align: left; align-items: baseline; color: var(--muted); border-bottom: 1px solid #ffffff08; border-radius: 3px; transition: color 140ms, background-color 220ms ease, box-shadow 220ms ease; }
+.music-queue-track:last-child { border-bottom: 0; }
 .music-queue-track strong { color: var(--ink); font-size: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .music-queue-track > span, .music-queue-track time { font-size: 10px; font-variant-numeric: tabular-nums; }
 .music-queue-track time { text-align: right; }

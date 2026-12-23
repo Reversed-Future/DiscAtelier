@@ -3,12 +3,16 @@ use reqwest::blocking::{Client, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 use std::{io::Read, time::Duration};
 
-pub(super) fn client() -> Result<Client, AppError> {
+pub(crate) fn client() -> Result<Client, AppError> {
     super::system_proxy::configure(Client::builder())
         .timeout(Duration::from_secs(25))
         .connect_timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
-        .user_agent("DiscAtelier/0.1.15 (https://github.com/Reversed-Future/DiscAtelier)")
+        .user_agent(concat!(
+            "DiscAtelier/",
+            env!("CARGO_PKG_VERSION"),
+            " (https://github.com/Reversed-Future/DiscAtelier)"
+        ))
         .build()
         .map_err(|_| error("无法建立资料查询连接。"))
 }
@@ -22,7 +26,7 @@ fn connection_error(cause: reqwest::Error) -> AppError {
         error("无法连接资料源或完成 TLS 握手；请检查系统代理是否可访问该站点。已有资料已保留。")
     }
 }
-fn send(
+pub(crate) fn send(
     request: RequestBuilder,
     lookup: &crate::catalog_lookup::Lookup,
 ) -> Result<Response, AppError> {
@@ -42,7 +46,7 @@ fn send(
         }
     }
 }
-pub(super) fn json<T: DeserializeOwned>(request: RequestBuilder) -> Result<T, AppError> {
+pub(crate) fn json<T: DeserializeOwned>(request: RequestBuilder) -> Result<T, AppError> {
     lookup_json(&Default::default(), request)
 }
 pub(super) fn lookup_json<T: DeserializeOwned>(

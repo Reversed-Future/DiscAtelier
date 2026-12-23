@@ -59,7 +59,7 @@ export interface LibraryGateway {
   prepareRestore(path: string): Promise<RestorePreview>;
   restore(token: string): Promise<string>;
   list(query: LibraryQuery): Promise<LibrarySnapshot>;
-  create(request: CreateCopy): Promise<string>;
+  create(request: CreateCopy, content?: import('../metadata/gateway').EditionContent): Promise<string>;
   updatePurchases(requestId: string, purchases: PurchaseEdit[]): Promise<string>;
   update(request: UpdateCopy): Promise<string>;
   recentlyDeleted(): Promise<DeletedCollection[]>;

@@ -1,3 +1,4 @@
+import { GameFields } from '../game/GameFields';
 import { LoadingButton } from '../ui/LoadingIndicator';
 import { PurchaseEditorPanel, usePurchaseEditor } from './EditPurchase';
 import { EditionIdentity } from './EditionIdentity';
@@ -45,7 +46,8 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
   const [coverAlbum, setCoverAlbum] = useState('');
   const [musicOpen, setMusicOpen] = useState(false);
   const [edition, setEdition] = useState(item.edition);
-  const content = useContentDraft(item.editionId, sourceOpen || musicOpen || page === 'discs' || (page === 'content' && edition.categoryId !== 'video'));
+  const isGame = edition.categoryId === 'game';
+  const content = useContentDraft(item.editionId, isGame || sourceOpen || musicOpen || page === 'discs' || (page === 'content' && edition.categoryId !== 'video'));
   const [cover, setCover] = useState<CoverChange>({ action: 'keep' });
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
@@ -67,18 +69,18 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
   const attempt = useRef({ payload: '', requestId: crypto.randomUUID() });
   const locked = busy || reading || (page !== 'purchase' && !videoLoaded);
   const isVideo = edition.categoryId === 'video';
-  const links = useEditionMusicLinks(item.editionId, !isVideo);
+  const links = useEditionMusicLinks(item.editionId, edition.categoryId === 'music');
   const coverSources = links.albums.map(entry => entry.album);
   const selectedCover = coverSources.find(album => String(album.albumId) === coverAlbum) ?? coverSources[0];
-  const musicLinks = isVideo ? null : links.selection;
+  const musicLinks = isVideo || isGame ? null : links.selection;
   const editionChanged = facesChanged || edition !== item.edition || videoChanged || cover.action !== 'keep' || model.action !== 'keep'
     || !!content.changed || !!sourceDraft || !!musicLinks;
   const saveBlocked = busy || reading || (editionChanged && (!videoLoaded || content.pending));
   function changeVideo(value: typeof videoDraft) { setVideoDraft(value); setVideoChanged(true); }
   const identity = <EditionFields value={edition} onChange={changeEdition} categories={categories}/>;
-  return <><Modal title={isVideo ? '编辑影片版本' : '编辑音乐版本'} onClose={onClose} busy={busy || reading} loading={reading || (page !== 'purchase' && !videoLoaded && !error) || (content.pending && !content.error)} wide className="editor-panel">
-    <EditionTabs purchase page={page} video={isVideo} disabled={busy || reading} onChange={next => { if (next === 'purchase') setShowPurchase(true); setError(''); navigation.navigate(next); }}/>
-    <form className="editor-form" ref={navigation.form} onChange={navigation.clear} noValidate onSubmit={async event => {
+  return <><Modal title={isGame ? '编辑游戏版本' : isVideo ? '编辑影片版本' : '编辑音乐版本'} onClose={onClose} busy={busy || reading} loading={reading || (page !== 'purchase' && !videoLoaded && !error) || (content.pending && !content.error)} wide className="editor-panel">
+    <EditionTabs purchase page={page} video={isVideo} game={isGame} disabled={busy || reading} onChange={next => { if (next === 'purchase') setShowPurchase(true); setError(''); navigation.navigate(next); }}/>
+    <form className="editor-form" data-game={isGame || undefined} ref={navigation.form} onChange={navigation.clear} noValidate onSubmit={async event => {
       const dialog = event.currentTarget.closest('dialog');
       event.preventDefault(); if (saveBlocked) return;
       const issue = editionChanged && editionIssue(edition, carriers, videoDraft);
@@ -100,7 +102,8 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
       {page !== 'purchase' && <fieldset key={page} disabled={locked}>
       {page === 'edition' ? <>
         {item.editionCopyCount > 1 && <p className="form-note">本版本共 {item.editionCopyCount} 套，资料、封面与模型会同步更新。</p>}
-        {isVideo ? <VideoFields value={videoDraft} onChange={changeVideo} edition={edition} onEdition={changeEdition} onCover={setCover} cover={cover} assetId={item.coverAssetId} onBusy={setReading}>{identity}</VideoFields>
+        {isGame ? <GameFields editing edition={edition} onEdition={changeEdition} content={content.value} onContent={content.change} assetId={item.coverAssetId} cover={cover} onCover={setCover} onBusy={setReading}>{identity}</GameFields>
+        : isVideo ? <VideoFields value={videoDraft} onChange={changeVideo} edition={edition} onEdition={changeEdition} onCover={setCover} cover={cover} assetId={item.coverAssetId} onBusy={setReading}>{identity}</VideoFields>
         : <EditionIdentity artwork={<>
         {coverSources.length > 1 && selectedCover && <label className="cover-album-choice">网易云封面来源<Select label="网易云封面来源" value={String(selectedCover.albumId)} options={coverSources.map(album => ({id:String(album.albumId),label:album.title}))} onChange={setCoverAlbum}/></label>}
         <CoverField edition={edition} assetId={item.coverAssetId} value={cover} onChange={setCover} onBusy={setReading}

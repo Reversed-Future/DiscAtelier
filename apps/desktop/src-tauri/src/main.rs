@@ -8,6 +8,7 @@ mod bundled_runtime;
 mod cd_metadata;
 mod archives;
 mod accessory_mask;
+mod character_drop;
 mod commands;
 mod cover_export;
 mod credentials;
@@ -40,6 +41,10 @@ mod netease;
 mod netease_albums;
 mod netease_artwork;
 mod netease_auth;
+mod game_catalog;
+mod game_offline;
+mod igdb;
+mod game_launcher;
 mod netease_create;
 mod netease_links;
 mod netease_lyrics;
@@ -98,6 +103,17 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(catalog_lookup::Lookups::default())
+        .manage(character_drop::DroppedImage::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(drop) = event {
+                window.state::<character_drop::DroppedImage>().remember(window.label(), drop);
+            }
+        })
+        .on_webview_event(|view, event| {
+            if let tauri::WebviewEvent::DragDrop(drop) = event {
+                view.state::<character_drop::DroppedImage>().remember(view.label(), drop);
+            }
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -362,6 +378,16 @@ fn main() {
             commands::library_move,
             commands::library_content,
             discogs::imports::discogs_complete_content,
+            game_launcher::game_launcher,
+            igdb::igdb_configured,
+            igdb::igdb_configure,
+            igdb::igdb_search,
+            igdb::igdb_instructions,
+            game_offline::game_physical_search,
+            game_catalog::game_search,
+            game_catalog::game_work,
+            game_catalog::game_resources,
+            game_catalog::game_releases,
             commands::library_create,
             commands::library_update,
             commands::library_update_purchases,
@@ -375,6 +401,7 @@ fn main() {
             accessory_mask::accessory_model_ready,
             accessory_mask::accessory_model_download,
             accessory_mask::accessory_mask,
+            character_drop::character_drop_image,
             archives::library_archive,
             archives::library_archive_names,
             archives::library_archive_save,

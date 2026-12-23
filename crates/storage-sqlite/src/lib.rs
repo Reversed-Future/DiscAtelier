@@ -5,7 +5,7 @@ pub mod media_relocation;
 mod portable_backup;
 pub mod backup_management;
 mod content;
-mod create_music;
+mod create_with_content;
 mod deletes;
 mod discs;
 mod trash;

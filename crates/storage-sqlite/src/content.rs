@@ -40,6 +40,14 @@ pub(crate) fn search_titles(
         if let Ok(content) = decode(&text) {
             let mut titles = Vec::new();
             collect_titles(&content.tracks, &mut titles);
+            if let Some(game) = content.game {
+                titles.extend([
+                    game.localized_title,
+                    game.publisher,
+                    game.platform,
+                    game.region,
+                ]);
+            }
             result.insert(edition_id, titles);
         }
     }
@@ -59,6 +67,15 @@ pub fn replace(
     content: &EditionContent,
 ) -> Result<(), AppError> {
     validate_content(content)?;
+    if content.game.is_some() {
+        let game: bool = connection.query_row(
+            "SELECT w.category_id='game' FROM editions e JOIN works w ON w.id=e.work_id WHERE e.id=?1",
+            [edition_id], |row| row.get(0),
+        ).map_err(db_error)?;
+        if !game {
+            return Err(AppError::new("validation", "游戏资料仅能保存到游戏版本。"));
+        }
+    }
     let count: u32 = connection
         .query_row(
             "SELECT COUNT(*) FROM media WHERE edition_id=?1",

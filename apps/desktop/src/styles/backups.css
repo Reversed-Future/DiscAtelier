@@ -2,6 +2,7 @@
 .backup-total { margin-left: 12px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .backup-list { max-height: 240px; overflow: auto; overscroll-behavior: contain; }
 .backup-item { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 11px; cursor: pointer; transition: opacity 140ms ease; }
+.backup-item:last-child { border-bottom: 0; }
 .backup-item:has(:disabled) { cursor: default; }
 .backup-item input[type="checkbox"] { appearance: auto; -webkit-appearance: checkbox; flex: 0 0 14px; width: 14px; height: 14px; margin: 0; padding: 0; accent-color: var(--ink); }
 .backup-item input:focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
@@ -19,5 +20,6 @@
 .media-relocation { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
 .media-unresolved { padding: 0; margin: 12px 0; list-style: none; max-height: 240px; overflow: auto; }
 .media-unresolved li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.media-unresolved li:last-child { border-bottom: 0; }
 .media-unresolved li > div { display: grid; gap: 4px; flex: 1; min-width: 0; font-size: 12px; }
 .media-unresolved li span, .media-unresolved small { color: var(--muted); overflow-wrap: anywhere; }

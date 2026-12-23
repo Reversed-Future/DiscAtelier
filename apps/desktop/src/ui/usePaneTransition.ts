@@ -26,6 +26,10 @@ export function usePaneTransition(host: RefObject<HTMLElement | null>) {
       if (active.current === transition && node.isConnected) flushSync(update);
     });
     active.current = transition;
+    // skipTransition rejects ready even when the DOM update and finished succeed.
+    void transition.ready.catch(error => {
+      if (error?.name !== 'AbortError') throw error;
+    });
     void transition.finished.finally(() => {
       if (active.current === transition) {
         active.current = null;

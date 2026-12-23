@@ -20,7 +20,7 @@ export function ArchiveSettings() {
       <SquishSwitch id="archive-visible" checked={visible} onChange={change}
         width={36} height={20} radius={0} colorDuration={220}/>
     </div>
-    <p className="setting-hint">在音乐和影像详情中查看碟面，记录腰封、歌词本、特典卡等附件。关闭后仍会保留已有记录和照片。</p>
+    <p className="setting-hint">在音乐、影像和游戏详情中查看碟面，记录腰封、歌词本、特典卡等附件。关闭后仍会保留已有记录和照片。</p>
     <div className="setting-row">
       <label htmlFor="include-sold">首页「全部」包含已出</label>
       <SquishSwitch id="include-sold" checked={includeSold} onChange={next => {

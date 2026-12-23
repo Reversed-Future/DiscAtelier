@@ -9,7 +9,7 @@ mod tmdb_images;
 use super::{error, settings, SearchPage};
 use discatelier_contracts::*;
 pub(super) use links::parse_link;
-mod http;
+pub(crate) mod http;
 mod system_proxy;
 use http::{client, json, lookup_json};
 use reqwest::blocking::RequestBuilder;

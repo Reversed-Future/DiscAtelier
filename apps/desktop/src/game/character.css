@@ -1,0 +1,26 @@
+.cast-actions, .character-tools, .character-scale { display: flex; align-items: center; gap: 16px; }
+.cast-actions { gap: 20px; }
+.cast-enlarge { position: absolute; inset: 0; cursor: zoom-in; background: transparent; }
+.roster-preview[data-drop=true], .character-frame[data-drop=true] { outline: 1px solid var(--ink); outline-offset: -2px; }
+.window-modal > .panel-dialog.character-dialog { width: min(710px,calc(100vw - 44px)); height: auto; }
+.character-dialog .panel-body { flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; }
+.character-dialog form > fieldset { display: grid; grid-template-columns: minmax(0, 280px) minmax(0,1fr); gap: 30px; min-width: 0; margin: 0; padding: 0; border: none; }
+.character-frame { position: relative; aspect-ratio: 3/4; overflow: hidden; background: #ffffff08; border: 1px solid var(--line); touch-action: none; user-select: none; cursor: grab; }
+.character-frame:active { cursor: grabbing; }
+.character-frame > div { position: absolute; inset: 0; }
+.character-frame img, .character-frame button { width: 100%; height: 100%; object-fit: contain; color: var(--muted); font-size: 12px; }
+.character-scale { margin-top: 12px; gap: 12px; min-height: 25px; color: var(--muted); font-size: 11px; }
+.character-scale output { min-width: 35px; text-align: right; }
+.character-dialog .character-scale input[type=range] { flex: 1; min-width: 0; padding: 0; height: 20px; border: 0; background: linear-gradient(#777,#777) center/100% 1px no-repeat; }
+.character-scale input::-webkit-slider-thumb { appearance: none; border-radius: 50%; width: 11px; height: 11px; background: var(--ink); }
+.character-fields { display: flex; flex-direction: column; gap: 16px; font-size: 12px; color: var(--muted); }
+.panel-dialog form .character-fields label { margin: 0; display: grid; gap: 8px; }
+.character-fields .select-control { margin-top: 8px; }
+.character-tools { margin-top: auto; flex-wrap: wrap; gap: 10px 18px; }
+.character-dialog .text-button { padding-inline: 0; font-size: 12px; }
+.character-dialog .form-footer { gap: 18px; }
+.character-dialog .form-footer .form-error { margin: 0 auto 0 0; min-height: 0; }
+@media (max-width: 580px) {
+  .character-dialog form > fieldset { grid-template-columns: 1fr; gap: 16px; }
+  .character-workspace { width: min(100%,210px); margin: auto; }
+}

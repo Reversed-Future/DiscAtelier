@@ -1,4 +1,5 @@
-.archive-discs { padding: 6px 0 20px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.archive-discs { padding: 6px 0 20px; margin-bottom: 6px; }
+.archive-discs:not(:last-child) { border-bottom: 1px solid var(--line); }
 .archive-discs > div {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(96px, 100%), 1fr));

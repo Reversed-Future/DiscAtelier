@@ -1,3 +1,5 @@
+import { GameFields } from '../game/GameFields';
+import { emptyGame } from '../game/catalog';
 import { alignDiscFaces } from './alignDiscFaces';
 import { DraftAccessories } from '../collection/archive/DraftAccessories';
 import { useArchiveVisible } from '../collection/archive/visibility';
@@ -47,7 +49,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
     editionLabel: '',
     barcode: '',
     catalogNumber: '',
-    media: [{ carrierId: categoryId === 'music' ? 'cd' : 'bd', label: '' }],
+    media: [{ carrierId: categoryId === 'music' ? 'cd' : categoryId === 'game' ? 'dvd' : 'bd', label: '' }],
   });
   const [faces, setFaces] = useState<(DiscFace | null)[]>(() => edition.media.map(() => null));
   const [accessories, setAccessories] = useState<Entry[]>([]);
@@ -76,6 +78,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
   const automaticCover = useRef<string | null>(null);
   const locked = busy || reading || retryingCover;
   const displayEdition = existing?.edition || edition;
+  const isGame = edition.categoryId === 'game';
   const isVideo = edition.categoryId === 'video';
   function navigate(next: EditorPage) {
     setError('');
@@ -113,9 +116,9 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
     }
   }
   const identity = <EditionFields value={edition} onChange={changeEdition} categories={categories}/>;
-  return <><Modal title={existing ? '再收一套' : isVideo ? '添加影片版本' : '添加音乐版本'} onClose={onClose} busy={locked} loading={reading || retryingCover} wide className="editor-panel">
-    {(!existing || showAccessories) && <EditionTabs copyOnly={!!existing} accessories={showAccessories} page={tab} video={isVideo} purchase disabled={locked} onChange={navigate}/>}
-    <form className="editor-form" ref={navigation.form} onChange={navigation.clear} noValidate onSubmit={async event => {
+  return <><Modal title={existing ? '再收一套' : isGame ? '添加游戏版本' : isVideo ? '添加影片版本' : '添加音乐版本'} onClose={onClose} busy={locked} loading={reading || retryingCover} wide className="editor-panel">
+    {(!existing || showAccessories) && <EditionTabs copyOnly={!!existing} accessories={showAccessories} page={tab} video={isVideo} game={isGame} purchase disabled={locked} onChange={navigate}/>}
+    <form className="editor-form" data-game={isGame || undefined} ref={navigation.form} onChange={navigation.clear} noValidate onSubmit={async event => {
       if (event.target !== event.currentTarget) return;
       const dialog = event.currentTarget.closest('dialog');
       event.preventDefault();
@@ -141,6 +144,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
           ? await discogs.importCopy({ requestId: attempt.current.requestId, token: source.token, edition: displayEdition, copy: purchase, cover: coverData, model: null, physical, modelToken,
             existingEditionId: existing?.editionId || null, expectedRevision: existing?.editionRevision || null, neteaseAlbumId }, existing ? null : discContent)
           : existing ? await library.create(manualRequest)
+          : isGame ? await library.create(manualRequest, { ...discContent, game: discContent.game ?? emptyGame() })
           : isVideo ? await video.create(manualRequest, videoDraft, discContent.tracks.length ? discContent : null)
           : await netease.createCopy(manualRequest, neteaseAlbumId, discContent);
         await applyBundlePurchase(purchase, bundle);
@@ -161,7 +165,9 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
         </>}
       </p>}
       <fieldset key={tab} disabled={locked}>
-      {tab === 'edition' ? isVideo
+      {tab === 'edition' ? isGame
+        ? <GameFields edition={edition} onEdition={changeEdition} content={discContent} onContent={setDiscContent} cover={cover} onCover={setCover} onBusy={setReading}>{identity}</GameFields>
+        : isVideo
         ? <VideoFields value={videoDraft} onChange={setVideoDraft} edition={edition} onEdition={changeEdition} cover={cover} onCover={setCover} onBusy={setReading}>{identity}</VideoFields>
         : <EditionIdentity artwork={<>
           <CoverField edition={edition} value={cover} onChange={setCover} onBusy={setReading} remoteCover={music ? {label: '使用网易云封面', load: () => netease.albumCover(music.albumId)} : undefined}/>

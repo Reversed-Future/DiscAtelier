@@ -1,3 +1,4 @@
+import { GameContent } from '../game/GameContent';
 import { DiscFaceField, type DiscFaceDraft } from './DiscFaceField';
 import type { Descriptor, EditionDraft } from '../library/types';
 import type { EditionContent } from '../metadata/gateway';
@@ -11,11 +12,11 @@ import { MusicEditor, VideoEditor } from './ContentEditor';
 import { MusicMediaFields } from './MusicMediaFields';
 import type { EditorPage } from './editionNavigation';
 
-export function EditionTabs({page, video, purchase, accessories, copyOnly, disabled, onChange}: {
-  page: EditorPage; video: boolean; purchase?: boolean; accessories?: boolean; copyOnly?: boolean; disabled: boolean; onChange(page: EditorPage): void;
+export function EditionTabs({page, video, game, purchase, accessories, copyOnly, disabled, onChange}: {
+  page: EditorPage; video: boolean; game?: boolean; purchase?: boolean; accessories?: boolean; copyOnly?: boolean; disabled: boolean; onChange(page: EditorPage): void;
 }) {
-  const tabs: [EditorPage, string][] = copyOnly ? [] : [['edition', '版本信息'], ['discs', video ? '实体碟片' : '碟片与曲目'],
-    ['content', video ? '作品资料' : '专辑资料'], ['model', '模型']];
+  const tabs: [EditorPage, string][] = copyOnly ? [] : [['edition', '版本信息'], ['discs', game ? '实体载体' : video ? '实体碟片' : '碟片与曲目'],
+    ['content', game || video ? '作品资料' : '专辑资料'], ['model', '模型']];
   if (accessories) tabs.splice(2, 0, ['accessories', '实体附件']);
   if (purchase) tabs.push(['purchase', '购入信息']);
   return <nav className="detail-tabs editor-page-tabs" aria-label="版本录入">{tabs.map(([id, label]) =>
@@ -28,6 +29,8 @@ export function EditionDetails({page, discFaces, edition, onEdition, carriers, c
   content: EditionContent | null; onContent(value: EditionContent): void; metadata: VideoMetadata;
   onMetadata(value: VideoMetadata): void; onBusy(value: boolean): void; focusDisc?: number; focusWork?: number;
 }) {
+  const game = edition.categoryId === 'game';
+  carriers = carriers.filter(c => game ? c.id !== 'vinyl' : c.id !== 'cartridge');
   if (edition.categoryId === 'video' && page === 'content') return <>
     <VideoSourcesEditor value={metadata} initialQuery={edition.title} onChange={onMetadata}
       onFirstWork={work => { if (!edition.title.trim()) onEdition({...edition, title: work.title}); }}/>
@@ -38,7 +41,8 @@ export function EditionDetails({page, discFaces, edition, onEdition, carriers, c
   </>;
   if (!content) return <p className="utility-copy">正在读取资料…</p>;
   if (edition.categoryId === 'video') return <VideoDiscEditor key={focusDisc} focusDisc={focusDisc} discFaces={discFaces} edition={edition} carriers={carriers} content={content} onEdition={onEdition} onContent={onContent}/>;
+  if (game && page === 'content') return <GameContent onBusy={onBusy} edition={edition} onEdition={onEdition} carriers={carriers} content={content} onChange={onContent}/>;
   return <>{page === 'discs' && <MusicMediaFields value={edition} onChange={onEdition} carriers={carriers} content={content} onContent={onContent}/>}
     {page === 'discs' && discFaces && <DiscFaceField media={edition.media} {...discFaces}/>}
-    <MusicEditor section={page} edition={edition} content={content} onChange={onContent}/></>;
+    {!game && <MusicEditor section={page} edition={edition} content={content} onChange={onContent}/>}</>;
 }

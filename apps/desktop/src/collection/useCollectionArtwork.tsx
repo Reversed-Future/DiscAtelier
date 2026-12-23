@@ -100,7 +100,7 @@ export function useCollectionArtwork(item: LibraryCopy | undefined, active: bool
     metadata?.parts?.length === 2 ? <VideoPartCards item={item} metadata={metadata} activeId={partId} instant={instantFlip}/> : item.modelAssetId
       ? <ModelView assetId={item.modelAssetId} enabled={inspecting} visible={inspecting && phase === 'inspection'} interactive={!covered && inspecting && phase === 'inspection'} onReady={ready} onBusy={setBusy} fallback={
         <ModelPreview assetId={item.modelAssetId} authored={!item.coverAssetId} fallback={<Cover edition={item.edition} assetId={item.coverAssetId} preloadedUrl={coverUrl}/>}/>}/>
-      : <div className="physical-case"><Cover edition={item.edition} assetId={item.coverAssetId} preloadedUrl={coverUrl}/></div>,
+      : <div className="physical-case" data-category={item.edition.categoryId}><Cover edition={item.edition} assetId={item.coverAssetId} preloadedUrl={coverUrl}/></div>,
     container,
   ) : null;
   return { portal, shelfRef, inspectionRef, prepareClose, busy };

@@ -1,0 +1,13 @@
+.game-launcher[aria-busy="true"] { visibility: hidden; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .game-launcher { transition: opacity 135ms var(--ease); }
+}
+.game-launcher .disc-play-line { gap: 6px; }
+.game-launcher .disc-play-action[aria-disabled="true"] { cursor: progress; }
+.game-launcher .icon-button { width: 32px; height: 32px; color: var(--muted); }
+.game-launcher .icon-button:hover { color: var(--ink); }
+.game-launcher .icon-button .icon { width: 16px; height: 16px; }
+.window-modal > .panel-dialog.game-program { height: auto; width: min(480px, calc(100vw - 36px)); }
+.game-program .panel-body > p { margin: 0; line-height: 1.7; font-size: 13px; overflow-wrap: anywhere; user-select: text; }
+.game-program .form-footer { justify-content: space-between; margin-top: 24px; }
+.game-launcher .form-error, .game-program .form-error { margin-top: 10px; }

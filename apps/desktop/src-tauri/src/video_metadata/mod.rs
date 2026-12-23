@@ -1,6 +1,6 @@
 pub mod artwork;
 pub mod links;
-mod providers;
+pub(crate) mod providers;
 pub mod recognition;
 pub mod settings;
 #[cfg(test)]

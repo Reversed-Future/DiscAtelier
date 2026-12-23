@@ -4,13 +4,13 @@ use discatelier_contracts::{validate_supplement, AppError, EditionContent, Music
 use rusqlite::{params, OptionalExtension};
 
 impl ExtensionRepository for SqliteLibrary {
-    fn create_music(
+    fn create_with_content(
         &mut self,
         request: &discatelier_contracts::CreateCopy,
         album: Option<&MusicSupplement>,
         content: Option<&EditionContent>,
     ) -> Result<String, AppError> {
-        crate::create_music::create(
+        crate::create_with_content::create(
             &mut self.connection,
             request,
             album,

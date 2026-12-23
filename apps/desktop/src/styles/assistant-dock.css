@@ -22,6 +22,7 @@
 .assistant-dock-heading button:hover:not(:disabled), .assistant-dock-heading [aria-pressed="true"] { color: var(--ink); background: #ffffff0c; }
 .assistant-dock-heading button:focus-visible, .assistant-starters button:focus-visible { outline-offset: 1px; }
 .assistant-history-row { display: grid; width: 100%; gap: 4px; text-align: left; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+.assistant-history-row:last-child { border-bottom: 0; }
 .assistant-history-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .assistant-history-row time { color: var(--muted); font-size: 10px; }
 .assistant-history-row:hover, .assistant-history-row[aria-current] { background: #ffffff08; }
@@ -87,6 +88,7 @@
 .assistant-action > .setting-hint { margin: 0; }
 .assistant-change-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; font-size: 11px; }
 .assistant-change { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); line-height: 1.6; }
+.assistant-change:last-child { border-bottom: 0; }
 .assistant-change > span, .assistant-change small { color: var(--muted); }
 .assistant-change p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 2px 0 8px; }
 .assistant-cover-diff { display: flex; gap: 16px; }

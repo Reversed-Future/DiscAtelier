@@ -36,7 +36,7 @@ export function BundlePicker({ excludeId, value, onChange }: {
     let live = true;
     setLoading(true); setError(''); setCandidates([]);
     const timer = setTimeout(() => {
-      void Promise.all(['music', 'video'].map(categoryId => library.list({ categoryId, status: 'current', query: text })))
+      void Promise.all(['music', 'video', 'game'].map(categoryId => library.list({ categoryId, status: 'current', query: text })))
         .then(pages => {
           if (!live) return;
           const seen = new Set<string>();
@@ -57,7 +57,7 @@ export function BundlePicker({ excludeId, value, onChange }: {
   return <section className="bundle-picker">
     <div className="bundle-picker-heading"><strong className="loading-anchor">同捆购买<LoadingIndicator active={loading} label="正在搜索同捆条目"/></strong><span>{value.length ? `已选 ${value.length} 项` : '输入关键词查找'}</span></div>
     <p className="setting-hint">保存时把购入日期、购入位置、购买链接、币种和状态写入所选条目；价格不复制、不拆分，同捆条目记为 0 元。</p>
-    <input aria-label="搜索同捆条目" value={query} placeholder="搜索同捆的 CD 或影像" onChange={event => setQuery(event.target.value)}/>
+    <input aria-label="搜索同捆条目" value={query} placeholder="搜索同捆的音乐、影像或游戏" onChange={event => setQuery(event.target.value)}/>
     {!!value.length && <div className="bundle-selected" aria-label="已选同捆">
       {value.map(item => <label className="bundle-row selected" key={item.id}>
         <input type="checkbox" checked onChange={() => toggle(item)}/>

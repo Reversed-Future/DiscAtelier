@@ -58,6 +58,7 @@
 .settings-panel::-webkit-scrollbar, .settings-panel *::-webkit-scrollbar { display: none; }
 .third-party-credits dl { margin: 16px 0; font-size: 12px; line-height: 1.8; }
 .third-party-credits dl > div { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.third-party-credits dl > div:last-child { border-bottom: 0; }
 .third-party-credits dd { margin: 2px 0 0; color: var(--muted); }
 .third-party-credits .settings-subheading { border-top: 0; padding-top: 0; }
 .third-party-credits > .settings-subheading:first-child { margin-top: 0; }

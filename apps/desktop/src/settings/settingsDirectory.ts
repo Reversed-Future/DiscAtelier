@@ -47,6 +47,10 @@ export const settingsGroups = [
       { id: 'tmdb', label: 'TMDB', keywords: '电影 剧集 读取令牌 API' },
       { id: 'bangumi', label: 'Bangumi', keywords: '番剧 动画 令牌 到期' },
     ] },
+    { id: 'game', label: '游戏资料', icon: 'gamepad', sections: [
+      { id: 'igdb', label: 'IGDB', keywords: 'Twitch Client ID Secret 游戏 封面 凭据 API MADB 实体版' },
+      { id: 'gameImages', label: '分级图片', keywords: '默认显示分级图片 内容 18+ R18 鲲 Galgame 图库 截图 封面 隐藏 模糊 磨砂玻璃' },
+    ] },
     { id: 'assistant', label: 'AI 助手与翻译', icon: 'chat', sections: [
       { id: 'assistant', label: 'AI 助手与翻译', keywords: '模型 翻译服务 API Key Base URL 光盘菜单 自动识别' },
     ] },

@@ -13,7 +13,7 @@ export interface MetadataResults { results: SearchResult[]; pagination: { page: 
 export interface ReleaseCredit { name: string; anv: string; role: string; tracks: string }
 export interface ReleaseCompany { name: string; entity_type_name: string; catno: string }
 export interface ReleaseTrack { heading_kind?: 'disc' | 'section'; disc_number?: number | null; title: string; position: string; duration: string; type_: string; sub_tracks?: ReleaseTrack[]; extraartists?: ReleaseCredit[] }
-export interface EditionContent { genres: string[]; styles: string[]; tracks: ReleaseTrack[]; credits: ReleaseCredit[]; companies: ReleaseCompany[]; notes: string; detailsLoaded: boolean }
+export interface EditionContent { game?: import('../game/catalog').GameMetadata; genres: string[]; styles: string[]; tracks: ReleaseTrack[]; credits: ReleaseCredit[]; companies: ReleaseCompany[]; notes: string; detailsLoaded: boolean }
 export interface MetadataRelease {
   extraartists: ReleaseCredit[]; companies: ReleaseCompany[]; notes: string;
   genres: string[]; styles: string[];

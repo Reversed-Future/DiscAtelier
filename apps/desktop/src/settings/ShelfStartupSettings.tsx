@@ -24,7 +24,7 @@ export function ShelfStartupSettings() {
   return <section className="shelf-defaults" aria-label="启动时显示">
     <h4>启动时显示</h4>
     <label>收藏分区<Select label="开屏默认分区" value={value.categoryId}
-      options={[{ id: 'music', label: '音乐' }, { id: 'video', label: '影像' }]}
+      options={[{ id: 'music', label: '音乐' }, { id: 'video', label: '影像' }, { id: 'game', label: '游戏' }]}
       onChange={categoryId => save({ ...value, categoryId, tags: [] })}/></label>
     <label>购入状态<Select label="开屏默认购入状态" value={value.status ?? ''} options={[{ id: '', label: '全部状态' }, ...statuses]}
       onChange={status => save({ ...value, status: status || null })}/></label>

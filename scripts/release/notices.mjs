@@ -15,6 +15,7 @@ const licenseNames = new Set(['COPYING', 'COPYRIGHT', 'LICENCE', 'LICENSE', 'LIC
 const sections = ['DiscAtelier third-party notices\n\nThis file includes dependency licenses, including build dependencies.\n'
   + 'MiSans licensing is supplied separately in MiSans-LICENSE.pdf and MiSans-NOTICE.txt.\n'
   + 'MPV, VLC, Temurin JRE and the NetEase runtime are bundled with their accompanying license files. MakeMKV is not redistributed.'];
+sections.push('\n' + readFileSync(join(root, 'apps/desktop/src-tauri/catalog/NOTICE.txt'), 'utf8'));
 for (const name of ['rife-ncnn-vulkan', 'ncnn']) {
   sections.push('\n' + name + '\n' + readFileSync(join(root, 'scripts/release/licenses', name + '.txt'), 'utf8'));
 }

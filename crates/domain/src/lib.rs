@@ -57,7 +57,7 @@ pub struct Descriptor {
 
 /// Built-in registration point. Storage and UI consume these descriptors.
 pub fn categories() -> Vec<Descriptor> {
-    [("music", "音乐"), ("video", "影像")]
+    [("music", "音乐"), ("video", "影像"), ("game", "游戏")]
         .into_iter()
         .map(|(id, label)| Descriptor {
             id: id.into(),
@@ -72,6 +72,7 @@ pub fn carriers() -> Vec<Descriptor> {
         ("bd", "BD"),
         ("vinyl", "黑胶"),
         ("cassette", "磁带"),
+        ("cartridge", "卡带"),
         ("other", "其他"),
     ]
     .into_iter()

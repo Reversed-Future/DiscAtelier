@@ -144,17 +144,19 @@ export function App() {
   useEffect(() => { void refresh(query); }, [query, refresh]);
   useEffect(() => {
     if (!snapshot) return;
-    const categoryId = query.categoryId === 'music' ? 'video' : 'music';
-    const filter: LibraryQuery = { categoryId, status: query.status, query: '', tags: query.tags, tagMatchMode: query.tagMatchMode };
-    const key = shelfKey(filter);
-    if (snapshots.current.has(key) || prefetched.current.has(key)) return;
-    const cache = snapshots.current;
-    prefetched.current.add(key);
-    void library.list({ ...filter, status: filter.status ?? (includeSold ? null : 'current') }).then(value => {
-      if (snapshots.current !== cache) return;
-      cache.set(key, value);
-      if (filter.categoryId === 'video') value.copies.slice(0, 8).forEach(copy => prefetchVideoMetadata(copy.editionId, copy.editionRevision));
-    }).catch(() => prefetched.current.delete(key));
+    snapshot.categories.forEach(({ id: categoryId }) => {
+      if (categoryId === query.categoryId) return;
+      const filter: LibraryQuery = { categoryId, status: query.status, query: '', tags: query.tags, tagMatchMode: query.tagMatchMode };
+      const key = shelfKey(filter);
+      if (snapshots.current.has(key) || prefetched.current.has(key)) return;
+      const cache = snapshots.current;
+      prefetched.current.add(key);
+      void library.list({ ...filter, status: filter.status ?? (includeSold ? null : 'current') }).then(value => {
+        if (snapshots.current !== cache) return;
+        cache.set(key, value);
+        if (filter.categoryId === 'video') value.copies.slice(0, 8).forEach(copy => prefetchVideoMetadata(copy.editionId, copy.editionRevision));
+      }).catch(() => prefetched.current.delete(key));
+    });
   }, [includeSold, snapshot?.ownedCount, query.categoryId, query.status, query.tags, query.tagMatchMode]);
   useEffect(() => { if (player.error) notify(player.error); }, [player.error]);
   useEffect(() => { if (player.open) setOpticalOpen(false); }, [player.open]);
@@ -240,7 +242,7 @@ export function App() {
   const driveShortcut = useFadePresence<HTMLButtonElement>(opticalPresent && !opticalOpen && !player.open);
   const emptyFiltered = !!(displayedFilter.query || displayedFilter.status || displayedFilter.tags?.length || displayedFilter.artist);
   const emptyCollection = <div className="empty-state"><span className="disc-mark"/>
-    <p>{emptyFiltered ? '没有匹配的收藏' : displayedCategory === 'music' ? '还没有音乐收藏' : '还没有影像收藏'}</p>
+    <p>{emptyFiltered ? '没有匹配的收藏' : displayedCategory === 'music' ? '还没有音乐收藏' : displayedCategory === 'game' ? '还没有游戏收藏' : '还没有影像收藏'}</p>
     <button onClick={() => emptyFiltered ? setQuery({ categoryId: query.categoryId, query: '', status: null }) : openAdd()}>{emptyFiltered ? '清除筛选' : '添加收藏'}</button>
   </div>;
   return <div className="workspace" data-list={organize}>

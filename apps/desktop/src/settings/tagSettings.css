@@ -9,6 +9,7 @@
 .managed-tag-list ul { list-style: none; margin: 0; padding: 0; }
 .managed-tag-list li { overflow: clip; }
 .managed-tag { min-height: 48px; border-bottom: 1px solid var(--line); }
+.managed-tag:last-child { border-bottom: 0; }
 .managed-tag form { width: 100%; }
 .managed-tag > span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .managed-tag small { color: var(--muted); }

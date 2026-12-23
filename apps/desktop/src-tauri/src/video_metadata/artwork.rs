@@ -2,15 +2,15 @@ use super::error;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use discatelier_contracts::AppError;
 use image::{ImageFormat, ImageReader, Limits};
-use std::{
-    io::{Cursor, Read},
-    time::Duration,
-};
+use std::io::{Cursor, Read};
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
 fn cover_url(value: &str) -> Result<reqwest::Url, AppError> {
     let url = reqwest::Url::parse(value).map_err(|_| error("作品暂无可用封面。"))?;
     if url.scheme() != "https"
-        || !matches!(url.host_str(), Some("image.tmdb.org" | "lain.bgm.tv"))
+        || !matches!(
+            url.host_str(),
+            Some("image.tmdb.org" | "lain.bgm.tv" | "image.kungal.iloveren.link" | "t.vndb.org" | "images.igdb.com")
+        )
         || !url.username().is_empty()
         || url.password().is_some()
         || url.port().is_some()
@@ -42,15 +42,10 @@ fn image_data(bytes: &[u8]) -> Result<String, AppError> {
 fn download(url: &str) -> Result<String, AppError> {
     let url = cover_url(url)?;
     // Public artwork only: no credentials and no redirects to other hosts.
-    let response = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(25))
-        .connect_timeout(Duration::from_secs(8))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| error("无法建立封面连接。"))?
-        .get(url)
-        .send()
-        .map_err(|_| error("作品封面下载失败。"))?;
+    let response = super::providers::http::send(
+        super::providers::http::client()?.get(url),
+        &Default::default(),
+    )?;
     if response.status() != reqwest::StatusCode::OK {
         return Err(error("作品封面暂时无法下载。"));
     }
@@ -78,7 +73,10 @@ mod tests {
     use super::*;
     #[test]
     fn cover_hosts_and_decoded_content_are_checked() {
+        assert!(cover_url("https://images.igdb.com/igdb/image/upload/t_cover_big_2x/a.jpg").is_ok());
         assert!(cover_url("https://lain.bgm.tv/pic/cover/l/a.jpg").is_ok());
+        assert!(cover_url("https://t.vndb.org/cv/63/95863.jpg").is_ok());
+        assert!(cover_url("https://image.kungal.iloveren.link/test.webp").is_ok());
         assert!(cover_url("https://image.tmdb.org/t/p/w500/a.jpg").is_ok());
         for url in [
             "http://lain.bgm.tv/a",

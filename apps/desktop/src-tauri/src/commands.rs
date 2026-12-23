@@ -83,9 +83,13 @@ pub async fn library_list(
 pub async fn library_create(
     state: tauri::State<'_, LibraryState>,
     request: CreateCopy,
+    content: Option<EditionContent>,
 ) -> Result<String, AppError> {
     run(state.inner().clone(), move |service| {
-        service.create(request)
+        match content {
+            Some(game) => service.create_game(request, game),
+            None => service.create(request),
+        }
     })
     .await
 }

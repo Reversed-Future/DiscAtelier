@@ -1,0 +1,6 @@
+メディア芸術データベースデータセット (MADB) 1.2.23
+https://github.com/mediaarts-db/dataset/releases/tag/1.2.23
+https://mediaarts-db.artmuseums.go.jp/
+メディア芸術データベースデータセットは、自由な二次利用が可能です。
+DiscAtelier 从 MADB 的游戏资料 301、305、306 中筛选并整理了实体发行记录。
+该元数据可自由二次利用。索引、字段整理及翻译由 DiscAtelier 完成。
