@@ -1,0 +1,22 @@
+.window-modal > .panel-dialog.catalog-settings {
+  width: min(540px, calc(100vw - 36px));
+  height: auto;
+  padding: 24px 28px;
+}
+.catalog-settings > .panel-heading { margin-bottom: 16px; }
+.catalog-settings > .panel-body { flex: 0 1 auto; }
+.catalog-settings.panel-dialog form label, .catalog-settings .discogs-token-input { margin: 0; }
+.catalog-settings.panel-dialog form label { font-size: 12px; color: var(--ink); }
+.catalog-settings .discogs-token-row { min-height: 24px; margin: 0 0 8px; }
+.catalog-settings .form-note, .catalog-settings .setting-hint { font-size: 11px; line-height: 1.7; margin: 10px 0 0; }
+.catalog-settings .form-error:empty { display: none; }
+.catalog-settings .settings-actions { margin: 20px 0 0; }
+
+.metadata-browser-panel > .panel-body > .catalog-pages { flex: 1 1 0; }
+.catalog-page { display: flex; flex-direction: column; }
+.catalog-tools { flex: 1; grid-template-rows: auto; }
+.catalog-tools > div:not([inert]) { display: flex; align-items: center; }
+.catalog-tools > div:last-child { justify-content: flex-end; }
+.catalog-pages .metadata-results { position: relative; }
+.catalog-pages .loading-indicator { z-index: 1; }
+.catalog-pages [inert], .catalog-tools [inert] { pointer-events: none; }

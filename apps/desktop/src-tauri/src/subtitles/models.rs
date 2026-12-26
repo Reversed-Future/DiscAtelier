@@ -133,10 +133,14 @@ pub fn subtitle_uninstall(
     directory: tauri::State<'_, DataLocation>,
     state: tauri::State<'_, Download>,
     jobs: tauri::State<'_, Jobs>,
+    analysis: tauri::State<'_, crate::concert::analysis::Analysis>,
     id: String,
 ) -> Result<(), AppError> {
     let m = model(&id)?;
     let _operation = state.lock()?;
+    if analysis.uses_model(&id) {
+        return Err(error("这个模型正在识曲，请先关闭歌词辅助。"));
+    }
     let active = jobs.0.lock().map_err(|_| error("字幕服务不可用。"))?;
     if active.as_ref().is_some_and(|job| job.model_id == id) {
         return Err(error("这个模型正在生成字幕，请先关闭 AI 字幕。"));

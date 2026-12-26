@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { errorMessage } from '../library/gateway';
-import { optical, type KeydbProgress, type KeydbStatus, type PlaybackSettings as Settings } from './gateway';
+import { optical, type KeydbStatus, type PlaybackSettings as Settings } from './gateway';
+import { playbackSettingsView, showPlaybackSettings, usePlaybackSettingsView } from './playbackSettingsView';
 import SquishSwitch from '../ui/SquishSwitch';
 import { useAutoplayNoticeSetting, useAutoplaySetting } from '../playback/useAutoplaySetting';
 
@@ -15,7 +16,6 @@ const initial: Settings = {
 };
 
 let cachedSettings: Settings | null = null;
-let cachedKeydb: KeydbStatus | null = null;
 function sameSettings(left: Settings, right: Settings) {
   return left.mpvExecutable === right.mpvExecutable
     && left.videoSeekSeconds === right.videoSeekSeconds
@@ -55,29 +55,40 @@ export function PlaybackSettings({ section, onBusy }: { section: 'mediaKeys' | '
   const [notice, setNotice] = useAutoplayNoticeSetting();
   const [value, setValue] = useState<Settings>(() => cachedSettings || initial);
   const [intervalDraft, setIntervalDraft] = useState<string | null>(null);
-  const [keydb, setKeydb] = useState<KeydbStatus | null>(cachedKeydb);
-  const [checking, setChecking] = useState(!cachedKeydb);
-  const [busy, setBusy] = useState(true);
+  const { status: keydb, downloading, downloadProgress, keyMessage, updateError } = usePlaybackSettingsView();
+  const [checking, setChecking] = useState(!keydb);
+  const [working, setBusy] = useState(true);
+  const [readFailure, setReadFailure] = useState('');
+  const [readAttempt, setReadAttempt] = useState(0);
+  const [statusError, setStatusError] = useState('');
+  const busy = working || !!readFailure;
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadProgress, setDownloadProgress] = useState<KeydbProgress | null>(null);
-  const [keyMessage, setKeyMessage] = useState('');
   const keyFile = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let active = true;
-    Promise.all([optical.settings(), optical.keydbStatus()])
-      .then(([settings, status]) => {
+    optical.settings()
+      .then(settings => {
         if (!active) return;
         cachedSettings = settings;
         if (!sameSettings(value, settings)) setValue(settings);
-        const changed = !sameKeydb(cachedKeydb, status);
-        cachedKeydb = status;
-        if (changed) setKeydb(status);
-        setChecking(false);
       })
-      .catch(cause => { if (active) { setChecking(false); setError(errorMessage(cause)); } })
+      .catch(cause => { if (active) setReadFailure(errorMessage(cause) || '无法读取播放设置。'); })
       .finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [readAttempt]);
+  useEffect(() => {
+    let active = true;
+    const original = playbackSettingsView();
+    optical.keydbStatus()
+      .then(status => {
+        if (!active) return;
+        if (original === playbackSettingsView() && !sameKeydb(original.status, status)) {
+          showPlaybackSettings({ status });
+        }
+      })
+      .catch(cause => { if (active && original === playbackSettingsView()) setStatusError(errorMessage(cause)); })
+      .finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, []);
   function change<K extends keyof Settings>(key: K, next: Settings[K]) {
@@ -91,29 +102,29 @@ export function PlaybackSettings({ section, onBusy }: { section: 'mediaKeys' | '
     } catch (cause) { setError(errorMessage(cause)); }
   }
   async function downloadKeydb() {
-    if (busy) return;
-    setBusy(true); onBusy(true); setError(''); setSaved(false); setKeyMessage(''); setDownloadProgress(null); setDownloading(true);
+    if (busy || playbackSettingsView().downloading) return;
+    setStatusError('');
+    setError(''); setSaved(false);
+    showPlaybackSettings({ downloading: true, downloadProgress: null, keyMessage: '', updateError: '' });
     try {
-      const result = await optical.downloadKeydb(setDownloadProgress);
-      cachedKeydb = result.status;
-      if (!sameKeydb(keydb, result.status)) setKeydb(result.status);
+      const result = await optical.downloadKeydb(progress => showPlaybackSettings({ downloadProgress: progress }));
       const source = result.englishSupplemented ? '日语优先，英语补齐' : '日语（英语源暂不可用）';
-      setKeyMessage(`${result.replacedExisting ? '已更新' : '已下载'} KEYDB.cfg · ${source}`);
+      showPlaybackSettings({ status: result.status, keyMessage: `${result.replacedExisting ? '已更新' : '已下载'} KEYDB.cfg · ${source}` });
     } catch (cause) {
-      setError(errorMessage(cause));
+      showPlaybackSettings({ updateError: errorMessage(cause) });
     } finally {
-      setBusy(false); onBusy(false); setDownloading(false);
+      showPlaybackSettings({ downloading: false, downloadProgress: null });
     }
   }
   async function importKeydb(file: File) {
-    if (busy) return;
+    if (busy || playbackSettingsView().downloading) return;
     if (file.size > 8 * 1024 * 1024) { setError('KEYDB.cfg 超过 8 MiB 限制。'); return; }
-    setBusy(true); onBusy(true); setError(''); setSaved(false); setKeyMessage('');
+    setStatusError('');
+    setBusy(true); onBusy(true); setError(''); setSaved(false);
+    showPlaybackSettings({ keyMessage: '', updateError: '' });
     try {
       const result = await optical.importKeydb(await base64(file));
-      cachedKeydb = result.status;
-      if (!sameKeydb(keydb, result.status)) setKeydb(result.status);
-      setKeyMessage(result.replacedExisting ? '已更新，旧密钥文件已备份' : '已导入');
+      showPlaybackSettings({ status: result.status, keyMessage: result.replacedExisting ? '已更新，旧密钥文件已备份' : '已导入' });
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -164,10 +175,10 @@ export function PlaybackSettings({ section, onBusy }: { section: 'mediaKeys' | '
     {section === 'bluray' && <><div className="setting-row bluray-key-row">
       <span>蓝光密钥文件</span>
       <span className="bluray-key-actions">
-        <button type="button" className="text-button" disabled={busy} onClick={() => keyFile.current?.click()}>
+        <button type="button" className="text-button" disabled={busy || downloading} onClick={() => keyFile.current?.click()}>
           {checking ? '检查中…' : keydb?.configured ? '已配置 · 更换' : '导入 KEYDB.cfg'}
         </button>
-        <button type="button" className="text-button" disabled={busy} title="默认日语，英语补齐缺失条目" onClick={() => void downloadKeydb()}>
+        <button type="button" className="text-button" disabled={busy || downloading} title="默认日语，英语补齐缺失条目" onClick={() => void downloadKeydb()}>
           {downloading ? '下载中…' : keydb?.configured ? '从 FindVUK 更新' : '从 FindVUK 自动下载'}
         </button>
       </span>
@@ -193,6 +204,7 @@ export function PlaybackSettings({ section, onBusy }: { section: 'mediaKeys' | '
     <input ref={keyFile} type="file" accept=".cfg,.txt,text/plain" hidden aria-label="选择 KEYDB.cfg"
       onChange={async event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) await importKeydb(file); }}/>
     {keyMessage && <p className="setting-hint bluray-key-message" role="status">{keyMessage}</p>}
+    {(statusError || updateError) && <p className="form-error" role="alert">{statusError || updateError}</p>}
     <div className="make-mkv-row">
       <label>MakeMKV<div className="path-input"><input value={value.makeMkvLibrary} onChange={event => change('makeMkvLibrary', event.target.value)} disabled={busy} spellCheck={false} placeholder="libmmbd64.dll 完整路径；可留空"/><button type="button" className="text-button" disabled={busy} onClick={() => void choosePath('makeMkvLibrary', '选择 MakeMKV 兼容库', ['dll'])}>浏览</button></div></label>
       <label className="bluray-fallback">
@@ -208,7 +220,12 @@ export function PlaybackSettings({ section, onBusy }: { section: 'mediaKeys' | '
     <label>VLC · 本地视频 / CD / DVD / Blu-ray<div className="path-input"><input value={value.vlcLibrary} onChange={event => change('vlcLibrary', event.target.value)} disabled={busy} spellCheck={false} placeholder="留空使用内置 VLC；也可填写 libvlc.dll 完整路径"/><button type="button" className="text-button" disabled={busy} onClick={() => void choosePath('vlcLibrary', '选择 libvlc.dll', ['dll'])}>浏览</button></div></label>
     <p className="setting-hint">外置 VLC 不支持 AI 插帧。清空 VLC 路径并保存，下次播放将使用内置 VLC。</p>
     </>}
-    {error && <p className="form-error" role="alert">{error}</p>}
-    <footer className="settings-actions"><button className="solid-button" disabled={busy}>{saved ? '已保存' : busy ? '读取中' : '保存'}</button></footer>
+    {(readFailure || error) && <p className="form-error" role="alert">{readFailure || error}</p>}
+    <footer className="settings-actions">
+      {readFailure && <button type="button" className="text-button" onClick={() => {
+        setBusy(true); setReadFailure(''); setReadAttempt(n => n + 1);
+      }}>重新读取</button>}
+      <button className="solid-button" disabled={busy}>{saved ? '已保存' : working ? '读取中' : '保存'}</button>
+    </footer>
   </form>;
 }

@@ -97,7 +97,7 @@ pub fn run(
         start.bluray_direct.then_some(&snapshot.source),
         start.silent,
         false,
-        (start.dvd || start.bluray_direct || snapshot.source.media_token == "local-video")
+        (start.dvd || start.bluray_menu || start.bluray_direct || snapshot.source.media_token == "local-video")
             .then_some(snapshot.session_id.as_str()),
         restore_engine.then_some(&snapshot),
     )
@@ -211,6 +211,15 @@ fn playing(
         let previous_phase = snapshot.phase.clone();
         let previous_title = snapshot.dvd_title;
         let state = unsafe { (api.libvlc_media_player_get_state)(handle) };
+        if matches!(state, 3 | 4) && snapshot.source.media_token == "local-video" {
+            if let Some(capture) = &player.captions {
+                if let Ok(mut chapters) = capture.chapters.lock() {
+                    if chapters.is_none() && snapshot.duration_seconds.is_some() {
+                        *chapters = Some(api.local_chapters(handle));
+                    }
+                }
+            }
+        }
         if state == 7 {
             return Err(ffi::error("媒体读取或解码失败，请检查来源与 VLC 安装。"));
         }

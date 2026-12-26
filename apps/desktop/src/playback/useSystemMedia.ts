@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '../invoke';
 import { listen } from '@tauri-apps/api/event';
 import { desktopAvailable, errorMessage } from '../library/gateway';
-import type { Control, Snapshot } from './gateway';
+import { isActive, type Control, type Snapshot } from './gateway';
 import type { MusicQueueController } from './useMusicQueue';
 
 export interface SystemMediaSource { sessionId: string; title: string; artist: string; album: string; coverAssetId?: string; previous?: () => void; next?: () => void; repeat?: 'list' | 'one'; setRepeat?: (mode: 'list' | 'one') => void }
@@ -54,11 +54,21 @@ export function useSystemMedia(snapshot: Snapshot | null, busy: boolean, control
     const details = source.current?.sessionId === snapshot?.sessionId ? source.current : null;
     const song = queue.current?.tracks.find(track => track.id === queue.songId);
     pending.current = true;
-    void invoke('system_media_sync', { metadata: { sessionId: snapshot?.sessionId || '', title: details?.title || snapshot?.title || '', artist: details?.artist || (online ? song?.artists.join('，') || '' : ''), album: details?.album || (online ? queue.current?.title || '' : ''), previous: online ? !!queue.current : !!details?.previous, next: online ? !!queue.current : !!details?.next, repeat: online ? queue.mode === 'one' : details?.repeat === 'one', coverAssetId: details?.coverAssetId || null } })
+    void invoke('system_media_sync', { metadata: {
+      playbackBusy: busy,
+      sessionId: snapshot?.sessionId || '',
+      title: details?.title || snapshot?.title || '',
+      artist: details?.artist || (online ? song?.artists.join('，') || '' : ''),
+      album: details?.album || (online ? queue.current?.title || '' : ''),
+      previous: online ? !!queue.current : !!details?.previous,
+      next: online ? !!queue.current : !!details?.next,
+      repeat: online ? queue.mode === 'one' : details?.repeat === 'one',
+      coverAssetId: isActive(snapshot?.phase) ? details?.coverAssetId || null : null,
+    } })
       .then(() => { if (mounted.current) setError(''); }).catch(cause => { if (mounted.current) setError(errorMessage(cause)); }).finally(() => {
         pending.current = false;
         if (mounted.current && resync.current) setSyncVersion(value => value + 1);
       });
-  }, [snapshot, enabled, queue.current, syncVersion, source.current?.coverAssetId]);
+  }, [snapshot, busy, enabled, queue.current, syncVersion, source.current?.coverAssetId]);
   return { error, source, refresh: () => setSyncVersion(value => value + 1) };
 }

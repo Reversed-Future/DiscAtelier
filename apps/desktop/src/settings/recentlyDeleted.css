@@ -1,8 +1,12 @@
 .trash-settings .setting-row { gap: 1rem; }
-.trash-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem 1.2rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.trash-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 18px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.6; }
 .trash-row:last-child { border-bottom: 0; }
 .trash-row > :first-child { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
-.trash-row small { display: block; margin-top: .35rem; color: var(--muted); }
+.trash-title { display: flex; align-items: baseline; gap: 9px; }
+.trash-title strong { font-weight: 500; }
+.trash-title span, .trash-row small { font-size: 11px; color: var(--muted); }
+.trash-title span { flex: none; }
+.trash-row small { display: block; margin-top: 3px; }
 .trash-actions, .trash-confirm > div { display: flex; align-items: center; gap: .75rem; }
 .trash-confirm { border: 1px solid var(--line); padding: 1rem; }
-.trash-confirm p { margin: 0 0 .75rem; }
+.trash-confirm p { margin: 0 0 .75rem; font-size: 12px; }

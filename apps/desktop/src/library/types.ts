@@ -45,6 +45,7 @@ export type DiscFace = { action: 'keep'; assetId: string } | { action: 'replace'
 export interface UpdateEdition { discFaces?: (DiscFace | null)[]; purchases?: PurchaseEdit[]; requestId: string; editionId: string; expectedRevision: number; edition: EditionDraft; cover: CoverChange; model: { action: 'keep' } | { action: 'remove' } | { action: 'replace'; text: string } | { action: 'prepared'; token: string } }
 export interface UpdateCopy { requestId: string; id: string; expectedRevision: number; copy: CopyDraft }
 export interface DeletedCollection {
+  categoryLabel: string;
   deletionId: string; title: string; editionLabel: string; acquiredAt: string; storageLocation: string;
   deletedAt: number; expiresAt: number;
 }

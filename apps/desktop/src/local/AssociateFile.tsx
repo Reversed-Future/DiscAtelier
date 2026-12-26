@@ -4,13 +4,14 @@ import { Modal } from '../ui/Modal';
 import { Select } from '../ui/Select';
 import type { LocalBinding } from './localQueue';
 import type { TrackTitle } from './match';
+import { discText, trackOption } from './positionLabels';
 
 export function assignPosition(file: LocalBinding, album: string, video: boolean, number: number | null, title: string, disc: string | null) {
   const medium = !video && number ? disc : null;
   const position = number ? `第 ${number} ${video ? '章' : '轨'}` : '';
   return {
     ...file, episode: video ? number : null, track: video ? null : number, disc: medium,
-    label: [album, medium, position, number && title].filter(Boolean).join(' · '),
+    label: [album, discText(medium), position, number && title].filter(Boolean).join(' · '),
   };
 }
 
@@ -39,9 +40,7 @@ export function AssociateFile({ file, album, video, tracks, onClose, onSave }: {
     {close => <>
       <p className="setting-hint" title={file.path}>{file.path.split(/[\\/]/).pop()}</p>
       {tracks.length ? <Select label={title} value={choice} disabled={busy} onChange={setChoice}
-        options={[{id:'', label:video ? '选择收藏中的章节' : '选择收藏中的歌曲'}, ...tracks.map((entry, index) => ({
-          id:String(index), label:[entry.disc, entry.label || entry.title].filter(Boolean).join(' · '),
-        }))]}/> :
+        options={[{id:'', label:video ? '选择收藏中的章节' : '选择收藏中的歌曲'}, ...tracks.map(trackOption)]}/> :
         <label>{video ? '章节号' : '轨号'}<input type="number" min="1" max="9999" value={manual} disabled={busy}
           onChange={event => setManual(event.target.value)}/></label>}
       {error && <p className="form-error" role="alert">{error}</p>}

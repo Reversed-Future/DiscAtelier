@@ -1,0 +1,44 @@
+.player-drawer.concert {
+  height: calc(var(--episodes-height) - var(--player-footer-height));
+  display: flex; flex-direction: column; gap: 10px; padding-top: 8px;
+}
+.concert-bar, .concert-line, .concert-tools > div { display: flex; align-items: center; gap: 16px; }
+.concert-bar { min-height: 32px; flex: none; white-space: nowrap; }
+.concert-bar strong { font-size: 15px; }
+.concert-navigation { display:flex; gap: 4px; }
+.concert-line .text-button { opacity:0; transition:opacity 135ms ease-out; }
+.concert-line:hover .text-button, .concert-line:focus-within .text-button,
+.concert-line:has(button:first-child:disabled) .text-button { opacity:1; }
+.concert-note, .concert-current, .concert-line strong, .concert-note > div {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.concert-note { flex: 1; color: #999; font-size: 12px; }
+.concert-current { max-width: 70%; color: var(--ink); }
+.concert-toggle[aria-expanded=true] { background: #ffffff14; color: var(--ink); }
+.concert .text-button { flex: none; font-size: 12px; }
+.concert-bar [aria-pressed=true] { color: #aaa; }
+.concert-content { flex: 1; min-height: 95px; }
+.concert-list, .concert-tools { position:relative; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain; }
+.concert-line { color: #999; border-bottom: 1px solid #ffffff12; padding: 0 12px; transition: background-color 150ms, color 150ms; }
+.concert-line:last-child { border-bottom: none; }
+.concert-line[aria-current=true] { color: var(--ink); background: #ffffff0e; }
+.concert-line > button:first-child {
+  background: none; border: 0; display: grid; align-items: center; min-width: 0; flex: 1;
+  grid-template-columns: 36px minmax(0,1fr) auto; height: 43px; padding: 0;
+  text-align: left; color: inherit; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.concert-title > div { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.concert-line button:not(:disabled):hover { color: var(--ink); }
+.concert-line button:disabled { opacity: 1; }
+.concert-empty { display: grid; height: 100%; place-items: center; color: #999; font-size: 13px; }
+.concert-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 32%); gap: 24px; }
+.concert-editor textarea, .concert-tools input {
+  width: 100%; min-width: 0; min-height: 0; resize: none; background: #141414; color: var(--ink);
+  border: 1px solid #ffffff21; border-radius: 2px; font: inherit; font-size: 13px; padding: 8px 12px; line-height: 1.7;
+}
+.concert-editor textarea:focus, .concert-tools input:focus { border-color: #ffffff70; outline: none; }
+.concert-tools > div { min-height: 42px; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.concert-tools input { flex:1; }
+@media (prefers-reduced-motion: reduce) {
+  .concert-line, .concert-line .text-button, .player-footer.video-footer { transition: none; }
+}

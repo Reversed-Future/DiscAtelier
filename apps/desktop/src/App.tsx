@@ -1,5 +1,5 @@
 import { LoadingIndicator } from './ui/LoadingIndicator';
-import { Toast, useToast } from './ui/Toast';
+import { NoticeStack, useToast } from './ui/Toast';
 import { ContextMenu } from './ui/ContextMenu';
 import { DeleteCollection } from './collection/DeleteCollection';
 import { DesktopShell } from './shell/DesktopShell';
@@ -38,6 +38,7 @@ import type { OpticalPresence } from './optical/gateway';
 import { PlaybackSwitchDialog } from './playback/PlaybackSwitchDialog';
 import { PlaybackStatus } from './playback/PlaybackStatus';
 import { usePlayback } from './playback/usePlayback';
+import { useSpacePause } from './playback/useSpacePause';
 import { AssistantDock } from './assistant/AssistantDock';
 import { useFadePresence } from './ui/useFadePresence';
 import { CdDiscSwitch, type CdDiscOrigin } from './playback/CdDiscSwitch';
@@ -51,6 +52,7 @@ import { MusicDock } from './playback/MusicDock';
 export function App() {
   const { notice, notify } = useToast(3000);
   const player = usePlayback(notify);
+  useSpacePause(player);
   const [cdSwitch, setCdSwitch] = useState<CdDiscOrigin | null>(null);
   const opticalPresence = useOpticalPresence(true, 3000);
   const opticalInserted = useOpticalInserted(true, 3000);
@@ -328,11 +330,10 @@ export function App() {
       void refresh(latestQuery.current);
       notify(titles.map(title => `《${title}》`).join('、') + '已标记为已购入');
     }} player={player} onClose={() => setOpticalOpen(false)}/>}
-    {player.open && <PlayerLayer>
+    {player.open && <PlayerLayer onDismiss={player.hide}>
       {player.snapshot?.source.playlist.startsWith('netease-song:') || player.snapshot?.source.mediaToken === 'local-audio' ? <MusicPlayer player={player}/> : player.snapshot?.source.playlist.startsWith('cd-track:') ? <AudioPlayer player={player} onSwitchDisc={setCdSwitch}/> : <PlayerView player={player}/>}
     </PlayerLayer>}
     {!player.open && player.snapshot?.source.playlist.startsWith('cd-track:') && <AudioPlayer player={player}/>}
-    <PlaybackStatus player={player} inspectionId={inspected?.id} visible={!opticalOpen && !settingsPage && !editing && !opticalPrompt}/>
     {driveShortcut.mounted && <button className="video-disc-return" ref={driveShortcut.ref}
       data-shown={driveShortcut.shown} inert={driveShortcut.inert} aria-hidden={driveShortcut.inert}
       onClick={() => { if (player.active && opticalVideoActive) player.show(); else setOpticalOpen(true); }}
@@ -375,8 +376,10 @@ export function App() {
       onRecovered={() => { snapshots.current.clear(); void refresh(query); }}
       onClose={() => setSettingsPage(null)}
       onRestore={() => { setSettingsPage(null); setRestoring(true); }}/>}
-    <OpticalJumpPrompt value={opticalPrompt} onDismiss={() => setOpticalPrompt(null)} onConfirm={value => void jumpToOptical(value)}/>
-    <Toast {...notice}/>
+    <NoticeStack notice={notice}>
+      <PlaybackStatus player={player} visible={!opticalOpen && !settingsPage && !editing}/>
+      <OpticalJumpPrompt value={opticalPrompt} onDismiss={() => setOpticalPrompt(null)} onConfirm={value => void jumpToOptical(value)}/>
+    </NoticeStack>
     <MusicDock player={player}/>
     {(player.snapshot?.source.playlist.startsWith('netease-song:') || player.snapshot?.source.mediaToken === 'local-audio') && <MusicMediaSource player={player}/>}
     {cdSwitch && <CdDiscSwitch origin={cdSwitch} player={player} onClose={() => setCdSwitch(null)}/>}

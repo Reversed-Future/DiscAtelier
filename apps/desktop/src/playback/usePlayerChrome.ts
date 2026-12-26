@@ -49,13 +49,13 @@ export function usePlayerChrome(fullscreen: boolean, hold = false, paused = fals
     }
     document.addEventListener('pointermove', motion);
     document.addEventListener('pointerdown', motion);
-    document.addEventListener('keydown', keyboard);
+    document.addEventListener('keydown', keyboard, true);
     arm(); void readPointer();
     return () => {
       disposed = true; clearTimeout(hideTimer); clearTimeout(pointerTimer);
       document.removeEventListener('pointermove', motion);
       document.removeEventListener('pointerdown', motion);
-      document.removeEventListener('keydown', keyboard);
+      document.removeEventListener('keydown', keyboard, true);
     };
   }, [fullscreen]);
   return { visible: !fullscreen || visible, wake: () => wake.current() };

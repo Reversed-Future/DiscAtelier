@@ -16,7 +16,7 @@ export interface LyricPage {
 }
 
 const cache = new Map<number, Lyrics>();
-async function cloudLyrics(id: number) {
+export async function cloudLyrics(id: number) {
   const saved = cache.get(id);
   if (saved) return saved;
   const value = await invoke<Lyrics>('netease_lyrics', { id });

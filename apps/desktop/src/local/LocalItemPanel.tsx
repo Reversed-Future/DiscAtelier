@@ -9,6 +9,7 @@ import { netease } from '../integrations/gateway';
 import type { LibraryCopy } from '../library/types';
 import { isAudio, matchTrack, parseEpisode, parseTrack, type TrackTitle } from './match';
 import { albumTrackRefs, matchAlbumTrack } from './albumTrackRefs';
+import { discText, positionText, trackOption } from './positionLabels';
 import { loadVideoChapters } from './videoChapters';
 import { AssociateFile, assignPosition } from './AssociateFile';
 import { FolderPicker } from './FolderPicker';
@@ -262,7 +263,7 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
             }},
             copyAction('复制文件路径', binding.path), ...lyrics.actions(binding.path),
           ])}><td title={binding.path}><span>{binding.path.split(/[\\/]/).pop()}</span></td>
-          <td>{binding.episode ? `第 ${binding.episode} 章` : binding.track ? `${binding.disc ? `${binding.disc} · ` : ''}第 ${binding.track} 轨` : '—'}</td>
+          <td>{positionText(binding) || '—'}</td>
           <td><span className="local-track-title">{item.edition.categoryId === 'video' ? (savedTitle(binding) || (binding.episode ? `第 ${binding.episode} 章` : '—')) : savedTitle(binding) || '—'}</span></td>
           {lyrics.visible && lyrics.cell(binding.path)}
           <td><button type="button" className="text-button" disabled={busy || (!associated && readingChapters)}
@@ -278,10 +279,10 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
         ])}>
           <td title={row.file.relativePath}><span>{row.file.relativePath}</span></td>
           <td><div className="local-track-cell"><input type="number" min="1" max="9999" aria-label={`${row.file.name} 的${item.edition.categoryId === 'video' ? '章节' : '轨号'}`} value={row.number}
-            onChange={event => updateNumber(index, event.target.value)}/>{row.disc && <span className="local-track-manual">{row.disc}</span>}</div></td>
+            onChange={event => updateNumber(index, event.target.value)}/>{discText(row.disc) && <span className="local-track-manual">{discText(row.disc)}</span>}</div></td>
           <td>{tracks.length
             ? <Select label={`${row.file.name} 的${item.edition.categoryId === 'video' ? '关联章节' : '关联歌曲'}`} value={trackValue(row)}
-              options={[{ id: '', label: '不指定' }, ...tracks.map((track, trackIndex) => ({ id: String(trackIndex), label: `${track.disc ? `${track.disc} · ` : ''}${track.label || track.title}` }))]}
+              options={[{ id: '', label: '不指定' }, ...tracks.map(trackOption)]}
               onChange={value => updateTitle(index, value)}/>
             : <span className={row.number ? 'local-track-manual' : 'local-files-miss'}>{item.edition.categoryId === 'video' ? (row.number ? `第 ${row.number} 章` : '未匹配到章节') : (row.number ? '手动填写' : '未匹配到曲目')}</span>}</td>
           {lyrics.visible && lyrics.cell(row.file.path)}

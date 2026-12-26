@@ -13,7 +13,7 @@ pub fn save(connection: &Connection, value: &ReplaceEditionSource) -> Result<(),
     if owned_elsewhere {
         return Err(AppError::new(
             "conflict",
-            "这个 Discogs 发行已关联另一版本，请选择其他发行。",
+            "这个发行已关联另一版本，请选择其他发行。",
         ));
     }
     connection

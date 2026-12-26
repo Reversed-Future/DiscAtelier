@@ -2,8 +2,8 @@ use discatelier_contracts::*;
 use discatelier_domain::{EditionDraft, MediumDraft};
 
 /// Exact names from Discogs Format guidelines; unknown names require an explicit choice.
-pub fn import_draft(
-    release: &MetadataRelease,
+pub fn import_draft<Id>(
+    release: &MetadataRelease<Id>,
     category_id: String,
 ) -> Result<(EditionDraft, Vec<ImportedIdentifier>), AppError> {
     let mut media = Vec::new();
@@ -19,7 +19,7 @@ pub fn import_draft(
             .ok_or_else(|| {
                 AppError::new(
                     "provider_schema",
-                    "这个发行的载体数量无法识别，请核对 Discogs 资料。",
+                    "这个发行的载体数量无法识别，请核对发行资料。",
                 )
             })?;
         if media.len() + qty > 99 {

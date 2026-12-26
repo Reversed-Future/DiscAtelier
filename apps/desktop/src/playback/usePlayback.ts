@@ -45,6 +45,7 @@ export function usePlayback(notify?: (message: string) => void) {
   const sleep = useSleepTimer(snapshot, setStopAcceptedFor, setError);
   const confirmation = usePlaybackConfirmation();
   const advanced = useRef('');
+  const [checkingNextCd, setCheckingNextCd] = useState(false);
   const revision = useRef(0), pending = useRef(false), alive = useRef(true);
   const switchingFrom = useRef<string | undefined>(undefined);
   const preferredVolume = useRef(rememberedVolume());
@@ -109,21 +110,26 @@ export function usePlayback(notify?: (message: string) => void) {
               (value.positionSeconds < 1 || value.durationSeconds - value.positionSeconds <= 2)))) delay = 90;
         if (!stopped && version === revision.current && !pending.current && value?.phase === 'ended' && value.source.playlist.startsWith('cd-track:') && advanced.current !== value.sessionId) {
           advanced.current = value.sessionId;
-          const drives = sleep.planRef.current.mode === 'track' ? [] : await optical.list();
-          if (stopped) return;
-          const medium = drives.find(d => d.mountPoint === value.source.mountPoint && d.medium?.token === value.source.mediaToken)?.medium;
-          const index = medium?.playlists.indexOf(value.source.playlist) ?? -1;
-          const plan = sleep.planRef.current;
-          if (version === revision.current && !pending.current && (plan.mode === 'track'
-            || (plan.mode === 'album' && (!medium || index < 0 || index + 1 >= medium.playlists.length))
-            || (plan.mode === 'countdown' && Date.now() >= plan.deadline))) {
-            sleep.complete(value.sessionId);
-          } else if (version === revision.current && !pending.current && medium && index >= 0 && index + 1 < medium.playlists.length) {
-            await execute(async () => {
-              revision.current++;
-              const next = await playback.start(value.source.mountPoint, value.source.mediaToken, medium.playlists[index + 1], 0, null, null, { sessionId: value.sessionId });
-              if (!stopped) setSnapshot(next);
-            });
+          setCheckingNextCd(true);
+          try {
+            const drives = sleep.planRef.current.mode === 'track' ? [] : await optical.list();
+            if (stopped) return;
+            const medium = drives.find(d => d.mountPoint === value.source.mountPoint && d.medium?.token === value.source.mediaToken)?.medium;
+            const index = medium?.playlists.indexOf(value.source.playlist) ?? -1;
+            const plan = sleep.planRef.current;
+            if (version === revision.current && !pending.current && (plan.mode === 'track'
+              || (plan.mode === 'album' && (!medium || index < 0 || index + 1 >= medium.playlists.length))
+              || (plan.mode === 'countdown' && Date.now() >= plan.deadline))) {
+              sleep.complete(value.sessionId);
+            } else if (version === revision.current && !pending.current && medium && index >= 0 && index + 1 < medium.playlists.length) {
+              await execute(async () => {
+                revision.current++;
+                const next = await playback.start(value.source.mountPoint, value.source.mediaToken, medium.playlists[index + 1], 0, null, null, { sessionId: value.sessionId });
+                if (!stopped) setSnapshot(next);
+              });
+            }
+          } finally {
+            if (!stopped) setCheckingNextCd(false);
           }
         }
       } catch (cause) { if (!stopped) setError(errorMessage(cause)); }
@@ -244,7 +250,8 @@ export function usePlayback(notify?: (message: string) => void) {
       }, session, handoff);
     },
   });
-  const systemMedia = useSystemMedia(display, busy || musicQueue.busy, control, musicQueue);
+  const switching = checkingNextCd || busy || musicQueue.busy;
+  const systemMedia = useSystemMedia(display, switching, control, musicQueue);
   const discRotor = useDiscRotation(isActive(snapshot?.phase) && !snapshot?.paused);
   return {
     advanceVideo: (from: Snapshot, next: NextVideo) => {
@@ -257,7 +264,7 @@ export function usePlayback(notify?: (message: string) => void) {
         guard => playback.start(mountPoint, mediaToken, next.playlist, 0, next.title, null, guard),
         from.sessionId, undefined, from);
     },
-    discRotor, sleep, subtitleMemory, confirmation, snapshot: display, cd, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
+    discRotor, sleep, subtitleMemory, confirmation, switching, snapshot: display, cd, busy: busy || musicQueue.busy, error: musicQueue.error || error || systemMedia.error, open, systemMedia,
     stopAccepted: snapshot != null && stopAcceptedFor === snapshot.sessionId,
     show: () => { musicQueue.setOpen(false); setOpen(true); systemMedia.refresh(); },
     hide: () => { setOpen(false); systemMedia.refresh(); }, active: isActive(snapshot?.phase), musicQueue,

@@ -8,8 +8,8 @@ pub struct MetadataSearch {
     pub page: u32,
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct SearchResult {
-    pub id: u64,
+pub struct SearchResult<Id = u64> {
+    pub id: Id,
     pub title: String,
     #[serde(default)]
     pub thumb: String,
@@ -33,8 +33,8 @@ pub struct Pagination {
     pub items: u64,
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct MetadataResults {
-    pub results: Vec<SearchResult>,
+pub struct MetadataResults<Id = u64> {
+    pub results: Vec<SearchResult<Id>>,
     pub pagination: Pagination,
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -115,7 +115,7 @@ pub struct ReleaseImage {
     pub uri150: String,
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct MetadataRelease {
+pub struct MetadataRelease<Id = u64> {
     #[serde(default)]
     pub extraartists: Vec<ReleaseCredit>,
     #[serde(default)]
@@ -126,7 +126,7 @@ pub struct MetadataRelease {
     pub genres: Vec<String>,
     #[serde(default)]
     pub styles: Vec<String>,
-    pub id: u64,
+    pub id: Id,
     pub title: String,
     pub artists: Vec<ReleaseArtist>,
     pub formats: Vec<ReleaseFormat>,

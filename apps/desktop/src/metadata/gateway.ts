@@ -8,7 +8,8 @@ export interface ImportCopyRequest {
   existingEditionId: string | null; expectedRevision: number | null;
 }
 export interface MetadataSearch { mode: string; query: string; page: number }
-export interface SearchResult { id: number; title: string; thumb: string; cover_image: string; country: string; year: string; catno: string; format: string[]; type: string }
+export type ReleaseSource = 'Discogs' | 'MusicBrainz';
+export interface SearchResult { id: number | string; title: string; thumb: string; cover_image: string; country: string; year: string; catno: string; format: string[]; type: string }
 export interface MetadataResults { results: SearchResult[]; pagination: { page: number; pages: number; items: number } }
 export interface ReleaseCredit { name: string; anv: string; role: string; tracks: string }
 export interface ReleaseCompany { name: string; entity_type_name: string; catno: string }
@@ -17,7 +18,7 @@ export interface EditionContent { game?: import('../game/catalog').GameMetadata;
 export interface MetadataRelease {
   extraartists: ReleaseCredit[]; companies: ReleaseCompany[]; notes: string;
   genres: string[]; styles: string[];
-  id: number; title: string; country: string; released: string;
+  id: number | string; title: string; country: string; released: string;
   artists: { name: string; anv: string; join: string }[];
   formats: { name: string; qty: string; descriptions: string[]; text: string }[];
   labels: { name: string; catno: string }[];

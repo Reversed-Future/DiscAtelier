@@ -24,15 +24,19 @@
   background: #ffffff0d; border-radius: 4px; font-size: 12px; line-height: 16px; transition: background-color 140ms;
 }
 .autoplay-countdown button:hover, .autoplay-countdown button:focus-visible { background: #ffffff20; }
-.video-footer .autoplay-toggle { transition: color 160ms, background-color 160ms; }
-.autoplay-toggle svg { width: 19px; height: 19px; }
+.video-footer .autoplay-toggle {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  width: 58px; flex: none; border-radius: 4px; font-size: 12px;
+  transition: color 160ms, background-color 160ms;
+}
+.autoplay-toggle svg { width: 18px; height: 18px; }
 .player-view [data-handoff="true"] button:disabled { opacity: 1; }
-.autoplay-toggle svg g { transition: transform 180ms var(--ease); transform: translateX(-4px); }
-.autoplay-toggle[aria-pressed="true"] svg g { transform: translateX(4px); }
+.autoplay-screen { opacity: 0; transition: opacity 160ms var(--ease); }
+.autoplay-toggle[aria-pressed="true"] .autoplay-screen { opacity: 1; }
 @media (max-width: 760px) { .autoplay-next { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .autoplay-notice, .autoplay-notice[data-visible], .autoplay-notice > *, .autoplay-clock circle,
-  .autoplay-countdown button, .video-footer .caption-toggle, .video-footer .autoplay-toggle, .autoplay-toggle svg g { transition: none; }
+  .autoplay-countdown button, .video-footer .caption-toggle, .video-footer .autoplay-toggle, .autoplay-screen { transition: none; }
   .autoplay-notice:not([inert]) { opacity: 1; }
   .autoplay-notice[inert] { opacity: 0; }
 }

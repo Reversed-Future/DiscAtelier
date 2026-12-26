@@ -100,6 +100,7 @@ pub struct UpdateEdition {
 #[serde(rename_all = "camelCase")]
 pub struct DeletedCollection {
     pub deletion_id: String,
+    pub category_label: String,
     pub title: String,
     pub edition_label: String,
     pub acquired_at: String,

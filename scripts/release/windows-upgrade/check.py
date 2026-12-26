@@ -112,7 +112,7 @@ with sqlite3.connect(library) as db:
     """)
 db.close()
 before = snapshot()
-assert len(before[0]) == (27 if origins == ["0.9.1"] else 22)
+assert len(before[0]) == {"0.9.1": 27, "0.9.2": 28}.get(origins[-1], 22)
 print("Original migration 22:", before[0][21], flush=True)
 launch(app, "collection")
 if len(origins) == 2:
@@ -120,7 +120,7 @@ if len(origins) == 2:
     launch(app, "migration-error")
     assert snapshot() == before
 if target:
-    verify_reuse = package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"], ["0.8.2"], ["0.9.1"])
+    verify_reuse = package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"], ["0.8.2"], ["0.9.1"], ["0.9.2"])
     if verify_reuse:
         check_components(app.parent)
     assert install(target, package) == app

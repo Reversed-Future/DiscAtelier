@@ -64,7 +64,7 @@ export function DataSettings({ section, libraryAvailable, onRestore, onBusy }: {
     } catch (cause) { setError(errorMessage(cause)); }
     finally { setLogBusy(false); onBusy(false); }
   }
-  return <div className="data-settings">
+  return <div className="data-settings" data-section={section}>
     {section === 'backups' && <><div className="setting-row"><span>数据位置</span><button className="text-button" disabled={!location || busy} onClick={() => {
       void settings.openDirectory().catch(cause => setError(errorMessage(cause)));
     }}>打开目录 ↗</button></div>

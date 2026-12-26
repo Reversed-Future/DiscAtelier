@@ -14,15 +14,15 @@ export function ReleasePreview({ release }: { release: MetadataRelease }) {
   return <section className="release-preview">
     <DiscTabs pages={pages} page={page} onChange={setPage}/>
     <div className="release-summary">
-    <div className="release-artwork"><SearchCover thumb={artwork?.uri || ''} cover={artwork?.uri150 || ''}/></div>
+    <div className="release-artwork"><SearchCover id={release.id} large thumb={artwork?.uri || ''} cover={artwork?.uri150 || ''}/></div>
     <h3>{release.title}</h3>
     <p className="release-artists">{release.artists.map(artist => `${artist.anv || artist.name}${artist.join ? ` ${artist.join}` : ''}`).join(' ')}</p>
     <dl className="metadata">
       {!!release.genres.length && <div><dt>流派</dt><dd>{release.genres.join(' / ')}</dd></div>}
       {!!release.styles.length && <div><dt>风格</dt><dd>{release.styles.join(' / ')}</dd></div>}
-      <div><dt>发行</dt><dd>{release.country} {release.released} · #{release.id}</dd></div>
+      <div><dt>发行</dt><dd>{release.country} {release.released}{typeof release.id === 'number' && ' · #' + release.id}</dd></div>
       <div><dt>载体</dt><dd>{release.formats.map((format, index) => <div key={index}>{format.qty} × {format.name}{format.descriptions.length ? ` · ${format.descriptions.join(' / ')}` : ''}{format.text ? ` · ${format.text}` : ''}</div>)}</dd></div>
-      <div><dt>厂牌／品番</dt><dd>{release.labels.map((label, index) => <div key={index}>{label.name} · {label.catno}</div>)}</dd></div>
+      {!!release.labels.length && <div><dt>厂牌／品番</dt><dd>{release.labels.map((label, index) => <div key={index}>{[label.name, label.catno].filter(Boolean).join(' · ')}</div>)}</dd></div>}
     </dl>
     <ReleaseDetails credits={release.extraartists} companies={release.companies} notes={release.notes}/>
     {!!release.identifiers.length && <button type="button" className="text-button identifier-toggle" aria-expanded={identifiersOpen} onClick={() => setIdentifiersOpen(value => !value)}>标识符 · {release.identifiers.length}</button>}

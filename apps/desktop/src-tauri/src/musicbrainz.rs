@@ -1,5 +1,8 @@
 use discatelier_contracts::AppError;
-use discatelier_integration_http::{error, request};
+use discatelier_integration_http::error;
+pub mod catalog;
+mod http;
+mod mapping;
 use serde::{Deserialize, Serialize};
 
 const DEFAULT_BASE: &str = "https://musicbrainz.org/ws/2";
@@ -54,15 +57,12 @@ fn validate_id(disc_id: &str) -> Result<(), AppError> {
 
 fn lookup(base: &str, disc_id: &str) -> Result<Vec<DiscRelease>, AppError> {
     let route = format!("discid/{disc_id}");
-    let value = request(
+    let response: Response = http::get(
         base,
         &route,
         &[("fmt", "json".into()), ("inc", "artists+recordings".into())],
-        None,
-        None,
+        &crate::catalog_lookup::Lookup::default(),
     )?;
-    let response: Response =
-        serde_json::from_value(value).map_err(|_| error("MusicBrainz 返回格式无效。"))?;
     let mut releases = response
         .releases
         .into_iter()
@@ -91,13 +91,17 @@ pub async fn musicbrainz_disc(
     disc_id: String,
 ) -> Result<Vec<DiscRelease>, AppError> {
     validate_id(&disc_id)?;
-    let settings = crate::integration_settings::read(&directory.0)?;
-    let base = if settings.musicbrainz_base_url.trim().is_empty() {
-        DEFAULT_BASE.to_string()
-    } else {
-        settings.musicbrainz_base_url
-    };
+    let base = service_base(&directory)?;
     tauri::async_runtime::spawn_blocking(move || lookup(&base, &disc_id))
         .await
         .map_err(|_| error("MusicBrainz 查询未完成。"))?
+}
+
+fn service_base(directory: &crate::data_location::DataLocation) -> Result<String, AppError> {
+    let settings = crate::integration_settings::read(&directory.0)?;
+    Ok(if settings.musicbrainz_base_url.trim().is_empty() {
+        DEFAULT_BASE.to_string()
+    } else {
+        settings.musicbrainz_base_url
+    })
 }

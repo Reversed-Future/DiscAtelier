@@ -70,7 +70,12 @@ impl Runtime {
                     .get("query")
                     .and_then(Value::as_str)
                     .is_some_and(|q| !q.trim().is_empty() && q.len() <= 500) => {}
-            "album" | "songUrl" | "songDetail" | "lyrics"
+            "concertPhrase" if arguments.get("query").and_then(Value::as_str)
+                .is_some_and(|q| (6..=14).contains(&q.chars().count())
+                    && q.chars().all(|c| matches!(c,'ぁ'..='ん' | 'ァ'..='ヶ' | '一'..='龯' | '々' | 'ー'))) => {}
+            "concertMatch" if arguments.get("pcm").and_then(Value::as_str)
+                .is_some_and(|pcm| pcm.len() == 64_000 && pcm.is_ascii()) => {}
+            "album" | "songUrl" | "songDetail" | "lyrics" | "concertPlaylist"
                 if arguments
                     .get("id")
                     .and_then(Value::as_u64)

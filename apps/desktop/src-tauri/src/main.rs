@@ -10,6 +10,7 @@ mod archives;
 mod accessory_mask;
 mod character_drop;
 mod commands;
+mod concert;
 mod cover_export;
 mod credentials;
 mod data_location;
@@ -17,6 +18,7 @@ mod data_location;
 mod installed_data;
 mod desktop_shell;
 mod catalog_lookup;
+mod catalog_import;
 mod discogs;
 mod edition_music_links;
 #[cfg(feature = "video-enhancement")]
@@ -103,6 +105,8 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(catalog_lookup::Lookups::default())
+        .manage(catalog_import::Imports::default())
+        .manage(musicbrainz::catalog::Catalog::default())
         .manage(character_drop::DroppedImage::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::DragDrop(drop) = event {
@@ -177,6 +181,8 @@ fn main() {
             app.manage(system_media::State::default());
             app.manage(spectrum::State::default());
             app.manage(subtitles::Jobs::default());
+            app.manage(concert::Speech::default());
+            app.manage(concert::analysis::Analysis::default());
             #[cfg(feature = "video-enhancement")]
             app.manage(enhancement::models::Transfer::default());
             app.manage(subtitles::download::Download::default());
@@ -237,6 +243,13 @@ fn main() {
             integration_settings::integration_settings_get,
             integration_settings::integration_settings_save,
             netease::netease_search,
+            concert::concert_chapters,
+            concert::concert_match,
+            concert::analysis::concert_begin,
+            concert::analysis::concert_scan,
+            concert::analysis::concert_cancel,
+            concert::analysis::concert_identify,
+            concert::concert_playlist,
             netease_auth::netease_account_status,
             netease_auth::netease_login_begin,
             netease_auth::netease_login_poll,
@@ -338,6 +351,11 @@ fn main() {
             optical::optical_list,
             optical::optical_eject,
             musicbrainz::musicbrainz_disc,
+            musicbrainz::catalog::musicbrainz_search,
+            musicbrainz::catalog::musicbrainz_release,
+            musicbrainz::catalog::musicbrainz_prepare_import,
+            musicbrainz::catalog::musicbrainz_cover,
+            musicbrainz::catalog::musicbrainz_open_release,
             cd_metadata::optical_cd_metadata,
             optical::optical_probe,
             optical_menu::optical_menu_recognize,

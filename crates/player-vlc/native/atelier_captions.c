@@ -20,9 +20,35 @@ static ULONGLONG seen;
 static unsigned char pixels[MAX_PIXELS];
 static char words[16384];
 static int16_t samples[SAMPLES];
+/* A separate, non-consuming snapshot. A short lease stops sampling even
+ * when the webview exits without sending the disable request. */
+enum { MUSIC_SAMPLES = 3*16000 };
+static int16_t music[MUSIC_SAMPLES];
+static int music_count, music_pos;
+static ULONGLONG music_until;
+
+__declspec(dllexport) int atelier_music(int id, int16_t *out, int size) {
+    int n=0;
+    AcquireSRWLockExclusive(&lock);
+    if(session==id) {
+        ULONGLONG now=GetTickCount64();
+        if(!out || now>=music_until) music_count=music_pos=0;
+        music_until=out ? now+25000 : 0;
+        if(out && size==MUSIC_SAMPLES && music_count==size) {
+            int first=size-music_pos;
+            memcpy(out,music+music_pos,first*sizeof(*out));
+            memcpy(out+first,music,music_pos*sizeof(*out));
+            n=size;
+        }
+    }
+    ReleaseSRWLockExclusive(&lock);
+    return n;
+}
 
 __declspec(dllexport) void atelier_mode(int id, int next) {
     AcquireSRWLockExclusive(&lock);
+    if(session!=id) music_until=0;
+    music_count=music_pos=0;
     session=id; mode=next; current_cue=0; seen=0; audio_count=write_pos=0; ++version;
     width=height=0; words[0]=0;
     ReleaseSRWLockExclusive(&lock);
@@ -137,7 +163,8 @@ static block_t *audio(filter_t *f,block_t *b) {
     if(!b) return b;
     filter_sys_t *st=f->p_sys;
     AcquireSRWLockExclusive(&lock);
-    if(session==st->id && mode==LISTEN) {
+    int recording=music_until && GetTickCount64()<music_until;
+    if(session==st->id && (mode==LISTEN || recording)) {
         unsigned channels=f->fmt_in.audio.i_channels, rate=f->fmt_in.audio.i_rate;
         const float *v=(const float*)b->p_buffer;
         if(channels && rate>=16000 && b->i_nb_samples<=b->i_buffer/sizeof(float)/channels)
@@ -146,8 +173,16 @@ static block_t *audio(filter_t *f,block_t *b) {
                 st->count++; st->phase+=16000;
                 if(st->phase>=rate) {
                     double sample=st->sum/st->count/channels;
-                    samples[write_pos]=(int16_t)(__min(1.0,__max(-1.0,sample))*32767);
-                    write_pos=(write_pos+1)%SAMPLES; if(audio_count<SAMPLES) audio_count++;
+                    int16_t value=(int16_t)(__min(1.0,__max(-1.0,sample))*32767);
+                    if(mode==LISTEN) {
+                        samples[write_pos]=value;
+                        write_pos=(write_pos+1)%SAMPLES; if(audio_count<SAMPLES) audio_count++;
+                    }
+                    if(recording) {
+                        music[music_pos]=value;
+                        music_pos=(music_pos+1)%MUSIC_SAMPLES;
+                        if(music_count<MUSIC_SAMPLES) music_count++;
+                    }
                     st->phase-=rate; st->sum=0; st->count=0;
                 }
             }

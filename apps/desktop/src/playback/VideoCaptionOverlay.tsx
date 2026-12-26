@@ -4,6 +4,8 @@ import { errorMessage } from '../library/gateway';
 import type { Snapshot } from './gateway';
 import type { CaptionCue } from './captionTiming';
 import { defaultAppearance, type CaptionAppearance } from './captionAppearance';
+import type { SmartCaptions } from './concert/useConcertLyrics';
+import { useLineTranslation } from './useLineTranslation';
 import { usePlaybackCaption } from './ProgressiveCaption';
 
 // Serialize paints and teardown across player mounts. Replace superseded paints
@@ -25,12 +27,20 @@ async function paint(frame: Paint) {
   } finally { painting = false; }
 }
 
-export function VideoCaptionOverlay({ snapshot, pages, appearance, error, notice, onError, eligible, progressive }: {
+export function VideoCaptionOverlay({ snapshot, pages, appearance, error, notice, onError, eligible, progressive, smart, translationJob }: {
+  smart?:SmartCaptions; translationJob?:string;
   snapshot: Snapshot; pages: Map<number, CaptionCue[]>; appearance: CaptionAppearance; error: string;
   notice: string; eligible: boolean; progressive: boolean; onError(message: string): void;
 }) {
-  const { cue, loading } = usePlaybackCaption(snapshot, pages, eligible, progressive);
-  const status = error || (loading ? '正在识别对白…' : '');
+  const { cue, loading, time } = usePlaybackCaption(snapshot, pages, eligible, progressive);
+  const verse=time===null ? undefined : smart?.at(time);
+  const missing=verse && !verse.translation && translationJob ? verse.text : '';
+  const nextLine=time===null ? undefined : smart?.preview(time);
+  const extra=useLineTranslation(snapshot.sessionId,missing,translationJob,
+    nextLine && !nextLine.translation ? nextLine.text : '');
+  if (verse) return <CaptionLines source={missing && !extra ? '' : verse.text}
+    translation={verse.translation || extra?.text} appearance={appearance} onError={onError}/>;
+  const status = error || (loading && !smart ? '正在识别对白…' : '');
   return <CaptionLines source={cue?.text ?? ''} translation={cue?.translation}
     {...{ status, appearance, onError }} notice={cue ? '' : notice}/>;
 }

@@ -86,7 +86,11 @@ button:active { transform: scale(.98); }
 .workspace[data-list="true"] .topbar { flex-shrink: 0; }
 .workspace[data-list="true"] #scene { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .workspace[data-list="true"] .organizer { width: calc(100vw - 112px); margin-right: 0; }
-.optical-jump-prompt { position: fixed; z-index: 49; bottom: 56px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 28px; min-width: min(520px, calc(100vw - 36px)); padding: 13px 14px 13px 18px; border: 1px solid var(--line); border-radius: 6px; background: #1b1b1b; box-shadow: 0 16px 50px #0009; font-size: 12px; }
+.notice-stack { position: fixed; z-index: 50; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 36px); pointer-events: none; }
+.notice-stack:empty { display: none; }
+.notice-stack > :is(.playback-return, .optical-jump-prompt):not([inert]) { pointer-events: auto; }
+dialog:not(.inspection-dialog) .notice-stack > :not(.toast) { display: none; }
+.optical-jump-prompt { display: flex; max-width: 100%; align-items: center; gap: 28px; min-width: min(520px, calc(100vw - 36px)); padding: 13px 14px 13px 18px; border: 1px solid var(--line); border-radius: 6px; background: #1b1b1b; box-shadow: 0 16px 50px #0009; font-size: 12px; }
 .optical-jump-prompt[inert] { pointer-events: none; opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   /* Start on first paint and reverse immediately if another disc arrives during exit. */
@@ -103,10 +107,10 @@ button:active { transform: scale(.98); }
 .fade-notice[inert] { pointer-events: none; }
 /* Keep a short opacity-only fade despite the global reduced-motion reset. */
 @media (prefers-reduced-motion: reduce) { .fade-notice { transition: opacity 125ms var(--ease) !important; } }
-.toast { position: fixed; z-index: 50; bottom: 35px; left: 50%; transform: translate(-50%, 5px); background: var(--ink); color: var(--surface); padding: 11px 20px; border-radius: 6px; opacity: 0; pointer-events: none; font-size: 12px; transition: opacity 150ms ease, transform 150ms ease; }
-.toast[data-shown="true"] { opacity: 1; transform: translate(-50%, 0); }
+.toast { max-width: 100%; overflow-wrap: anywhere; transform: translateY(5px); background: var(--ink); color: var(--surface); padding: 11px 20px; border-radius: 6px; opacity: 0; pointer-events: none; font-size: 12px; transition: opacity 150ms ease, transform 150ms ease; }
+.toast[data-shown="true"] { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) {
-  .toast { transition: none; transform: translateX(-50%); }
+  .toast { transition: none; transform: none; }
 }
 @media (hover: hover) and (pointer: fine) { #tools-popover .collection-menu-main > button:hover { background: #ffffff0a; } .top-actions button:hover { color: #fff; } }
 @media (max-width: 950px) {

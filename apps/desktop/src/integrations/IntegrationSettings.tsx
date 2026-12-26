@@ -59,7 +59,7 @@ export function IntegrationSettings({ kind, onBusy }: { kind: 'netease' | 'assis
   return <><form onSubmit={e => { e.preventDefault(); void save(); }}>
     {kind === 'musicbrainz' ? <>
       <label>API 地址<input value={status?.settings.musicbrainzBaseUrl || ''} disabled={!status || busy} spellCheck={false} placeholder="https://musicbrainz.org/ws/2" onChange={e => change('musicbrainzBaseUrl', e.target.value)}/></label>
-      <p className="setting-hint">用 CD 的 MusicBrainz Disc ID 查询发行信息，识别音频 CD 并匹配收藏库。留空使用公共 API；无需 API Key，请遵守 MusicBrainz 的查询频率限制。</p>
+      <p className="setting-hint">用于导入音乐版本、识别音频 CD 和匹配收藏库。留空使用公共 API；无需 API Key，请遵守 MusicBrainz 的查询频率限制。</p>
     </> : kind === 'netease' ? <>
       <label>服务<Select label="网易云服务" value={status?.settings.neteaseMode || 'builtin'} options={[{ id: 'builtin', label: '内置' }, { id: 'custom', label: '自定义' }]} disabled={!status || busy} onChange={value => change('neteaseMode', value)}/></label>
       <div className="netease-service-detail" key={status?.settings.neteaseMode}>

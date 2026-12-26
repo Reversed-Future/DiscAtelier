@@ -2,9 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { albumTrackRefs, localBindingByTrack, matchAlbumTrack, parseDiscHint } from '../apps/desktop/src/local/albumTrackRefs.ts';
 import { discPages } from '../apps/desktop/src/metadata/discTracks.ts';
+import { discText, positionText, trackOption } from '../apps/desktop/src/local/positionLabels.ts';
 
 const track = (position, title, extra = {}) => ({ title, position, duration: '', type_: 'track', sub_tracks: [], ...extra });
 const heading = (position, title, extra = {}) => ({ title, position, duration: '', type_: 'heading', heading_kind: 'disc', sub_tracks: [], ...extra });
+
+test('local labels show readable disc numbers while keeping binding keys distinct', () => {
+  const rows = albumTrackRefs([track('1','A',{disc_number:1}),track('1','B',{disc_number:2})], 'Album', 2);
+  assert.deepEqual(rows.map(trackOption), [{id:'0',label:'Disc 1 · A'},{id:'1',label:'Disc 2 · B'}]);
+  assert.deepEqual(rows.map(r=>r.disc),['manual:1','manual:2']);
+  assert.equal(positionText({disc:rows[1].disc,track:1}),'Disc 2 · 第 1 轨');
+  assert.equal(positionText({episode:2}),'第 2 章');
+  assert.equal(discText('section:3'),'Disc 3');
+  assert.equal(discText('BD1'),'BD1');
+  assert.equal(trackOption({disc:'unassigned',title:'B'},1).label,'B');
+});
 
 const cd = Array.from({ length: 13 }, (_, i) => track(`CD-${i + 1}`, i === 0 ? 'DayLight -デイライト-' : i === 3 ? 'Grand Escape' : i === 12 ? 'Ever Sky Blue' : `CD Song ${i + 1}`));
 const bd = [track('BD1-1', 'Grand Escape'), track('BD1-2', 'BD Song')];

@@ -8,10 +8,8 @@ import { QueueTrackButton } from './QueueTrackButton';
 import { MusicControls } from './MusicControls';
 import type { PlaybackController } from './usePlayback';
 import { usePlayerClose } from './usePlayerClose';
-import { useSpacePause } from './useSpacePause';
 
 export function MusicPlayer({ player }: { player: PlaybackController }) {
-  useSpacePause(player);
   const { closing, close } = usePlayerClose(player);
   // Stop from either transport leaves the player through the same fade.
   useEffect(() => {

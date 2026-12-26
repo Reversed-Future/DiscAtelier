@@ -9,6 +9,41 @@ use std::{
 
 pub type Handle = *mut c_void;
 #[repr(C)]
+struct ChapterDescription {
+    offset: i64,
+    duration: i64,
+    name: *mut c_char,
+}
+
+impl Api {
+    // VLC 3 libvlc_media_player.h. Keep allocations and pointers on the VLC worker.
+    pub(crate) fn local_chapters(&self, player: Handle) -> Vec<(u64, String)> {
+        type List = *mut *mut ChapterDescription;
+        type Read = unsafe extern "C" fn(Handle, c_int, *mut List) -> c_int;
+        type Release = unsafe extern "C" fn(List, c_uint);
+        unsafe {
+            let (Ok(read), Ok(release)) = (
+                self._library.get::<Read>(b"libvlc_media_player_get_full_chapter_descriptions\0"),
+                self._library.get::<Release>(b"libvlc_chapter_descriptions_release\0"),
+            ) else { return Vec::new() };
+            let mut list: List = std::ptr::null_mut();
+            let count = read(player, -1, &mut list);
+            if count <= 0 || list.is_null() { return Vec::new(); }
+            let mut rows = Vec::new();
+            for i in 0..count.min(1000) {
+                let Some(row) = (*list.add(i as usize)).as_ref() else { continue };
+                if row.offset < 0 { continue; }
+                let title = if row.name.is_null() { String::new() } else {
+                    CStr::from_ptr(row.name).to_string_lossy().chars().take(250).collect()
+                };
+                rows.push((row.offset as u64, title));
+            }
+            release(list, count as u32);
+            rows
+        }
+    }
+}
+#[repr(C)]
 pub struct AudioDevice {
     pub next: *mut AudioDevice,
     pub id: *mut c_char,

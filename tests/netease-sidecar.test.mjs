@@ -5,6 +5,22 @@ import { EventEmitter } from 'node:events';
 import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../packages/netease-sidecar/runner.cjs', import.meta.url), 'utf8');
+const concertSource = readFileSync(new URL('../packages/netease-sidecar/concert.cjs', import.meta.url), 'utf8');
+function concertWithLocalFingerprint() {
+  const exports = {};
+  runInNewContext(concertSource, {
+    Buffer, exports,
+    require(name) {
+      assert.equal(name, './node_modules/@neteasecloudmusicapienhanced/api/public/audio_match_demo/afp.js');
+      return { GenerateFP: async wave => {
+        assert.equal(wave.length, 3 * 8000);
+        assert.equal(wave[0], -1);
+        return 'test-fingerprint';
+      } };
+    },
+  });
+  return exports;
+}
 async function exchange(argumentsValue, operation = 'search', failure) {
   const input = new EventEmitter();
   const calls = [];
@@ -15,11 +31,16 @@ async function exchange(argumentsValue, operation = 'search', failure) {
     process: { stdin: {}, stdout: { write: line => respond(JSON.parse(line)) }, exit: () => {} },
     require(name) {
       if (name === 'node:readline') return { createInterface: () => input };
+      if (name === './concert.cjs') return concertWithLocalFingerprint();
       if (name === './playback.cjs') return async (api, id, cookie) => {
         if (failure) throw failure;
         return api.song_url_v1({ id, level: 'standard', unblock: 'false', ...(cookie ? {cookie} : {}) });
       };
       if (name === '@neteasecloudmusicapienhanced/api') return {
+        audio_match: async args => {
+          calls.push(JSON.parse(JSON.stringify(args)));
+          return {body:{code:200,data:{result:[{song:{id:42,name:'测试曲'}}]}}};
+        },
         search: async args => { calls.push(JSON.parse(JSON.stringify(args))); return { body: { code: 200, result: { albumCount: 513, albums: [] } } }; },
         song_url_v1: async args => { calls.push(JSON.parse(JSON.stringify(args))); return { body: { code: 200, data: [{ id: args.id, url: null, freeTrialInfo: null }] } }; },
         song_detail: async args => { calls.push(JSON.parse(JSON.stringify(args))); return { body: { code:200, songs:[{id:Number(args.ids),al:{id:42}}] } }; },
@@ -31,6 +52,15 @@ async function exchange(argumentsValue, operation = 'search', failure) {
   input.emit('line', JSON.stringify({ id: 'page-check', operation, arguments: argumentsValue }));
   return { response: await response, calls };
 }
+test('concert matching sends only the three-second fingerprint and rejects the old window', async () => {
+  const bytes = Buffer.alloc(3 * 8000 * 2);
+  bytes.writeInt16LE(-32768);
+  const {response, calls} = await exchange({pcm:bytes.toString('base64')}, 'concertMatch');
+  assert.deepEqual(calls, [{duration:3, audioFP:'test-fingerprint'}]);
+  assert.deepEqual(response.body, [{id:42,title:'测试曲'}]);
+  const old = await exchange({pcm:Buffer.alloc(8 * 8000 * 2).toString('base64')}, 'concertMatch');
+  assert.deepEqual(old.calls, []);
+});
 test('bundled search forwards the requested page and preserves total count', async () => {
   const { response, calls } = await exchange({ query: 'Lemon', offset: 20 });
   assert.deepEqual(calls, [{ keywords: 'Lemon', type: 10, limit: 20, offset: 20 }]);

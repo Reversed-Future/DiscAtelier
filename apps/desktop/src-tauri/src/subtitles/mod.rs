@@ -9,8 +9,10 @@ mod qwen_runtime;
 pub mod models;
 pub mod overlay;
 mod recognition;
+pub(crate) mod singing;
 mod speech_onset;
 mod resident;
+pub(crate) use resident::Detector;
 pub mod benchmark;
 mod timing;
 mod utterance;
@@ -173,7 +175,7 @@ pub fn subtitle_start(
         appearance: p.appearance,
     })
 }
-fn snapshot(playback: &PlaybackState) -> Result<discatelier_contracts::PlaybackSnapshot, AppError> {
+pub(crate) fn snapshot(playback: &PlaybackState) -> Result<discatelier_contracts::PlaybackSnapshot, AppError> {
     playback
         .lock()
         .map_err(|_| error("播放器不可用。"))?

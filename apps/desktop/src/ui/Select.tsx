@@ -1,17 +1,23 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Descriptor } from '../library/types';
 
-function positionMenu(menu: HTMLDivElement, rect: DOMRect, alignRight: boolean, preferAbove: boolean) {
+type Placement = 'auto' | 'above' | 'below';
+
+function positionMenu(menu: HTMLDivElement, rect: DOMRect, alignRight: boolean, placement: Placement, maxHeight?: number) {
+  const below = innerHeight - 8 - rect.bottom - 5;
+  if (placement === 'below') {
+    menu.style.maxHeight = `${Math.max(0, Math.min(maxHeight ?? 240, below))}px`;
+  }
   const width = menu.offsetWidth, height = menu.offsetHeight;
   const left = alignRight ? rect.right - width : rect.left;
-  const above = preferAbove || rect.bottom + 5 + height > innerHeight - 8;
+  const above = placement === 'above' || (placement === 'auto' && height > below);
   menu.style.left = `${Math.max(8, Math.min(left, innerWidth - width - 8))}px`;
   menu.style.top = `${Math.max(8, above ? rect.top - height - 5 : rect.bottom + 5)}px`;
 }
 
 export function Select({ label, value, options, onChange, disabled = false, columns, maxHeight, placement = 'auto', fitContent = false, className }: {
   label: string; value: string; options: Descriptor[]; onChange(value: string): void; disabled?: boolean;
-  columns?: number; maxHeight?: number; placement?: 'auto' | 'above'; fitContent?: boolean; className?: string;
+  columns?: number; maxHeight?: number; placement?: Placement; fitContent?: boolean; className?: string;
 }) {
   const id = useId();
   const wrapper = useRef<HTMLSpanElement>(null);
@@ -44,7 +50,7 @@ export function Select({ label, value, options, onChange, disabled = false, colu
       menu.style.gridTemplateColumns = 'minmax(0, 1fr)';
       menu.style.maxWidth = `${available}px`;
     }
-    positionMenu(menu, rect, fitContent, placement === 'above');
+    positionMenu(menu, rect, fitContent, placement, maxHeight);
     setOpen(true);
     list.current.querySelectorAll<HTMLButtonElement>('button')[Math.max(0, selected)]?.focus();
   }
@@ -54,11 +60,17 @@ export function Select({ label, value, options, onChange, disabled = false, colu
     const outside = (event: PointerEvent) => { if (!wrapper.current?.contains(event.target as Node)) close(); };
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close(true); } };
     const resize = () => close();
+    const follow = () => positionMenu(menu, button.getBoundingClientRect(), fitContent, placement, maxHeight);
+    // A bottom drawer can still be expanding when its menu opens.
+    const observer = placement === 'below' ? new ResizeObserver(follow) : null;
+    if (observer) {
+      for (let node = button.parentElement; node; node = node.parentElement) observer.observe(node);
+    }
     // Top-layer popovers stay fixed when an editor or nested panel scrolls.
     // Only follow ancestors of the trigger, never the option list itself.
     const scroll = (event: Event) => {
       if (event.target instanceof Node && event.target.contains(button)) {
-        positionMenu(menu, button.getBoundingClientRect(), fitContent, placement === 'above');
+        follow();
       }
     };
     const visibility = new IntersectionObserver(entries => {
@@ -70,13 +82,14 @@ export function Select({ label, value, options, onChange, disabled = false, colu
     document.addEventListener('keydown', escape, true);
     window.addEventListener('resize', resize);
     return () => {
+      observer?.disconnect();
       visibility.disconnect();
       document.removeEventListener('scroll', scroll, true);
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape, true);
       window.removeEventListener('resize', resize);
     };
-  }, [open, fitContent, placement]);
+  }, [open, fitContent, placement, maxHeight]);
   return <span className={`select-control${className ? ` ${className}` : ''}`} ref={wrapper}>
     <button type="button" ref={trigger} className="select-trigger" role="combobox" aria-label={label} aria-expanded={open} aria-haspopup="listbox" aria-controls={id} disabled={disabled}
       onClick={() => open ? close(true) : show()} onKeyDown={event => { if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) { event.preventDefault(); show(); } }}>

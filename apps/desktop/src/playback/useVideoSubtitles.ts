@@ -3,13 +3,17 @@ import { invoke } from '../invoke';
 import { errorMessage } from '../library/gateway';
 import type { Snapshot } from './gateway';
 
-import { keepBlock, upcoming } from './subtitleWindow';
+import type { SmartCaptions } from './concert/useConcertLyrics';
+import { keepBlock, upcoming, WINDOW } from './subtitleWindow';
 import type { CaptionCue as Cue } from './captionTiming';
 import { defaultAppearance, type CaptionAppearance } from './captionAppearance';
 interface Started { id: string; bilingual: boolean; progressive: boolean; notice: string; appearance: CaptionAppearance }
 
 
-export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
+export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean, smart?: SmartCaptions) {
+  const lyrics = useRef(smart);
+  lyrics.current = smart;
+  const [translationJob,setTranslationJob]=useState<string>();
   const [appearance, setAppearance] = useState(defaultAppearance);
   const [progressive, setProgressive] = useState(false);
   const latest = useRef(snapshot);
@@ -19,10 +23,11 @@ export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
   const session = snapshot?.sessionId, track = snapshot?.selectedAudio;
   const eligible = enabled && snapshot?.source.mediaToken === 'local-video' && ['playing', 'paused', 'buffering'].includes(snapshot.phase);
   useLayoutEffect(() => {
+    setTranslationJob(undefined);
     setPages(new Map()); setNotice(''); setError('');
     if (!eligible || !session || track == null) return;
     let disposed = false, job: Started | undefined, timer: ReturnType<typeof setTimeout>;
-    const cache = new Map<number, Cue[]>(), translated = new Set<number>();
+    const cache = new Map<number, Cue[]>(), translated = new Map<number,Map<Cue,string>>();
     // Recognition may run ahead of translation. Only publish complete pairs
     // to the playback clock, or the original after the final failed attempt.
     const visible = new Map<number, Cue[]>();
@@ -34,21 +39,25 @@ export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
     const retryAfter = new Map<number, number>();
     const stop = (id: string) => { void invoke('subtitle_stop', { id }).catch(() => {}); };
     async function translate(start: number, rows: Cue[]) {
-      if (!job?.bilingual || translating || (retryAfter.get(start) ?? 0) > Date.now() || translated.has(start) || !rows.length) return;
+      if (!job?.bilingual || translating || (retryAfter.get(start) ?? 0) > Date.now() || !rows.length) return;
       translating = true;
       try {
-        const lines = await invoke<string[]>('subtitle_translate', { id: job.id, lines: rows.map(r => r.text) });
+        const complete=translated.get(start) ?? new Map<Cue,string>();
+        const dialogue=rows.filter(row=>!complete.has(row) && !lyrics.current?.at((row.start+row.end)/2));
+        if(!dialogue.length) return;
+        const lines = await invoke<string[]>('subtitle_translate', { id: job.id, lines: dialogue.map(r => r.text) });
         if (!disposed && cache.get(start) === rows) {
           retryAfter.delete(start); setNotice(job.notice);
-          translated.add(start);
-          publish(start, rows.map((r, i) => ({ ...r, translation: lines[i] })));
+          dialogue.forEach((row,i)=>complete.set(row,lines[i]));
+          translated.set(start,complete);
+          publish(start,rows.filter(row=>complete.has(row)).map(row=>({...row,translation:complete.get(row)})));
         }
       } catch (e) {
         if (!disposed && cache.get(start) === rows) {
           if (retryAfter.has(start)) {
             retryAfter.set(start, Infinity);
             setNotice(`此段暂时显示原文。 ${errorMessage(e)}`);
-            publish(start, rows);
+            publish(start, rows.map(row=>({...row,translation:translated.get(start)?.get(row)})));
           } else {
             retryAfter.set(start, Date.now() + 1000);
           }
@@ -63,16 +72,19 @@ export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
       for (const old of cache.keys()) if (!keepBlock(old, s.positionSeconds)) { cache.delete(old); visible.delete(old); translated.delete(old); retryAfter.delete(old); }
       try {
         for (const start of blocks) {
+          if (lyrics.current?.covers(start, start+WINDOW)) continue;
           let rows = cache.get(start);
           if (!rows) {
             rows = await invoke<Cue[]>('subtitle_recognize', { id: job.id, start });
             if (disposed) return;
             if (!keepBlock(start, latest.current?.positionSeconds ?? 0)) break;
             cache.set(start, rows);
+            lyrics.current?.observe(rows);
             publish(start, job.bilingual ? [] : rows);
             void translate(start, rows);
             break;
           }
+          lyrics.current?.observe(rows);
           void translate(start, rows);
         }
       } catch (e) { if (!disposed) { setError(errorMessage(e)); stop(job.id); } return; }
@@ -80,9 +92,10 @@ export function useVideoSubtitles(snapshot: Snapshot | null, enabled: boolean) {
     }
     void invoke<Started>('subtitle_start', { session, trackId: track }).then(value => {
       if (disposed) { stop(value.id); return; }
+      if(value.bilingual) setTranslationJob(value.id);
       job = value; setAppearance(value.appearance); setProgressive(value.progressive); setNotice(value.notice); void tick();
     }).catch(e => { if (!disposed) setError(errorMessage(e)); });
     return () => { disposed = true; clearTimeout(timer); if (job) stop(job.id); };
-  }, [eligible, session, track]);
-  return { pages, notice, error, appearance, eligible, progressive };
+  }, [eligible, session, track, !!smart]);
+  return { pages, notice, error, appearance, eligible, progressive, translationJob };
 }

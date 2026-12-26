@@ -14,7 +14,8 @@ function readOffset(key: string) {
 }
 
 export function useLyricOffset(key: string) {
-  const [offsetMs, setOffsetMs] = useState(() => readOffset(key));
+  const [saved, setSaved] = useState(() => ({key, value: readOffset(key)}));
+  const offsetMs = key === saved.key ? saved.value : readOffset(key);
   function adjust(delta: number) {
     const value = delta === 0 ? 0 : Math.max(-limitMs, Math.min(limitMs, readOffset(key) + delta));
     offsets.set(key, value);
@@ -25,7 +26,7 @@ export function useLyricOffset(key: string) {
         offsets.delete(key);
       } catch { /* Retain the adjustment for this session. */ }
     }
-    setOffsetMs(value);
+    setSaved({key,value});
   }
   return { offsetMs, adjust };
 }

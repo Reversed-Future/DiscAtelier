@@ -26,7 +26,8 @@ import { EditionFields } from './EditionFields';
 import { CoverField } from './CoverField';
 import { useModelDraft } from '../models/useModelDraft';
 import { ModelField } from '../models/ModelField';
-import { discogs, type ImportPreview } from '../metadata/gateway';
+import { musicbrainz } from '../metadata/musicbrainz';
+import { discogs, type ImportPreview, type ReleaseSource } from '../metadata/gateway';
 import { netease, type MusicSupplement } from '../integrations/gateway';
 import { albumRows } from '../integrations/albumTracks';
 import { NeteaseBrowser } from '../integrations/NeteaseBrowser';
@@ -38,7 +39,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
   const [imported, setImported] = useState<ImportPreview | null>(null);
   const [duplicate, setDuplicate] = useState<ImportPreview | null>(null);
   const [scanning, setScanning] = useState(false);
-  const [sourceOpen, setSourceOpen] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState<ReleaseSource | null>(null);
   const existing = duplicate?.existing || suppliedExisting;
   const navigation = useEditionNavigation(existing ? 'purchase' : 'edition');
   const tab = navigation.page;
@@ -89,7 +90,9 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
     if (!imported || retryingCover) return;
     setRetryingCover(true); setCoverWarning(''); setError('');
     try {
-      const dataUrl = await discogs.retryCover(Number(imported.source.externalId));
+      const dataUrl = imported.source.providerId === 'musicbrainz'
+        ? await musicbrainz.retryCover(imported.source.externalId)
+        : await discogs.retryCover(Number(imported.source.externalId));
       if (dataUrl) setCover({ action: 'replace', dataUrl });
       else setCoverWarning('这个发行没有可用封面，可手动选择本地图片。');
     } catch (cause) { setCoverWarning(errorMessage(cause)); }
@@ -172,7 +175,8 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
         : <EditionIdentity artwork={<>
           <CoverField edition={edition} value={cover} onChange={setCover} onBusy={setReading} remoteCover={music ? {label: '使用网易云封面', load: () => netease.albumCover(music.albumId)} : undefined}/>
           <div className="edition-import-tools"><h3>导入资料</h3>
-            <button type="button" className="text-button" onClick={() => setSourceOpen(true)}>{imported ? '更换 Discogs 资料' : '从 Discogs 导入'}</button>
+            <button type="button" className="text-button" onClick={() => setSourceOpen('Discogs')}>{imported?.source.providerId === 'discogs' ? '更换 Discogs 资料' : '从 Discogs 导入'}</button>
+            <button type="button" className="text-button" onClick={() => setSourceOpen('MusicBrainz')}>{imported?.source.providerId === 'musicbrainz' ? '更换 MusicBrainz 资料' : '从 MusicBrainz 导入'}</button>
             <button type="button" className="text-button" onClick={() => setMusicOpen(true)}>{music ? '更换网易云专辑' : '从网易云导入'}</button>
             <button type="button" className="text-button" onClick={() => setScanning(true)}>手机扫条码</button>
             {music && <><span className="form-note">{music.title}</span><button type="button" className="text-button" onClick={() => setMusic(null)}>解除网易云关联</button></>}
@@ -187,14 +191,15 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
       <footer className="form-footer"><div className="model-footer-actions" ref={setModelActionsHost}/><LoadingButton type="submit" className="solid-button" loading={busy} disabled={reading || retryingCover}>{tab === 'purchase' ? '加入收藏' : '填写购入信息'}</LoadingButton></footer>
     </form>
   </Modal>
-  {sourceOpen && <DiscogsReplacement edition={edition} onClose={() => setSourceOpen(false)} onApply={({preview, content}) => {
+  {sourceOpen && <DiscogsReplacement provider={sourceOpen} edition={edition} onClose={() => setSourceOpen(null)} onApply={({preview, content}) => {
     if (preview.existing) { setDuplicate(preview); navigation.navigate('purchase'); }
     else {
       setImported(preview); changeEdition({ ...preview.edition, tags: edition.tags }); setDiscContent(content);
       if (preview.cover) setCover({action: 'replace', dataUrl: preview.cover});
+      else if (cover.action === 'replace' && cover.dataUrl === imported?.cover) setCover({ action: 'keep' });
       setCoverWarning(preview.coverError || ''); navigate('edition');
     }
-    setSourceOpen(false);
+    setSourceOpen(null);
   }}/>}
   {scanning && <MobileReceive mode="barcode" onClose={() => setScanning(false)} onReceive={value => {
     if (value.kind === 'barcode') setEdition(current => ({...current, barcode: value.value}));

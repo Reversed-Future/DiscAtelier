@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Select } from '../ui/Select';
 import { Icon } from '../ui/Icon';
 import SquishSwitch from '../ui/SquishSwitch';
@@ -47,8 +47,10 @@ export function EnhancementControls({ editor, compact = false }: { editor:Editor
   </>;
 }
 
-export function EnhancementQuick({ video, open }: {video:Snapshot; open:boolean}) {
+export function EnhancementQuick({ video, open, onMode }: {video:Snapshot; open:boolean; onMode?:(mode:string)=>void}) {
   const editor = useEnhancement(video);
+  const mode = editor.data?.preferences.mode;
+  useEffect(()=>{if (mode) onMode?.(mode);},[mode,onMode]);
   const stats = useMetrics(open, video.sessionId);
   const data = editor.data;
   const preparing = video.phase === 'buffering' && video.paused;

@@ -97,6 +97,37 @@ fn contents() -> EditionContent {
     serde_json::from_str(r#"{"genres":["Rock"],"styles":["J-Rock"],"tracks":[{"position":"CD-1","title":"First","type_":"track"},{"position":"","title":"Live title","type_":"heading"},{"position":"DVD-1","title":"Suite","type_":"index","sub_tracks":[{"position":"1.1","title":"Movement"}]}]}"#).unwrap()
 }
 
+#[test]
+fn musicbrainz_release_keeps_source_and_track_assignment_after_reopen() {
+    let dir = directory();
+    let mbid = "89ee79ea-07c6-464f-ba30-180f025c8e51";
+    let mut value = request();
+    value.source.provider_id = "musicbrainz".into();
+    value.source.external_id = mbid.into();
+    value.request.edition.media.truncate(1);
+    value.request.edition.catalog_number = "BRMM-10726".into();
+    value.content = EditionContent {
+        tracks: serde_json::from_str(r#"[{"position":"1","disc_number":1,"title":"影色舞 (4th LIVE ver.)","type_":"track","duration":"3:34"}]"#).unwrap(),
+        details_loaded: true,
+        ..Default::default()
+    };
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    let id = service.import_copy(value.clone()).unwrap();
+    drop(service);
+    let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+    assert!(service.source_copy("discogs", mbid).unwrap().is_none());
+    let item = service.source_copy("musicbrainz", mbid).unwrap().unwrap();
+    assert_eq!(item.id, id);
+    let saved = service.edition_content(&item.edition_id).unwrap().unwrap();
+    assert_eq!(saved.tracks[0].disc_number, Some(1));
+    assert_eq!(saved.tracks[0].duration, "3:34");
+    value.request.request_id = Uuid::new_v4().to_string();
+    assert!(service.import_copy(value.clone()).is_err());
+    value.request.existing_edition_id = Some(item.edition_id);
+    value.request.expected_revision = Some(item.edition_revision);
+    assert_ne!(service.import_copy(value).unwrap(), id);
+}
+
 fn import_with_music() -> ImportCopy {
     let mut value = request();
     value.request.netease_album_id = Some(42);

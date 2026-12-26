@@ -19,8 +19,8 @@ pub struct EditionContent {
     #[serde(default)]
     pub details_loaded: bool,
 }
-impl From<&MetadataRelease> for EditionContent {
-    fn from(release: &MetadataRelease) -> Self {
+impl<Id> From<&MetadataRelease<Id>> for EditionContent {
+    fn from(release: &MetadataRelease<Id>) -> Self {
         Self {
             game: None,
             genres: release.genres.clone(),

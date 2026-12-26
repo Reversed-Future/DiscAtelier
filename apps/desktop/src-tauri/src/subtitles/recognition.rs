@@ -18,14 +18,25 @@ pub const WINDOW: u64 = 12;
 // the requested time. Trim while source PTS still exist and resample relative
 // to the window origin, including silence if this track starts late. Restore
 // media time for mpv's seek gate before the raw muxer discards timestamps.
-fn audio_window(start: u64) -> Result<(u64, String), AppError> {
+#[derive(Clone, Copy)]
+pub(super) enum Mix {
+    Dialogue,
+    Concert,
+}
+fn audio_window(start: u64, length: u64, mix: Mix) -> Result<(u64, String), AppError> {
     let end = start
-        .checked_add(WINDOW)
+        .checked_add(length)
         .ok_or_else(|| error("字幕片段时间无效。"))?;
     let seek = start.saturating_sub(1);
+    // Downmix inside the resampler for singing. A separate output conversion
+    // can apply gain and clip peaks on loud, stereo live recordings.
+    let output = match mix {
+        Mix::Dialogue => "",
+        Mix::Concert => ":ochl=mono:osf=s16",
+    };
     let filter = format!(
         "--af=lavfi=[atrim=start={start}:end={end},asetpts=PTS-{start}/TB,\
-         aresample=16000:async=1:first_pts=0,asetpts=PTS+{start}/TB]"
+         aresample=16000:async=1:first_pts=0{output},asetpts=PTS+{start}/TB]"
     );
     Ok((seek, filter))
 }
@@ -33,6 +44,7 @@ fn audio_window(start: u64) -> Result<(u64, String), AppError> {
 fn run(
     cmd: &mut Command,
     stop: &AtomicBool,
+    length: u64,
     timeout: u64,
     message: &str,
 ) -> Result<Vec<u8>, AppError> {
@@ -51,8 +63,8 @@ fn run(
     let stdout = child.stdout.take().unwrap();
     let reader = std::thread::spawn(move || {
         let mut pcm = Vec::new();
-        stdout.take((WINDOW + 2) * 32000).read_to_end(&mut pcm)?;
-        pcm.truncate(WINDOW as usize * 32000);
+        stdout.take((length + 2) * 32000).read_to_end(&mut pcm)?;
+        pcm.truncate(length as usize * 32000);
         Ok::<_, std::io::Error>(pcm)
     });
     let begin = Instant::now();
@@ -87,6 +99,59 @@ fn run(
         }
     }
 }
+pub(super) fn decode_pcm(
+    mpv: &Path,
+    video: &Path,
+    track: usize,
+    start: u64,
+    length: u64,
+    mix: Mix,
+    stop: &AtomicBool,
+) -> Result<Vec<u8>, AppError> {
+    let (seek, filter) = audio_window(start, length, mix)?;
+    let mut decode = Command::new(mpv);
+    decode
+        .args([
+            "--no-config",
+            "--load-scripts=no",
+            "--no-video",
+            "--no-sub",
+            "--hr-seek=yes",
+            "--audio-file-auto=no",
+            "--no-terminal",
+            "--audio-channels=mono",
+            "--audio-samplerate=16000",
+            "--audio-format=s16",
+            "--o=-",
+            "--of=s16le",
+            "--oac=pcm_s16le",
+        ])
+        .arg(filter)
+        .arg(format!("--aid={track}"))
+        .arg(format!("--start={seek}"))
+        .arg(format!("--length={}", length + (start - seek)))
+        .arg("--")
+        .arg(video);
+    let begin = Instant::now();
+    let mut data = run(&mut decode, stop, length, 30, "无法读取当前视频音轨。");
+    if data.is_err() && !stop.load(Ordering::Acquire) {
+        crate::logging::write("warn", "whisper", "音轨解码失败，重试当前片段", None);
+        data = run(&mut decode, stop, length, 30, "无法读取当前视频音轨。");
+    }
+    let data = data?;
+    crate::logging::write(
+        "info",
+        "whisper",
+        &format!(
+            "decode={}ms seek={seek}s start={start}s timeline=pts pcm={}ms",
+            begin.elapsed().as_millis(),
+            data.len() / 32
+        ),
+        None,
+    );
+    Ok(data)
+}
+
 pub struct Engine {
     pub resident: Resident,
     pub detector: Option<super::resident::Detector>,
@@ -114,48 +179,7 @@ impl Engine {
         start: u64,
         stop: &AtomicBool,
     ) -> Result<Vec<u8>, AppError> {
-        let (seek, filter) = audio_window(start)?;
-        let mut decode = Command::new(&self.mpv);
-        decode
-            .args([
-                "--no-config",
-                "--load-scripts=no",
-                "--no-video",
-                "--no-sub",
-                "--hr-seek=yes",
-                "--audio-file-auto=no",
-                "--no-terminal",
-                "--audio-channels=mono",
-                "--audio-samplerate=16000",
-                "--audio-format=s16",
-                "--o=-",
-                "--of=s16le",
-                "--oac=pcm_s16le",
-            ])
-            .arg(filter)
-            .arg(format!("--aid={track}"))
-            .arg(format!("--start={seek}"))
-            .arg(format!("--length={}", WINDOW + (start - seek)))
-            .arg("--")
-            .arg(video);
-        let begin = Instant::now();
-        let mut data = run(&mut decode, stop, 30, "无法读取当前视频音轨。");
-        if data.is_err() && !stop.load(Ordering::Acquire) {
-            crate::logging::write("warn", "whisper", "音轨解码失败，重试当前片段", None);
-            data = run(&mut decode, stop, 30, "无法读取当前视频音轨。");
-        }
-        let data = data?;
-        crate::logging::write(
-            "info",
-            "whisper",
-            &format!(
-                "decode={}ms seek={seek}s start={start}s timeline=pts pcm={}ms",
-                begin.elapsed().as_millis(),
-                data.len() / 32
-            ),
-            None,
-        );
-        Ok(data)
+        decode_pcm(&self.mpv, video, track, start, WINDOW, Mix::Dialogue, stop)
     }
     fn transcribe(&self, data: &[u8], start: u64, stop: &AtomicBool) -> Result<Vec<Cue>, AppError> {
         if data.len() > (WINDOW as usize + 2) * 32000 || data.len() % 2 != 0 {
@@ -310,11 +334,16 @@ mod tests {
 
     #[test]
     fn pts_windows_include_preroll_without_moving_the_origin() {
-        assert_eq!(audio_window(0).unwrap().0, 0);
-        let (seek, filter) = audio_window(336).unwrap();
+        assert_eq!(audio_window(0, WINDOW, Mix::Dialogue).unwrap().0, 0);
+        let (seek, filter) = audio_window(336, WINDOW, Mix::Dialogue).unwrap();
         assert_eq!(seek, 335);
+        assert!(!filter.contains("ochl="));
+        assert!(audio_window(20, 70, Mix::Concert)
+            .unwrap()
+            .1
+            .contains(":ochl=mono:osf=s16,"));
         assert!(filter.contains("atrim=start=336:end=348,asetpts=PTS-336/TB"));
-        assert!(audio_window(u64::MAX).is_err());
+        assert!(audio_window(u64::MAX, WINDOW, Mix::Dialogue).is_err());
     }
 
     #[test]

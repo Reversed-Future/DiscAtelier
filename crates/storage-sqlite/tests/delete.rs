@@ -231,6 +231,7 @@ fn deleting_the_last_copy_removes_edition_scoped_data_and_unused_assets() {
     );
     let deleted = service.recently_deleted().unwrap();
     assert_eq!(deleted.len(), 2);
+    assert!(deleted.iter().all(|row| row.category_label == "音乐"));
     let ids: Vec<_> = deleted.into_iter().map(|row| row.deletion_id).collect();
     service.purge_deleted(&ids).unwrap();
     drop(service);

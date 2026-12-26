@@ -19,7 +19,7 @@ import { ModelField } from '../models/ModelField';
 import { modelChangeRequest } from '../models/assets';
 import { EditionFields } from './EditionFields';
 import { DiscogsReplacement } from './DiscogsReplacement';
-import { discogs, type ImportPreview } from '../metadata/gateway';
+import { discogs, type ImportPreview, type ReleaseSource } from '../metadata/gateway';
 import { useContentDraft } from './useContentDraft';
 import { Select } from '../ui/Select';
 import { netease } from '../integrations/gateway';
@@ -33,7 +33,7 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
   const purchase = usePurchaseEditor(item);
   const [showPurchase, setShowPurchase] = useState(initialPage === 'purchase');
   const page = navigation.page;
-  const [sourceOpen, setSourceOpen] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState<ReleaseSource | null>(null);
   const [sourceDraft, setSourceDraft] = useState<ImportPreview | null>(null);
   const [videoDraft, setVideoDraft] = useState(emptyVideo);
   const [videoChanged, setVideoChanged] = useState(false);
@@ -47,7 +47,7 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
   const [musicOpen, setMusicOpen] = useState(false);
   const [edition, setEdition] = useState(item.edition);
   const isGame = edition.categoryId === 'game';
-  const content = useContentDraft(item.editionId, isGame || sourceOpen || musicOpen || page === 'discs' || (page === 'content' && edition.categoryId !== 'video'));
+  const content = useContentDraft(item.editionId, isGame || !!sourceOpen || musicOpen || page === 'discs' || (page === 'content' && edition.categoryId !== 'video'));
   const [cover, setCover] = useState<CoverChange>({ action: 'keep' });
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
@@ -109,8 +109,9 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
         <CoverField edition={edition} assetId={item.coverAssetId} value={cover} onChange={setCover} onBusy={setReading}
           remoteCover={selectedCover ? {label: '使用网易云封面', load: () => netease.albumCover(selectedCover.albumId)} : undefined}/>
         <div className="edition-import-tools"><h3>导入资料</h3>
-          <button type="button" className="text-button" onClick={() => setSourceOpen(true)}>更换 Discogs 资料</button>
-          {sourceDraft && <span className="form-note">Discogs #{sourceDraft.source.externalId}</span>}
+          <button type="button" className="text-button" onClick={() => setSourceOpen('Discogs')}>更换 Discogs 资料</button>
+          <button type="button" className="text-button" onClick={() => setSourceOpen('MusicBrainz')}>更换 MusicBrainz 资料</button>
+          {sourceDraft && <span className="form-note">{sourceDraft.source.providerId === 'musicbrainz' ? 'MusicBrainz' : 'Discogs'} #{sourceDraft.source.externalId}</span>}
           <button type="button" className="text-button" onClick={() => setMusicOpen(true)}>管理网易云关联</button>
           {links.selection && <span className="form-note">关联修改将在保存更改后生效</span>}
         </div></>}>{identity}</EditionIdentity>}
@@ -125,11 +126,11 @@ export function EditEdition({ item, categories, carriers, initialPage = 'edition
       <p id="edition-validation" className="form-error" role="alert">{navigation.issue?.message || error || content.error}</p>
       <footer className="form-footer"><div className="model-footer-actions" ref={setModelActionsHost}/><LoadingButton type="submit" className="solid-button" loading={busy} disabled={saveBlocked}>保存更改</LoadingButton></footer>
     </form>
-    {sourceOpen && edition.categoryId !== 'video' && <DiscogsReplacement editionId={item.editionId} edition={edition}
-      onClose={() => setSourceOpen(false)} onApply={value => {
+    {sourceOpen && edition.categoryId !== 'video' && <DiscogsReplacement provider={sourceOpen} editionId={item.editionId} edition={edition}
+      onClose={() => setSourceOpen(null)} onApply={value => {
         changeEdition({ ...value.preview.edition, tags: edition.tags }); content.change(value.content); setSourceDraft(value.preview);
         if (value.preview.cover) setCover({ action: 'replace', dataUrl: value.preview.cover });
-        setSourceOpen(false);
+        setSourceOpen(null);
       }}/>}
   </Modal>
     {musicOpen && !isVideo && <EditionMusicLinks edition={edition} rows={content.value?.tracks} rowsError={content.error} links={links} onClose={() => setMusicOpen(false)}/>}

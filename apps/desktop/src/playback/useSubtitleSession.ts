@@ -8,6 +8,7 @@ export type LiveJob = { id: string; bilingual: boolean; notice: string };
 // Owned by the playback session, not the player route. Never persist file contents.
 export class SubtitleSession {
   localAI = false;
+  smart = false;
   mode: SubtitleMode = 'native';
   file?: { name: string; cues: FileCue[] };
   language = '';

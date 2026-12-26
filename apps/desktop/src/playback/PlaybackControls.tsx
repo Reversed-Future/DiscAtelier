@@ -81,7 +81,8 @@ function useSmoothPosition(s: PlaybackController['snapshot'], active: boolean, f
   return position;
 }
 
-export function PlaybackControls({ player, autoplay, subtitleButton, keyboardSeek, onMenu, onStop, title, extended = false, showVolume = false, showTitle = true, showEqualizer = false, fullscreen = false, onToggleFullscreen, onPrevious, onNext, canPrevious = true, canNext = true, repeat, onRepeat, navigation = 'track', onToggleEnhancement, enhancing, onToggleEpisodes, episodesOpen = false, volumeLayout = 'horizontal' }: {
+export function PlaybackControls({ player, autoplay, concertMarks, subtitleButton, keyboardSeek, onMenu, onStop, title, extended = false, showVolume = false, showTitle = true, showEqualizer = false, fullscreen = false, onToggleFullscreen, onPrevious, onNext, canPrevious = true, canNext = true, repeat, onRepeat, navigation = 'track', onToggleEnhancement, enhancing, onToggleEpisodes, episodesOpen = false, volumeLayout = 'horizontal' }: {
+  concertMarks?: import('../optical/bluraySegments').SegmentMark[];
   autoplay?: ReturnType<typeof useVideoAutoplay>;
   subtitleButton?: React.ReactNode;
   keyboardSeek?: { position: number | null; cancel(): void };
@@ -222,7 +223,8 @@ export function PlaybackControls({ player, autoplay, subtitleButton, keyboardSee
   // different overall duration so the last segment still reaches the end.
   const playlistTotal = !chaptered && bluray && bluray.durationSeconds > 0 ? bluray.durationSeconds : 0;
   const scale = playlistTotal > 0 && duration > 0 ? duration / playlistTotal : 1;
-  const marks = scale === 1 ? rawMarks : rawMarks.map(mark => ({
+  const concert = !!concertMarks?.length;
+  const marks = concert ? concertMarks : scale === 1 ? rawMarks : rawMarks.map(mark => ({
     ...mark, startSeconds: mark.startSeconds * scale, endSeconds: mark.endSeconds * scale,
   }));
   const segmented = marks.length > 1 && duration > 0;
@@ -330,7 +332,13 @@ export function PlaybackControls({ player, autoplay, subtitleButton, keyboardSee
           if (!event.isPrimary || event.button !== 0 || seekStart.current === null) return;
           const clicked = !seekMoved.current;
           seekStart.current = null;
-          if (clicked && chaptered && duration) {
+          if (clicked && concert && segmented && duration) {
+            const index = markIndexAt(marks, seekSecondsAt(event));
+            latest.current = marks[index]?.startSeconds ?? 0;
+            void commit();
+            return;
+          }
+          if (clicked && !concert && chaptered && duration) {
             const index = chapterAt(seekSecondsAt(event));
             if (index >= 0) {
               latest.current = null;
@@ -357,7 +365,9 @@ export function PlaybackControls({ player, autoplay, subtitleButton, keyboardSee
         }}
         onPointerCancel={cancelSeekGesture} onBlur={cancelSeekGesture}/>
     </div>
-    <div className="playback-times"><span>{time(position)}</span>{chaptered ? <span>第 {currentChapter + 1} / {chapters.length} 章</span> : segmented ? <span>第 {currentMark + 1} / {marks.length} 段</span> : null}<span>{time(s.durationSeconds)}</span></div>
+    <div className="playback-times"><span>{time(position)}</span>{concert ?
+      <span className="concert-current">{marks[hoveredChapter]?.label ?? marks[currentMark].label} · {time(marks[hoveredChapter]?.startSeconds ?? marks[currentMark].startSeconds)}</span>
+      : chaptered ? <span>第 {currentChapter + 1} / {chapters.length} 章</span> : segmented ? <span>第 {currentMark + 1} / {marks.length} 段</span> : null}<span>{time(s.durationSeconds)}</span></div>
     {autoplay && <div className="autoplay-slot"><AutoplayNotice auto={autoplay}/></div>}
     {(music || player.active) && <div className="playback-actions" ref={actions}>
       <div className="playback-transport">
@@ -417,10 +427,13 @@ export function PlaybackControls({ player, autoplay, subtitleButton, keyboardSee
         {autoplay && <button type="button" className="player-icon-button autoplay-toggle" aria-label="自动连播"
           title={autoplay.enabled ? '关闭自动连播' : '开启自动连播'} aria-pressed={autoplay.enabled}
           disabled={stopping} onClick={autoplay.toggle}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-            <rect x="1.5" y="5.5" width="21" height="13" rx="6.5"/>
-            <g><path d="M10 9v6l5-3z" strokeLinejoin="round" fill="currentColor"/></g>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 4h14a2 2 0 0 1 2 2v10"/>
+            <rect x="2" y="8" width="16" height="12" rx="2"/>
+            <path className="autoplay-screen" fillRule="evenodd" stroke="none" fill="currentColor"
+              d="M4 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM8 10.5v7l5.5-3.5Z"/>
           </svg>
+          连播
         </button>}
         {onToggleFullscreen && <button type="button" className="player-icon-button" aria-label={fullscreen ? '退出全屏' : '全屏'} title={fullscreen ? '退出全屏' : '全屏'}
           disabled={stopping} onClick={onToggleFullscreen}><Icon name={fullscreen ? 'fullscreenExit' : 'fullscreen'}/></button>}

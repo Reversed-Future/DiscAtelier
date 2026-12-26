@@ -15,6 +15,8 @@ type Configure = unsafe extern "C" fn(i32, i32);
 type Read =
     unsafe extern "C" fn(i32, i32, i32, *mut i32, *mut i32, *mut u8, i32, *mut c_char, i32) -> i32;
 type Pcm = unsafe extern "C" fn(i32, *mut i16, i32) -> i32;
+/// Must match MUSIC_SAMPLES in the bundled VLC audio filter.
+pub const MUSIC_WINDOW_SAMPLES: usize = 3 * 16_000;
 static ACTIVE: Mutex<Option<Weak<Capture>>> = Mutex::new(None);
 static COUNTER: AtomicI32 = AtomicI32::new(1);
 
@@ -24,6 +26,8 @@ pub struct Capture {
     configure: Configure,
     read: Read,
     pcm: Pcm,
+    music: Option<Pcm>,
+    pub(crate) chapters: Mutex<Option<Vec<(u64, String)>>>,
     mode: Mutex<i32>,
     generation: AtomicU64,
     _library: Library,
@@ -46,6 +50,8 @@ impl Capture {
                 configure: *library.get(b"atelier_mode\0").ok()?,
                 read: *library.get(b"atelier_read\0").ok()?,
                 pcm: *library.get(b"atelier_pcm\0").ok()?,
+                music: library.get::<Pcm>(b"atelier_music\0").ok().map(|f| *f),
+                chapters: Mutex::new(None),
                 mode: Mutex::new(0),
                 generation: AtomicU64::new(0),
                 _library: library,
@@ -125,6 +131,19 @@ impl Capture {
     }
     pub fn generation(&self) -> u64 {
         self.generation.load(Ordering::Acquire)
+    }
+
+    pub fn local_chapters(&self) -> Option<Vec<(u64, String)>> {
+        self.chapters.lock().ok()?.clone()
+    }
+
+    pub fn music_window(&self, enabled: bool) -> Result<Vec<i16>, AppError> {
+        let read = self.music.ok_or_else(|| error("请使用新版内置 VLC 识曲。"))?;
+        let mut samples = vec![0i16; if enabled { MUSIC_WINDOW_SAMPLES } else { 0 }];
+        let ptr = if enabled { samples.as_mut_ptr() } else { std::ptr::null_mut() };
+        let n = unsafe { read(self.number, ptr, samples.len() as i32) };
+        samples.truncate(n.max(0) as usize);
+        Ok(samples)
     }
 
     // Read four complete Silero frames at a time. When model startup or slow inference

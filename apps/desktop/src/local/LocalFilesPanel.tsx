@@ -10,6 +10,7 @@ import { netease } from '../integrations/gateway';
 import type { LibraryCopy } from '../library/types';
 import { chooseItem, isAudio, matchTrack, parseEpisode, parseTrack, type TrackTitle } from './match';
 import { albumTrackRefs, matchAlbumTrack } from './albumTrackRefs';
+import { positionText, trackOption } from './positionLabels';
 import { loadVideoChapters } from './videoChapters';
 import { FolderPicker } from './FolderPicker';
 import { Select } from '../ui/Select';
@@ -179,7 +180,7 @@ export function LocalFilesPanel({ player, onClose }: { player: PlaybackControlle
         copyId: row.copyId,
         path: row.file.path,
         lyricsPath: manual.has(key) ? manual.get(key) : saved.get(key),
-        label: `${item?.edition.title || row.file.name}${row.disc ? ` · ${row.disc}` : ''}${row.episode ? ` · 第 ${row.episode} 章${row.trackTitle ? ` · ${row.trackTitle}` : ''}` : row.track ? ` · 第 ${row.track} 轨${row.trackTitle ? ` · ${row.trackTitle}` : ''}` : ''}`,
+        label: [item?.edition.title || row.file.name, positionText(row), (row.episode || row.track) && row.trackTitle].filter(Boolean).join(' · '),
         episode: row.episode,
         track: row.track,
         disc: row.disc,
@@ -323,10 +324,10 @@ export function LocalFilesPanel({ player, onClose }: { player: PlaybackControlle
                 <td>{item && (trackTitles.get(row.copyId) || []).length
                   ? <Select label={`${row.file.name} 的关联内容`}
                     value={trackTitleValue(row)}
-                    options={[{ id: '', label: '不指定' }, ...(trackTitles.get(row.copyId) || []).map((track, trackIndex) => ({ id: String(trackIndex), label: `${track.disc ? `${track.disc} · ` : ''}${track.label || track.title}` }))]}
+                    options={[{ id: '', label: '不指定' }, ...(trackTitles.get(row.copyId) || []).map(trackOption)]}
                     onChange={value => updateTrackTitle(index, value)}/>
                   : <span className="local-track-title" title={row.trackTitle || undefined}>{row.trackTitle || (row.episode ? `第 ${row.episode} 章` : item?.edition.categoryId === 'video' ? '未匹配到章节' : '—')}</span>}</td>
-                <td>{row.episode ? `第 ${row.episode} 章` : row.track ? `${row.disc ? `${row.disc} · ` : ''}第 ${row.track} 轨` : '—'}</td>
+                <td>{positionText(row) || '—'}</td>
                 {lyrics.visible && lyrics.cell(row.file.path)}
                 <td>{saved && associated ? <button type="button" className="text-button" disabled={busy} onClick={() => void saveAndPlay(row)}>播放</button> : item && associated ? <span className="local-files-ok">已识别</span> : <span className="local-files-miss">未关联</span>}</td>
               </tr>;

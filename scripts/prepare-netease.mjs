@@ -15,6 +15,7 @@ const version = JSON.parse(readFileSync(join(pkg, 'node_modules/@neteasecloudmus
 if (version !== '4.41.1') throw new Error('Unexpected api-enhanced version');
 if (!existsSync(join(out, 'node_modules'))) cpSync(join(pkg, 'node_modules'), join(out, 'node_modules'), { recursive: true, filter: source => !source.split(/[\\/]/).includes('.bin') });
 cpSync(join(pkg, 'runner.cjs'), join(out, 'runner.cjs'));
+cpSync(join(pkg, 'concert.cjs'), join(out, 'concert.cjs'));
 cpSync(join(pkg, 'playback.cjs'), join(out, 'playback.cjs'));
 cpSync(join(pkg, 'public-key.cjs'), join(out, 'public-key.cjs'));
 cpSync(join(pkg, 'auth.cjs'), join(out, 'auth.cjs'));

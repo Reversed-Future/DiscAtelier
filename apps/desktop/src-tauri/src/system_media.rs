@@ -23,6 +23,8 @@ pub struct Metadata {
     pub previous: bool,
     pub next: bool,
     #[serde(default)]
+    pub playback_busy: bool,
+    #[serde(default)]
     pub repeat: bool,
     #[serde(default)]
     pub cover_asset_id: Option<String>,
@@ -314,7 +316,6 @@ pub async fn system_media_sync(
         // The player switched sessions while artwork or playback state was being read.
         return Ok(());
     }
-    let taskbar_metadata = metadata.clone();
     let (send, receive) = tokio::sync::oneshot::channel();
     window
         .run_on_main_thread(move || {
@@ -335,7 +336,7 @@ pub async fn system_media_sync(
                     Ok(())
                 }
             });
-            let _ = crate::taskbar::update(snapshot.as_ref(), &taskbar_metadata, cover_update);
+            crate::taskbar::update(owner.app_handle(), snapshot.as_ref(), &metadata, cover_update);
             let _ = send.send(result);
         })
         .map_err(error)?;

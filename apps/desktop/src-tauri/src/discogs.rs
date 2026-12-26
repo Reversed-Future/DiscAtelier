@@ -1,31 +1,22 @@
+use crate::catalog_import::{Imports, PreparedImport, MAX_AGE};
 use crate::credentials::DiscogsCredentials;
 use discatelier_application::MetadataProvider;
 use discatelier_contracts::*;
 use discatelier_provider_discogs::DiscogsProvider;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 pub mod assistant;
 pub mod imports;
 
-const MAX_AGE: Duration = Duration::from_secs(6 * 60 * 60);
 struct ReleaseSnapshot {
     release: MetadataRelease,
     fetched_at: String,
     received: Instant,
 }
-struct PreparedImport {
-    content: EditionContent,
-    source: EditionSource,
-    identifiers: Vec<ImportedIdentifier>,
-    created: Instant,
-}
-
 pub struct DiscogsService {
     provider: DiscogsProvider,
     credentials: DiscogsCredentials,
     release: Option<ReleaseSnapshot>,
-    imports: HashMap<String, PreparedImport>,
 }
 impl DiscogsService {
     pub fn new() -> Result<Self, AppError> {
@@ -48,7 +39,6 @@ impl DiscogsService {
             provider,
             credentials: DiscogsCredentials::new()?,
             release: None,
-            imports: HashMap::new(),
         })
     }
 }

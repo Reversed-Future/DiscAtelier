@@ -12,10 +12,8 @@ import { QueueTrackButton } from './QueueTrackButton';
 import { cdTitle } from './linkedLyricSong';
 import { useSystemMediaSource } from './useSystemMediaSource';
 import type { CdDiscOrigin } from './CdDiscSwitch';
-import { useSpacePause } from './useSpacePause';
 
 export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackController; onSwitchDisc?(origin: CdDiscOrigin): void }) {
-  useSpacePause(player, player.open);
   const [tracks, setTracks] = useState<CdTrack[]>([]);
   const [error, setError] = useState('');
   const { closing, close, stop } = usePlayerClose(player);

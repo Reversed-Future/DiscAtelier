@@ -50,6 +50,7 @@ pub async fn discogs_complete_content(
 
 #[tauri::command]
 pub async fn discogs_prepare_import(
+    imports: tauri::State<'_, Imports>,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, DiscogsState>,
     library: tauri::State<'_, LibraryState>,
@@ -57,7 +58,7 @@ pub async fn discogs_prepare_import(
     category_id: String,
     refresh_cover: Option<bool>,
 ) -> Result<ImportPreview, AppError> {
-    let (token, edition, source, images) = run(state.inner().clone(), move |service| {
+    let (prepared, edition, source, images) = run(state.inner().clone(), move |service| {
         let snapshot = service
             .release
             .as_ref()
@@ -70,33 +71,16 @@ pub async fn discogs_prepare_import(
             fetched_at: snapshot.fetched_at.clone(),
         };
         validate_source(&source, &identifiers)?;
-        service
-            .imports
-            .retain(|_, value| value.created.elapsed() < MAX_AGE);
-        // Bounded preparation cache; a visible form never gets replaced by background search.
-        if service.imports.len() >= 16 {
-            let oldest = service
-                .imports
-                .iter()
-                .min_by_key(|(_, value)| value.created)
-                .map(|(key, _)| key.clone());
-            if let Some(key) = oldest {
-                service.imports.remove(&key);
-            }
-        }
-        let token = uuid::Uuid::new_v4().to_string();
-        service.imports.insert(
-            token.clone(),
-            PreparedImport {
-                content: EditionContent::from(&snapshot.release),
-                source: source.clone(),
-                identifiers,
-                created: snapshot.received,
-            },
-        );
-        Ok((token, edition, source, snapshot.release.images.clone()))
+        let prepared = PreparedImport {
+            content: EditionContent::from(&snapshot.release),
+            source: source.clone(),
+            identifiers,
+            created: snapshot.received,
+        };
+        Ok((prepared, edition, source, snapshot.release.images.clone()))
     })
     .await?;
+    let token = imports.insert(prepared)?;
     let lookup = source.clone();
     let existing = commands::run(library.inner().clone(), move |service| {
         service.source_copy(&lookup.provider_id, &lookup.external_id)
@@ -156,7 +140,7 @@ pub async fn discogs_retry_cover(
 
 #[tauri::command]
 pub async fn discogs_import(
-    state: tauri::State<'_, DiscogsState>,
+    imports: tauri::State<'_, Imports>,
     library: tauri::State<'_, LibraryState>,
     netease: tauri::State<'_, Arc<crate::netease::NeteaseState>>,
     request: ImportCopyRequest,
@@ -166,25 +150,18 @@ pub async fn discogs_import(
         .netease_album_id
         .map(|id| crate::netease::cached_album(&netease, id))
         .transpose()?;
-    let value = run(state.inner().clone(), move |service| {
-        let prepared = service
-            .imports
-            .get(&request.token)
-            .filter(|value| value.created.elapsed() < MAX_AGE)
-            .ok_or_else(|| AppError::new("expired", "资料已过期，请返回资料页重新查询。"))?;
-        Ok(ImportCopy {
-            supplement,
-            content: if request.existing_edition_id.is_none() {
-                content.unwrap_or_else(|| prepared.content.clone())
-            } else {
-                prepared.content.clone()
-            },
-            request,
-            source: prepared.source.clone(),
-            identifiers: prepared.identifiers.clone(),
-        })
-    })
-    .await?;
+    let prepared = imports.get(&request.token)?;
+    let value = ImportCopy {
+        supplement,
+        content: if request.existing_edition_id.is_none() {
+            content.unwrap_or_else(|| prepared.content.clone())
+        } else {
+            prepared.content.clone()
+        },
+        request,
+        source: prepared.source.clone(),
+        identifiers: prepared.identifiers.clone(),
+    };
     // No network lock is held while the personal collection transaction commits.
     commands::run(library.inner().clone(), move |service| {
         service.import_copy(value)
@@ -194,7 +171,7 @@ pub async fn discogs_import(
 
 #[tauri::command]
 pub async fn discogs_update_edition(
-    state: tauri::State<'_, DiscogsState>,
+    imports: tauri::State<'_, Imports>,
     library: tauri::State<'_, LibraryState>,
     app: tauri::AppHandle,
     request: UpdateEdition,
@@ -206,22 +183,15 @@ pub async fn discogs_update_edition(
     let music_links = music_links
         .map(|selection| selection.resolve(&app))
         .transpose()?;
-    let value = run(state.inner().clone(), move |service| {
-        let prepared = service
-            .imports
-            .get(&token)
-            .filter(|value| value.created.elapsed() < MAX_AGE)
-            .ok_or_else(|| AppError::new("expired", "资料已过期，请重新选择 Discogs 发行。"))?;
-        Ok(ReplaceEditionSource {
-            request,
-            content,
-            video: metadata,
-            music_links,
-            source: prepared.source.clone(),
-            identifiers: prepared.identifiers.clone(),
-        })
-    })
-    .await?;
+    let prepared = imports.get(&token)?;
+    let value = ReplaceEditionSource {
+        request,
+        content,
+        video: metadata,
+        music_links,
+        source: prepared.source.clone(),
+        identifiers: prepared.identifiers.clone(),
+    };
     commands::run(library.inner().clone(), move |service| {
         service.replace_edition_source(value)
     })

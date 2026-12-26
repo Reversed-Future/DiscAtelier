@@ -7,6 +7,7 @@ import { playback } from './gateway';
 import { useVideoSurface } from './useVideoSurface';
 import { usePlayerChrome } from './usePlayerChrome';
 import { useNativeVideoKeys } from './useNativeVideoKeys';
+import { editingText } from './useSpacePause';
 import { useVideoSeek } from './useVideoSeek';
 import { PlayerEpisodes } from './PlayerEpisodes';
 import { usePlayerEpisodes } from './usePlayerEpisodes';
@@ -22,6 +23,9 @@ import { useVideoSubtitles } from './useVideoSubtitles';
 import { AnimatePresence } from 'motion/react';
 import { SwitchPane } from '../ui/SwitchPane';
 import { useVideoAutoplay } from './useVideoAutoplay';
+import { ConcertPanel, type Timeline } from './concert/ConcertPanel';
+import { useConcertLyrics } from './concert/useConcertLyrics';
+import { concertKey } from './concert/timeline';
 
 export function PlayerView({ player }: { player: PlaybackController }) {
   const [fullscreen, setFullscreen] = useState(false);
@@ -29,11 +33,15 @@ export function PlayerView({ player }: { player: PlaybackController }) {
   const [error, setError] = useState('');
   const [enhancing,setEnhancing] = useState(false);
   const [episodesOpen, setEpisodesOpen] = useState(false);
+  const [concertOpen,setConcertOpen] = useState(false);
+  const [timeline,setTimeline] = useState<Timeline>();
+  const [mode,setMode] = useState<{session:string; value:string}>();
+  const session = player.snapshot?.sessionId ?? '';
+  const onMode = useCallback((value:string)=>setMode({session,value}),[session]);
   const [subtitlePanel,setSubtitlePanel]=useState(false);
   const [, refreshCaptions] = useState(0);
   const localVideo = player.snapshot?.source.mediaToken === 'local-video';
   const captionsOn = localVideo && player.active && !closing && !!player.subtitleMemory?.localAI;
-  const subtitles = useVideoSubtitles(player.snapshot, captionsOn);
   const episodes = usePlayerEpisodes(player.snapshot?.source);
   const confirming = player.confirmation.title !== null;
   const auto = useVideoAutoplay(player, episodes, closing || confirming);
@@ -43,9 +51,15 @@ export function PlayerView({ player }: { player: PlaybackController }) {
   const episodesExpanded = episodesOpen && canEpisodes;
   const canEnhance = previewEnhancement && localVideo && controls.active && !closing;
   const enhancementOpen = canEnhance && enhancing;
-  const expanded = episodesExpanded || subtitlePanel || enhancementOpen;
+  const video = controls.active && !closing ? controls.snapshot : null;
+  const timelineKey = video ? concertKey(video) : '';
+  const concertRows = timeline?.key === timelineKey ? timeline.rows : undefined;
+  const smart = useConcertLyrics(video, timelineKey, player.subtitleMemory?.smart ? concertRows : undefined);
+  const subtitles = useVideoSubtitles(player.snapshot, captionsOn, smart);
+  const expanded = episodesExpanded || subtitlePanel || enhancementOpen || (concertOpen && !!video);
   const quick = useRef<HTMLDivElement>(null);
   function toggleEnhancement() {
+    setConcertOpen(false);
     setEpisodesOpen(false);
     setSubtitlePanel(false);
     setEnhancing(value => !value);
@@ -91,9 +105,11 @@ export function PlayerView({ player }: { player: PlaybackController }) {
   useEffect(() => { if (!canEpisodes) setEpisodesOpen(false); }, [canEpisodes]);
   useEffect(() => { if (!controls.active) setEpisodesOpen(false); }, [controls.active]);
   const closeEpisodes = useCallback(() => {
-    const focus = document.querySelector('.caption-toggle[aria-expanded="true"]') ? '.caption-toggle'
+    const focus = document.querySelector('.concert-toggle[aria-expanded="true"]') ? '.concert-toggle'
+      : document.querySelector('.caption-toggle[aria-expanded="true"]') ? '.caption-toggle'
       : document.querySelector('.enhancement-toggle[aria-pressed="true"]') ? '.enhancement-toggle' : '.playback-episodes-toggle';
     setEnhancing(false);
+    setConcertOpen(false);
     setEpisodesOpen(false);
     setSubtitlePanel(false);
     requestAnimationFrame(() => {
@@ -119,9 +135,9 @@ export function PlayerView({ player }: { player: PlaybackController }) {
     return true;
   }
   useNativeVideoKeys(menu && player.active && !closing && !confirming, key => {
+    // The native sampler also sees WebView keystrokes, including text input.
+    if (document.hasFocus()) return;
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
-      // The native sampler also sees keys already handled by WebView2.
-      if (document.hasFocus() || document.querySelector('[popover]:popover-open')) return;
       chrome.wake();
       if (!seek.step(key)) navigate(key);
       return;
@@ -180,36 +196,37 @@ export function PlayerView({ player }: { player: PlaybackController }) {
   }, [menu, player.active, confirming]);
   useEffect(() => {
     if (menu) surface.current?.focus(); else back.current?.focus();
-    const keyboard = (event: KeyboardEvent) => {
-      if (live.current.player.confirmation.title !== null || event.defaultPrevented || document.querySelector('[popover]:popover-open')) return;
+    const shortcuts = (event: KeyboardEvent) => {
       const { player: current } = live.current;
-      const target = event.target as HTMLElement;
+      if (!current.active || live.current.closing || current.confirmation.title !== null ||
+          event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || editingText(event)) return;
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        if (live.current.closing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-            event.isComposing || target.isContentEditable ||
-            target.closest('input:not(.playback-seek), textarea, select, [role="combobox"], .player-episodes-scroller') ||
-            document.querySelector('.playback-seek:active')) return;
-        if (seekStep.current(event.key) || navigate(event.key)) event.preventDefault();
-        return;
-      }
+        if (document.querySelector('.playback-seek:active')) return;
+        if (!seekStep.current(event.key) && !navigate(event.key)) return;
+      } else if (previewEnhancement && event.code === 'KeyI' && current.snapshot?.source.mediaToken === 'local-video') {
+        if (!event.repeat) toggleEnhancement();
+      } else if (event.key === 'f') {
+        if (!event.repeat) void toggleFullscreen();
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const keyboard = (event: KeyboardEvent) => {
+      if (live.current.player.confirmation.title !== null || event.defaultPrevented || event.isComposing ||
+          document.querySelector('[popover]:popover-open')) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         goBack();
-      } else if (!['INPUT', 'TEXTAREA'].includes(target.tagName)) {
-        if (target.closest('.player-picture') && navigate(event.key)) {
-          event.preventDefault();
-        } else if (event.code === 'Space' && !target.closest('.enhancement-quick, .enhancement-toggle, .caption-toggle, .autoplay-notice button')) {
-          event.preventDefault(); void current.control({ action: 'pause', paused: !current.snapshot?.paused });
-        } else if (previewEnhancement && event.code === 'KeyI' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat
-          && current.active && current.snapshot?.source.mediaToken === 'local-video' && !live.current.closing) {
-          event.preventDefault(); toggleEnhancement();
-        } else if (event.key === 'f' && !event.ctrlKey && !event.altKey) {
-          event.preventDefault(); void toggleFullscreen();
-        }
+      } else if (event.target instanceof HTMLElement && event.target.closest('.player-picture') && navigate(event.key)) {
+        event.preventDefault();
       }
     };
+    document.addEventListener('keydown', shortcuts, true);
     document.addEventListener('keydown', keyboard);
-    return () => document.removeEventListener('keydown', keyboard);
+    return () => {
+      document.removeEventListener('keydown', shortcuts, true);
+      document.removeEventListener('keydown', keyboard);
+    };
   }, []);
   return <section className="player-view" aria-label="内置播放器" aria-busy={closing} data-closing={closing} data-fullscreen={fullscreen} data-controls={chrome.visible} data-captions={captionsOn} data-episodes={episodesExpanded}>
     <header className="player-header" ref={header} inert={!chrome.visible} data-handoff={auto.switching}>
@@ -224,15 +241,18 @@ export function PlayerView({ player }: { player: PlaybackController }) {
       {!controls.active && <span>{player.snapshot?.phase === 'failed' ? '无法播放' : '已停止'}</span>}
     </div>
     {captionsOn && !covered && player.snapshot && <VideoCaptionOverlay key={player.snapshot.sessionId} snapshot={player.snapshot}
-      {...subtitles} onError={setError}/>}
+      {...subtitles} smart={smart} onError={setError}/>}
     <footer className="player-footer video-footer" ref={footer} inert={!chrome.visible} data-expanded={expanded} data-enhancing={enhancementOpen} data-subtitles={subtitlePanel}>
       <div className="player-episodes-wrap">
         {canEnhance && player.snapshot && <div ref={quick} className="player-drawer" inert={!enhancementOpen}>
-          <EnhancementQuick key={player.snapshot.sessionId} video={player.snapshot} open={enhancementOpen}/>
+          <EnhancementQuick key={player.snapshot.sessionId} video={player.snapshot} open={enhancementOpen} onMode={onMode}/>
         </div>}
+        {video && <ConcertPanel key={timelineKey} s={video} open={concertOpen} close={closeEpisodes}
+          mode={canEnhance && mode?.session===video.sessionId && mode.value==='concert'} publish={setTimeline}
+          seek={seconds=>{seek.cancel(); void player.control({action:'seek',seconds});}}/>}
         {controls.active && !closing && player.snapshot && <DiscSubtitlePanel key={player.snapshot.sessionId}
-          s={player.snapshot} open={subtitlePanel} memory={player.subtitleMemory} localAI={captionsOn} setLocalAI={on=>{
-            if (player.subtitleMemory) player.subtitleMemory.localAI=on;
+          s={player.snapshot} open={subtitlePanel} memory={player.subtitleMemory} localAI={captionsOn} concert={!!concertRows} smart={smart} setLocalAI={(on,automatic=false)=>{
+            if (player.subtitleMemory) Object.assign(player.subtitleMemory,{localAI:on,smart:automatic});
             refreshCaptions(revision => revision + 1);
           }} onError={setError}/>}
 
@@ -241,13 +261,17 @@ export function PlayerView({ player }: { player: PlaybackController }) {
       </div>
       <div className="player-footer-inner" inert={auto.switching}>
         <PlaybackControls player={controls} keyboardSeek={seek} onStop={() => void close(true)} extended showTitle={false} fullscreen={fullscreen} onToggleFullscreen={() => void toggleFullscreen()} onMenu={() => surface.current?.focus()}
-          autoplay={auto}
-          subtitleButton={<button type="button" className="player-icon-button caption-toggle" aria-expanded={subtitlePanel}
+          autoplay={auto} concertMarks={timeline?.key===timelineKey ? timeline.marks : undefined}
+          subtitleButton={<><button type="button" className="player-icon-button concert-toggle" aria-label="演出歌单" title="演出歌单"
+            aria-expanded={concertOpen} disabled={!video || auto.switching} onClick={()=>{
+              setEnhancing(false); setEpisodesOpen(false); setSubtitlePanel(false); setConcertOpen(value=>!value);
+            }}><Icon name="concert"/></button>
+          <button type="button" className="player-icon-button caption-toggle" aria-expanded={subtitlePanel}
             disabled={!player.active || closing || auto.switching} onClick={() => {
-              setEnhancing(false); setEpisodesOpen(false); setSubtitlePanel(value => !value);
-            }}>字幕</button>}
+              setConcertOpen(false); setEnhancing(false); setEpisodesOpen(false); setSubtitlePanel(value => !value);
+            }}>字幕</button></>}
           onToggleEnhancement={canEnhance ? toggleEnhancement : undefined} enhancing={enhancementOpen}
-          navigation="episode" episodesOpen={episodesExpanded} onToggleEpisodes={canEpisodes ? () => {setEnhancing(false);setSubtitlePanel(false);setEpisodesOpen(value => !value)} : undefined}
+          navigation="episode" episodesOpen={episodesExpanded} onToggleEpisodes={canEpisodes ? () => {setConcertOpen(false);setEnhancing(false);setSubtitlePanel(false);setEpisodesOpen(value => !value)} : undefined}
           onPrevious={canEpisodes ? () => playEpisode(episodes.currentIndex - 1, player.snapshot?.sessionId) : undefined}
           onNext={canEpisodes ? () => playEpisode(episodes.currentIndex + 1, player.snapshot?.sessionId) : undefined}
           canPrevious={!!episodes.items[episodes.currentIndex - 1]?.path}

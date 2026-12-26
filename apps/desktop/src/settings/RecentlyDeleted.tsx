@@ -58,7 +58,7 @@ export function RecentlyDeleted({ onBusy, onRecovered }: { onBusy(value: boolean
         <button type="button" className="solid-button" disabled={busy} onClick={() => void change(null)}>确认永久删除</button></div>
     </div>}
     {items?.map(row => <div className="trash-row" key={row.deletionId}>
-      <div><strong>{row.title}</strong>
+      <div><div className="trash-title"><strong>{row.title}</strong><span>{row.categoryLabel}</span></div>
         {[row.editionLabel, row.acquiredAt, row.storageLocation].filter(Boolean).length > 0 && <small>{[row.editionLabel, row.acquiredAt, row.storageLocation].filter(Boolean).join(' · ')}</small>}
         <small>删除于 {date.format(row.deletedAt * 1000)} · 将于 {date.format(row.expiresAt * 1000)} 清理</small>
       </div>
