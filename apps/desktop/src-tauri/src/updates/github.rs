@@ -1,6 +1,6 @@
+use super::channel::UpdateChannel;
 use discatelier_contracts::AppError;
 use reqwest::{header, Client};
-use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;
@@ -25,19 +25,53 @@ pub struct Asset {
 pub fn error(message: &str) -> AppError {
     AppError::new("update", message)
 }
-pub fn version(release: &Release) -> Result<Version, AppError> {
-    if release.draft || release.prerelease {
-        return Err(error("该发行版尚未正式发布。"));
+const PAGES: std::ops::RangeInclusive<u8> = 1..=10;
+fn releases_url(page: u8) -> String {
+    format!("https://api.github.com/repos/Reversed-Future/DiscAtelier/releases?per_page=100&page={page}")
+}
+
+fn newest(releases: impl IntoIterator<Item = Release>) -> Option<Release> {
+    releases
+        .into_iter()
+        .filter_map(|release| {
+            let version = UpdateChannel::Beta.version(&release).ok()?;
+            Some((version, release))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, release)| release)
+}
+
+pub async fn latest(
+    client: &Client,
+    token: Option<&str>,
+    channel: UpdateChannel,
+) -> Result<Release, AppError> {
+    if channel == UpdateChannel::Stable {
+        let release =
+            serde_json::from_slice(&read(client, LATEST, token, 2 * 1024 * 1024, |_, _| {}).await?)
+                .map_err(|_| error("GitHub 发行信息无效。"))?;
+        channel.version(&release)?;
+        return Ok(release);
     }
-    let version = release
-        .tag_name
-        .strip_prefix('v')
-        .ok_or_else(|| error("发行版本格式无效。"))?;
-    let parsed = Version::parse(version).map_err(|_| error("发行版本格式无效。"))?;
-    if !parsed.pre.is_empty() {
-        return Err(error("不安装预发行版本。"));
+    let mut best = None;
+    for page in PAGES {
+        let data = read(
+            client,
+            &releases_url(page),
+            token,
+            16 * 1024 * 1024,
+            |_, _| {},
+        )
+        .await?;
+        let entries: Vec<Release> =
+            serde_json::from_slice(&data).map_err(|_| error("GitHub 发行列表无效。"))?;
+        let last = entries.len() < 100;
+        best = newest(entries.into_iter().chain(best));
+        if last {
+            break;
+        }
     }
-    Ok(parsed)
+    best.ok_or_else(|| error("没有找到已发布的正式版或 Beta 版。"))
 }
 pub fn asset<'a>(release: &'a Release, name: &str, limit: u64) -> Result<&'a Asset, AppError> {
     let mut matches = release.assets.iter().filter(|asset| asset.name == name);
@@ -58,8 +92,12 @@ fn valid_asset_url(url: &str) -> bool {
     url.strip_prefix(ASSETS)
         .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
 }
-pub fn validate_manifest(release: &Release, manifest: &Value) -> Result<u64, AppError> {
-    let version = version(release)?.to_string();
+pub fn validate_manifest(
+    release: &Release,
+    manifest: &Value,
+    channel: UpdateChannel,
+) -> Result<u64, AppError> {
+    let version = channel.version(release)?.to_string();
     if manifest.get("version").and_then(Value::as_str) != Some(version.as_str()) {
         return Err(error("更新清单与发行版本不一致。"));
     }
@@ -96,21 +134,24 @@ pub async fn read(
     limit: u64,
     mut progress: impl FnMut(u64, Option<u64>),
 ) -> Result<Vec<u8>, AppError> {
-    if url != LATEST && !valid_asset_url(url) {
+    let metadata = url == LATEST || PAGES.into_iter().any(|page| url == releases_url(page));
+    if !metadata && !valid_asset_url(url) {
         return Err(error("更新地址不属于此仓库。"));
     }
-    let accept = if url == LATEST {
+    let accept = if metadata {
         "application/vnd.github+json"
     } else {
         "application/octet-stream"
     };
     let mut request = client
         .get(url)
-        .timeout(Duration::from_secs(if limit <= 2 * 1024 * 1024 {
-            30
-        } else {
-            300
-        }))
+        .timeout(Duration::from_secs(
+            if metadata || limit <= 2 * 1024 * 1024 {
+                30
+            } else {
+                300
+            },
+        ))
         .header(header::ACCEPT, accept);
     if let Some(token) = token {
         request = request.bearer_auth(token);
@@ -159,17 +200,46 @@ mod tests {
         serde_json::json!({"version":"0.1.4","platforms":{"windows-x86_64":{"url":format!("{ASSETS}123"),"signature":"test-signature"}}})
     }
     #[test]
+    fn beta_checks_select_highest_eligible_version_and_bind_its_assets() {
+        let mut beta = release();
+        beta.tag_name = "v0.1.4-beta.10".into();
+        beta.prerelease = true;
+        beta.assets[0].name = "DiscAtelier_0.1.4-beta.10_x64-setup.exe".into();
+        let mut older = beta.clone();
+        older.tag_name = "v0.1.4-beta.2".into();
+        let mut draft = release();
+        draft.draft = true;
+        assert_eq!(
+            newest([draft, beta.clone(), older]).unwrap().tag_name,
+            beta.tag_name
+        );
+        assert_eq!(
+            newest([release(), beta.clone()]).unwrap().tag_name,
+            release().tag_name
+        );
+        let mut info = manifest();
+        info["version"] = "0.1.4-beta.10".into();
+        assert_eq!(
+            validate_manifest(&beta, &info, UpdateChannel::Beta).unwrap(),
+            42
+        );
+        assert!(validate_manifest(&beta, &info, UpdateChannel::Stable).is_err());
+    }
+    #[test]
     fn binds_manifest_to_exact_release_asset() {
-        assert_eq!(validate_manifest(&release(), &manifest()).unwrap(), 42);
+        assert_eq!(
+            validate_manifest(&release(), &manifest(), UpdateChannel::Stable).unwrap(),
+            42
+        );
         let mut m = manifest();
         m["version"] = "0.1.5".into();
-        assert!(validate_manifest(&release(), &m).is_err());
+        assert!(validate_manifest(&release(), &m, UpdateChannel::Stable).is_err());
         m = manifest();
         m["platforms"]["windows-x86_64"]["url"] = format!("{ASSETS}124").into();
-        assert!(validate_manifest(&release(), &m).is_err());
+        assert!(validate_manifest(&release(), &m, UpdateChannel::Stable).is_err());
         m = manifest();
         m["platforms"]["windows-x86_64"]["signature"] = "".into();
-        assert!(validate_manifest(&release(), &m).is_err());
+        assert!(validate_manifest(&release(), &m, UpdateChannel::Stable).is_err());
     }
     #[test]
     fn refuses_foreign_or_ambiguous_assets() {
@@ -184,18 +254,18 @@ mod tests {
             size: 42,
             state: "uploaded".into(),
         });
-        assert!(validate_manifest(&r, &manifest()).is_err());
+        assert!(validate_manifest(&r, &manifest(), UpdateChannel::Stable).is_err());
     }
     #[test]
     fn refuses_unpublished_or_oversized_packages() {
         let mut r = release();
         r.draft = true;
-        assert!(version(&r).is_err());
+        assert!(UpdateChannel::Stable.version(&r).is_err());
         r.draft = false;
         r.prerelease = true;
-        assert!(version(&r).is_err());
+        assert!(UpdateChannel::Stable.version(&r).is_err());
         r.prerelease = false;
         r.assets[0].size = MAX_PACKAGE + 1;
-        assert!(validate_manifest(&r, &manifest()).is_err());
+        assert!(validate_manifest(&r, &manifest(), UpdateChannel::Stable).is_err());
     }
 }

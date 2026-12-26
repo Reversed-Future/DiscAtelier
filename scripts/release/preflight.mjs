@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { releaseVersion } from './channels.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const files = [...new Set(execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
@@ -27,6 +28,7 @@ for (const file of files) {
 }
 const readJson = path => JSON.parse(readFileSync(join(root, path), 'utf8'));
 const version = readJson('package.json').version;
+releaseVersion(version);
 for (const path of ['package-lock.json', 'apps/desktop/package.json', 'apps/desktop/src-tauri/tauri.conf.json']) {
   if (readJson(path).version !== version) issues.push({ file: path, rule: 'Release version mismatch' });
 }

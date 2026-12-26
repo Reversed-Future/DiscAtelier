@@ -534,6 +534,98 @@ fn enrich_old_details_preserves_track_order_and_survives_restore() {
 }
 
 #[test]
+fn detaching_release_preserves_music_and_frees_only_the_original_binding() {
+    for (provider, external) in [
+        ("discogs", "249504"),
+        ("musicbrainz", "89ee79ea-07c6-464f-ba30-180f025c8e51"),
+    ] {
+        let dir = directory();
+        let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+        let mut release = import_with_music();
+        release.source.provider_id = provider.into();
+        release.source.external_id = external.into();
+        release.content = contents();
+        let id = service.import_copy(release.clone()).unwrap();
+        let first = service.source_copy(provider, external).unwrap().unwrap();
+        let mut edit = UpdateEdition {
+            request_id: Uuid::new_v4().to_string(),
+            edition_id: first.edition_id.clone(),
+            expected_revision: first.edition_revision,
+            edition: first.edition.clone(),
+            purchases: vec![],
+            disc_faces: None,
+            cover: CoverChange::Keep,
+            model: ModelChange::Keep,
+        };
+        edit.edition.title = "Related CD".into();
+        edit.edition.tags = vec!["Live".into()];
+        let mut wrong = release.source.clone();
+        wrong.external_id = "different".into();
+        assert_eq!(
+            service
+                .save_edition_draft(edit.clone(), None, None, Some(wrong))
+                .unwrap_err()
+                .code,
+            "conflict"
+        );
+        let unchanged = service.source_copy(provider, external).unwrap().unwrap();
+        assert_eq!(unchanged.edition.title, first.edition.title);
+        assert_eq!(unchanged.edition_revision, first.edition_revision);
+        let mut expected = release.content.clone();
+        let changed = if provider == "musicbrainz" {
+            expected.tracks[0].title = "Edited track".into();
+            Some(expected.clone())
+        } else {
+            None
+        };
+        for _ in 0..2 {
+            service
+                .save_edition_draft(edit.clone(), changed.clone(), None, first.source.clone())
+                .unwrap();
+        }
+        assert!(service
+            .save_edition_draft(edit.clone(), changed, None, None)
+            .is_err());
+        assert!(service.source_copy(provider, external).unwrap().is_none());
+        assert!(service.list(query("bB-02")).unwrap().copies.is_empty());
+        assert!(service
+            .complete_content(&first.edition_id, &release.source, &contents())
+            .is_err());
+        drop(service);
+        let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
+        let saved = service.list(query("Ab-01")).unwrap().copies.remove(0);
+        assert!(saved.source.is_none());
+        assert_eq!(saved.id, id);
+        assert_eq!(saved.edition_id, first.edition_id);
+        assert_eq!(saved.edition_revision, first.edition_revision + 1);
+        assert_eq!(
+            serde_json::to_value(saved.copy).unwrap(),
+            serde_json::to_value(first.copy).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(saved.edition).unwrap(),
+            serde_json::to_value(edit.edition).unwrap()
+        );
+        let content = service.edition_content(&first.edition_id).unwrap().unwrap();
+        assert_eq!(
+            serde_json::to_value(content).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
+        assert_eq!(
+            service.music_albums(&first.edition_id).unwrap()[0]
+                .album
+                .album_id,
+            42
+        );
+        release.request.request_id = Uuid::new_v4().to_string();
+        assert_ne!(service.import_copy(release).unwrap(), id);
+        let fresh = service.source_copy(provider, external).unwrap().unwrap();
+        assert_ne!(fresh.edition_id, first.edition_id);
+        assert_eq!(service.list(query("")).unwrap().copies.len(), 2);
+    }
+}
+
+#[test]
 fn replacing_discogs_source_is_atomic_and_preserves_collection_and_supplements() {
     let dir = directory();
     let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
@@ -718,18 +810,50 @@ fn creation_keeps_physical_drafts_with_their_disc_index() {
     let dir = directory();
     let mut service = LibraryService::new(SqliteLibrary::open(&dir).unwrap());
     let mut input = request();
-    let image = format!("data:image/png;base64,{}", STANDARD.encode(include_bytes!(
-        "../../../apps/desktop/src-tauri/icons/32x32.png"
-    )));
-    input.request.physical = Some(serde_json::from_value(serde_json::json!({
-        "discFaces":[null,{"action":"replace","dataUrl":image}],
-        "accessories":[{"id":uuid::Uuid::new_v4().to_string(),"photos":[{"dataUrl":image}],
-            "details":{"condition":"","notes":"","record":{"type":"accessory","kind":"card",
-                "name":"","expected":1,"quantity":1,"state":"complete","shared":false}}}]
-    })).unwrap());
+    let image = format!(
+        "data:image/png;base64,{}",
+        STANDARD.encode(include_bytes!(
+            "../../../apps/desktop/src-tauri/icons/32x32.png"
+        ))
+    );
+    input.request.cover = Some(image.clone());
+    input.request.physical = Some(
+        serde_json::from_value(serde_json::json!({
+            "discFaces":[null,{"action":"replace","dataUrl":image}],
+            "accessories":[{"id":uuid::Uuid::new_v4().to_string(),"photos":[{"dataUrl":image}],
+                "details":{"condition":"","notes":"","record":{"type":"accessory","kind":"card",
+                    "name":"","expected":1,"quantity":1,"state":"complete","shared":false}}}]
+        }))
+        .unwrap(),
+    );
     service.import_copy(input).unwrap();
     let item = service.list(query("")).unwrap().copies.remove(0);
     assert_eq!(item.disc_assets.len(), 1);
     assert_eq!(item.disc_assets[0].disc_index, 2);
-    assert!(service.archive(&item.id).unwrap().entries[0].photos[0].asset_id.is_some());
+    let photo = service.archive(&item.id).unwrap().entries[0].photos[0]
+        .asset_id
+        .clone()
+        .unwrap();
+    let edit = UpdateEdition {
+        request_id: Uuid::new_v4().to_string(),
+        edition_id: item.edition_id.clone(),
+        expected_revision: item.edition_revision,
+        edition: item.edition,
+        purchases: vec![],
+        disc_faces: None,
+        cover: CoverChange::Keep,
+        model: ModelChange::Keep,
+    };
+    service
+        .save_edition_draft(edit, None, None, item.source)
+        .unwrap();
+    let saved = service.list(query("")).unwrap().copies.remove(0);
+    assert!(saved.source.is_none());
+    assert_eq!(saved.cover_asset_id, item.cover_asset_id);
+    assert_eq!(saved.disc_assets[0].disc_index, 2);
+    assert_eq!(saved.disc_assets[0].asset_id, item.disc_assets[0].asset_id);
+    assert_eq!(
+        service.archive(&item.id).unwrap().entries[0].photos[0].asset_id,
+        Some(photo)
+    );
 }

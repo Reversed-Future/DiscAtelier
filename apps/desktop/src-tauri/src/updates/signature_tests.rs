@@ -33,6 +33,11 @@ fn signed_payload_passes_but_corruption_and_wrong_version_fail() {
         .verify(include_bytes!("fixtures/payload.txt"))
         .is_ok());
     assert!(update.verify(b"changed payload").is_err());
+    let beta = updater
+        .restore_update(manifest("0.1.4-beta.1"))
+        .unwrap()
+        .unwrap();
+    assert!(beta.verify(include_bytes!("fixtures/payload.txt")).is_err());
     let mislabeled = updater.restore_update(manifest("0.1.5")).unwrap().unwrap();
     assert!(mislabeled
         .verify(include_bytes!("fixtures/payload.txt"))
@@ -57,6 +62,7 @@ fn cached_download_roundtrips_and_damaged_payload_fails_verification() {
     }))
     .unwrap();
     let receipt = super::cache::Receipt {
+        channel: super::UpdateChannel::Stable,
         release,
         manifest: metadata,
         compact: false,
@@ -64,8 +70,12 @@ fn cached_download_roundtrips_and_damaged_payload_fails_verification() {
     for (bytes, valid) in [(payload.as_slice(), true), (b"bad".as_slice(), false)] {
         super::cache::save(&path, &receipt, bytes).unwrap();
         let (restored, file, size) = super::cache::header(&path).unwrap();
-        let expected =
-            super::github::validate_manifest(&restored.release, &restored.manifest).unwrap();
+        let expected = super::github::validate_manifest(
+            &restored.release,
+            &restored.manifest,
+            restored.channel,
+        )
+        .unwrap();
         let update = updater()
             .restore_update(restored.manifest)
             .unwrap()
@@ -97,18 +107,14 @@ fn verify_published_release() {
     let token = token.as_deref();
     tauri::async_runtime::block_on(async {
         let client = super::github::client().unwrap();
-        let release: super::github::Release = serde_json::from_slice(
-            &super::github::read(
-                &client,
-                super::github::LATEST,
-                token,
-                2 * 1024 * 1024,
-                |_, _| {},
-            )
+        let channel = if env!("CARGO_PKG_VERSION_PRE").is_empty() {
+            super::UpdateChannel::Stable
+        } else {
+            super::UpdateChannel::Beta
+        };
+        let release = super::github::latest(&client, token, channel)
             .await
-            .unwrap(),
-        )
-        .unwrap();
+            .unwrap();
         assert_eq!(release.tag_name, format!("v{}", env!("CARGO_PKG_VERSION")));
         let asset = super::github::asset(&release, "latest.json", 256 * 1024).unwrap();
         let manifest = serde_json::from_slice(
@@ -117,7 +123,7 @@ fn verify_published_release() {
                 .unwrap(),
         )
         .unwrap();
-        let expected_size = super::github::validate_manifest(&release, &manifest).unwrap();
+        let expected_size = super::github::validate_manifest(&release, &manifest, channel).unwrap();
         let update = updater().restore_update(manifest).unwrap().unwrap();
         let bytes = super::github::read(
             &client,

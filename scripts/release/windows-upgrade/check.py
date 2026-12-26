@@ -112,7 +112,14 @@ with sqlite3.connect(library) as db:
     """)
 db.close()
 before = snapshot()
-assert len(before[0]) == {"0.9.1": 27, "0.9.2": 28}.get(origins[-1], 22)
+origin_core = tuple(map(int, origins[0].split("-", 1)[0].split(".")))
+if origin_core <= (0, 9, 3):
+    assert len(before[0]) == {"0.9.1": 27, "0.9.2": 28, "0.9.3": 28}.get(origins[-1], 22)
+else:
+    scripts = sorted(Path("crates/storage-sqlite/migrations").glob("*.sql"))
+    assert 28 <= len(before[0]) <= len(scripts)
+    for script, (number, checksum) in zip(scripts[28:], before[0][28:]):
+        assert number == int(script.name.split("_")[0]) and checksum == hashlib.sha256(script.read_bytes()).hexdigest()
 print("Original migration 22:", before[0][21], flush=True)
 launch(app, "collection")
 if len(origins) == 2:
@@ -120,16 +127,17 @@ if len(origins) == 2:
     launch(app, "migration-error")
     assert snapshot() == before
 if target:
-    verify_reuse = package == "update" and origins in (["0.7.1"], ["0.8.0"], ["0.8.1"], ["0.8.2"], ["0.9.1"], ["0.9.2"])
+    target_core = tuple(map(int, target.split("-", 1)[0].split(".")))
+    verify_reuse = package == "update" and origin_core >= (0, 7, 1)
     if verify_reuse:
         check_components(app.parent)
     assert install(target, package) == app
     if verify_reuse:
         check_components(app.parent)
-    if tuple(map(int, target.split("."))) >= (0, 8, 1):
+    if target_core >= (0, 8, 1):
         plugin = app.parent / "vlc/plugins/stream_filter/libatelier_playlist_seek_plugin.dll"
         print("Installed VLC playlist filter SHA256", hashlib.sha256(plugin.read_bytes()).hexdigest(), flush=True)
-    if tuple(map(int, target.split("."))) >= (0, 8, 0):
+    if target_core >= (0, 8, 0):
         runtime = app.parent / "whisper"
         for backend in ("cpu", "vulkan"):
             assert (runtime / f"atelier-speech-{backend}.exe").stat().st_size > 0
@@ -140,7 +148,7 @@ if target:
                                 capture_output=True, check=True, timeout=30)
         assert result.stdout.splitlines()[1].startswith(b"speech:")
         print("Verified speech workers and Silero on bundled sample", flush=True)
-    if tuple(map(int, target.split("."))) > (0, 7, 1):
+    if target_core > (0, 7, 1):
         models = app.parent / "bundled-models" / "rife-v4.6"
         for filename, digest in {
             "flownet.param": "724569596bcd1e7b9fa50455c604777ebed99746d2ef40aa86e31b5725f1053c",
@@ -149,7 +157,7 @@ if target:
             assert hashlib.sha256((models / filename).read_bytes()).hexdigest() == digest, filename
         print("Bundled RIFE v4.6 verified", package, flush=True)
     expected = list(before[0])
-    if tuple(map(int, target.split("."))) > (0, 8, 2):
+    if target_core > (0, 8, 2):
         scripts = sorted(Path("crates/storage-sqlite/migrations").glob("*.sql"))
         for script in scripts[len(expected):]:
             version = int(script.name.split("_")[0])

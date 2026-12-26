@@ -2,13 +2,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { checkRelease } from './channels.mjs';
 
 // Stream authenticated assets to a hash; do not leave extra installer copies.
 const [responsePath, installerPath] = process.argv.slice(2);
 if (!responsePath || !installerPath) throw new Error('Usage: verify-assets.mjs <release-response.json> <installer.exe>');
 const release = JSON.parse(readFileSync(responsePath, 'utf8').replace(/^\uFEFF/, ''));
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
-if (release.tag_name !== `v${version}` || release.prerelease) throw new Error('Unexpected release');
+checkRelease(release, version);
 const directory = `artifacts/release/${version}`;
 const latest = JSON.parse(readFileSync(join(directory, 'latest.json')));
 const compact = join(dirname(installerPath), `DiscAtelier_${version}_x64-update.exe`);

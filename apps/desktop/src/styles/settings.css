@@ -137,7 +137,10 @@
 .settings-disclosure[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
 .settings-disclosure > div { min-height: 0; overflow: hidden; }
 .settings-disclosure form { padding-bottom: 6px; }
-.update-release { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.update-release-stack { height: 0; }
+.update-release-stack > div[inert] { pointer-events: none; }
+.update-release { border-top: 1px solid var(--line); padding-top: 10px; }
+.update-release .update-notes { max-height: 32vh; overflow-y: auto; }
 .update-notes { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.8; color: var(--muted); }
 .update-footer { display: flex; align-items: center; justify-content: flex-end; gap: 20px; padding-top: 16px; }
 .update-footer .setting-hint { margin-right: auto; }

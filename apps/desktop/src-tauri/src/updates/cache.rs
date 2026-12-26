@@ -11,6 +11,8 @@ use tempfile::NamedTempFile;
 
 #[derive(Serialize, Deserialize)]
 pub struct Receipt {
+    #[serde(default)]
+    pub channel: super::channel::UpdateChannel,
     pub release: github::Release,
     pub manifest: Value,
     pub compact: bool,

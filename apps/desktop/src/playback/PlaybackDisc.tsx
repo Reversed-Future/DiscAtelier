@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { LibraryCopy } from '../library/types';
 import { useStaticArtwork } from '../library/useStaticArtwork';
 import { reduced } from '../ui/motion';
+import { downloadActions } from '../library/imageExport';
+import { setContextActions } from '../ui/contextActions';
 import { discArtwork } from './discArtwork';
 import './discMaterial.css';
 
@@ -59,7 +61,13 @@ export function PlaybackDisc({ copy, pending = false, discKey, rotor }: {
   const { host, layers } = useDiscLayers(pending || face.loading || cover.loading, id, face.url || cover.url, !!face.url);
   const image = layers[0];
 
-  return <div ref={host} className={`audio-disc${image?.url ? ' has-artwork' : ''}${image?.face ? ' has-disc-artwork' : ''}${!image ? ' is-loading' : ''}`} aria-hidden="true">
+  return <div ref={host} onContextMenu={e => {
+    if (image?.face && faceId && image.id === id && copy) {
+      const number = copy.discAssets?.find(row => row.assetId === faceId)?.discIndex;
+      const title = [number && 'Disc ' + number, copy.edition.title].filter(Boolean).join(' · ');
+      setContextActions(e, downloadActions('disc', title, { assetId: faceId }));
+    }
+  }} className={`audio-disc${image?.url ? ' has-artwork' : ''}${image?.face ? ' has-disc-artwork' : ''}${!image ? ' is-loading' : ''}`} aria-hidden="true">
     <div className="audio-disc-spin" ref={rotor}>
       {layers.map(layer => <div key={layer.id} className={`audio-disc-layer${layer.face ? ' printed' : ''}${!layer.url ? ' blank' : ''}`}>
         {layer.url && <img className="audio-disc-artwork" src={layer.url} alt="" draggable={false}/>}

@@ -3,11 +3,19 @@ use crate::{
     writes::{receipt, save_receipt},
 };
 use discatelier_contracts::{
-    AppError, CoverChange, EditionContent, EditionMusicEdits, ModelChange, UpdateEdition,
+    AppError, CoverChange, EditionContent, EditionMusicEdits, EditionSource, ModelChange,
+    ReplaceEditionSource, UpdateEdition,
 };
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
+
+#[derive(Clone, Copy)]
+enum SourceChange<'a> {
+    Keep,
+    Detach(&'a EditionSource),
+    Replace(&'a ReplaceEditionSource),
+}
 
 pub fn update(
     connection: &mut Connection,
@@ -15,6 +23,7 @@ pub fn update(
     prepared: &crate::models::prepared::PreparedModels,
     content: Option<&EditionContent>,
     music_links: Option<&EditionMusicEdits>,
+    detach_source: Option<&EditionSource>,
 ) -> Result<String, AppError> {
     update_draft(
         connection,
@@ -22,7 +31,7 @@ pub fn update(
         prepared,
         None,
         content,
-        None,
+        detach_source.map_or(SourceChange::Keep, SourceChange::Detach),
         music_links,
     )
 }
@@ -33,7 +42,15 @@ pub fn update_with_video(
     video: Option<&discatelier_contracts::VideoMetadata>,
     content: Option<&discatelier_contracts::EditionContent>,
 ) -> Result<String, AppError> {
-    update_draft(connection, request, prepared, video, content, None, None)
+    update_draft(
+        connection,
+        request,
+        prepared,
+        video,
+        content,
+        SourceChange::Keep,
+        None,
+    )
 }
 pub fn replace_source(
     connection: &mut Connection,
@@ -46,7 +63,7 @@ pub fn replace_source(
         prepared,
         value.video.as_ref(),
         Some(&value.content),
-        Some(value),
+        SourceChange::Replace(value),
         value.music_links.as_ref(),
     )
 }
@@ -56,7 +73,7 @@ fn update_draft(
     prepared: &crate::models::prepared::PreparedModels,
     video: Option<&discatelier_contracts::VideoMetadata>,
     content: Option<&discatelier_contracts::EditionContent>,
-    source: Option<&discatelier_contracts::ReplaceEditionSource>,
+    source: SourceChange<'_>,
     music_links: Option<&EditionMusicEdits>,
 ) -> Result<String, AppError> {
     let _total = crate::profiling::Span::new("edition.total");
@@ -65,8 +82,16 @@ fn update_draft(
             Ok(format!(
                 "edition:{:x}",
                 Sha256::digest(
-                    if let Some(source) = source {
+                    if let SourceChange::Replace(source) = source {
                         serde_json::to_vec(&("replace_source", source))
+                    } else if let SourceChange::Detach(expected) = source {
+                        serde_json::to_vec(&(
+                            "detach_source",
+                            request,
+                            expected,
+                            content,
+                            music_links,
+                        ))
                     } else if let Some(edits) = music_links {
                         serde_json::to_vec(&(request, "music_links", content, edits))
                     } else if video.is_some() && content.is_some() {
@@ -177,8 +202,12 @@ fn update_draft(
     if let Some(value) = video {
         crate::video::save(&transaction, &request.edition_id, value)?;
     }
-    if let Some(value) = source {
-        crate::source_replacement::save(&transaction, value)?;
+    match source {
+        SourceChange::Keep => {}
+        SourceChange::Replace(value) => crate::source_replacement::save(&transaction, value)?,
+        SourceChange::Detach(expected) => {
+            crate::source_replacement::detach(&transaction, &request.edition_id, expected)?;
+        }
     }
     if let Some(edits) = music_links {
         crate::edition_music_links::apply(&transaction, &request.edition_id, edits)?;

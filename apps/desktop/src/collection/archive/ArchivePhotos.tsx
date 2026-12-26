@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { MobileReceive } from '../../mobile/MobileReceive';
 import { errorMessage } from '../../library/gateway';
 import { useStaticArtwork } from '../../library/useStaticArtwork';
+import { downloadActions } from '../../library/imageExport';
+import { setContextActions } from '../../ui/contextActions';
 import { Icon } from '../../ui/Icon';
 import { Modal } from '../../ui/Modal';
 import { presentPhoto, type Photo } from './records';
@@ -21,10 +23,11 @@ async function original(file: File) {
   });
 }
 
-export function PhotoImage({ photo }: { photo: Photo }) {
+export function PhotoImage({ photo, title }: { photo: Photo; title: string }) {
   const saved = useStaticArtwork('cover', photo.assetId);
   const src = photo.dataUrl || saved.url;
-  return src ? <img alt="附件照片" src={src} draggable={false}/> : <small>{saved.failed ? '读取失败' : '…'}</small>;
+  return src ? <img alt="附件照片" src={src} draggable={false}
+    onContextMenu={e => setContextActions(e, downloadActions('attachment', title, photo))}/> : <small>{saved.failed ? '读取失败' : '…'}</small>;
 }
 
 export function PhotoView({ photo, close }: { photo: Photo; close(): void }) {
@@ -33,7 +36,8 @@ export function PhotoView({ photo, close }: { photo: Photo; close(): void }) {
   const [zoom, setZoom] = useState(false);
   return createPortal(<Modal title="附件照片" onClose={close} className="archive-viewer" loading={saved.loading} wide>
     <div className="archive-photo-stage" data-zoom={zoom}>
-      {src ? <button type="button" onClick={() => setZoom(!zoom)} aria-label={zoom ? '适应窗口' : '原始大小'}><img src={src} alt="附件照片"/></button>
+      {src ? <button type="button" onContextMenu={e => setContextActions(e, downloadActions('attachment', '原图', photo))}
+          onClick={() => setZoom(!zoom)} aria-label={zoom ? '适应窗口' : '原始大小'}><img src={src} alt="附件照片"/></button>
         : saved.failed && <p role="alert">无法读取这张照片。</p>}
     </div>
   </Modal>,document.body);
@@ -87,11 +91,11 @@ export function PhotoInput({ photos, display, edit, change, onReading, disabled 
     </div>
     <input type="file" hidden ref={file} multiple accept="image/png,image/jpeg,image/webp" onChange={e => {void read([...(e.target.files ?? [])]); e.target.value='';}}/>
     <div className="archive-strip" ref={strip}>{photos.map((p,i) => <div key={i}>
-      <button type="button" onClick={() => setView(p)} aria-label={'查看附件照片'+(i+1)}><PhotoImage photo={p}/></button>
+      <button type="button" onClick={() => setView(p)} aria-label={'查看附件照片'+(i+1)}><PhotoImage photo={p} title={'原图 ' + (i+1)}/></button>
       <button type="button" aria-label={'移除照片'+(i+1)} disabled={disabled} onClick={() => change(photos.filter((_,j)=>j!==i),i===0?undefined:display,i===0?undefined:edit)}><Icon name="close"/></button>
       <button type="button" className="archive-pick" disabled={disabled} onClick={()=>setAdjust(i)}>{i?'设为展示图':'调整展示图'}</button>
     </div>)}</div>
-    {display && <div className="archive-current"><PhotoImage photo={display}/><span>展示图</span>
+    {display && <div className="archive-current"><PhotoImage photo={display} title="展示图"/><span>展示图</span>
       <button type="button" className="text-button" onClick={()=>change(photos)}>恢复原图</button></div>}
     {!mobile && adjust!==undefined && photos[adjust] && <DisplayEditor photo={photos[adjust]} edit={adjust===0?edit:undefined} close={()=>setAdjust(undefined)}
       apply={(image,recipe)=>{

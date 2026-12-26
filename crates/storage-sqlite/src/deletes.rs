@@ -101,7 +101,8 @@ fn delete_edition(
     }
     let discs: Vec<String> = {
         let mut statement = transaction
-            .prepare("SELECT asset_id FROM edition_discs WHERE edition_id=?1")
+            .prepare("SELECT asset_id FROM edition_discs WHERE edition_id=?1
+                      UNION SELECT source_asset_id FROM edition_discs WHERE edition_id=?1 AND source_asset_id IS NOT NULL")
             .map_err(db_error)?;
         let rows = statement
             .query_map([edition_id], |row| row.get(0))
@@ -122,28 +123,7 @@ fn delete_edition(
             [work_id],
         )
         .map_err(db_error)?;
-    if let Some(id) = cover {
-        transaction
-            .execute(
-                "DELETE FROM assets WHERE id=?1
-            AND NOT EXISTS(SELECT 1 FROM archive_photos WHERE asset_id=?1)
-                 AND NOT EXISTS(SELECT 1 FROM editions WHERE cover_asset_id=?1)
-                 AND NOT EXISTS(SELECT 1 FROM edition_discs WHERE asset_id=?1)",
-                [id],
-            )
-            .map_err(db_error)?;
-    }
-    for id in discs {
-        transaction
-            .execute(
-                "DELETE FROM assets WHERE id=?1
-            AND NOT EXISTS(SELECT 1 FROM archive_photos WHERE asset_id=?1)
-                 AND NOT EXISTS(SELECT 1 FROM edition_discs WHERE asset_id=?1)
-                 AND NOT EXISTS(SELECT 1 FROM editions WHERE cover_asset_id=?1)",
-                [id],
-            )
-            .map_err(db_error)?;
-    }
+    crate::artwork::release(transaction, discs.into_iter().chain(cover.map(String::from)))?;
     if let Some(id) = model {
         transaction
             .execute(

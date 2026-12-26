@@ -430,7 +430,7 @@ fn schema_thirteen_migrates_asset_limit_and_accepts_large_covers() {
         connection
             .pragma_query_value::<i64, _>(None, "user_version", |row| row.get(0))
             .unwrap(),
-        28
+        29
     );
     assert_eq!(
         connection
@@ -622,8 +622,29 @@ fn disc_faces_follow_media_edits_and_restore_atomically() {
     edition.media.push(MediumDraft { carrier_id: "bd".into(), label: "".into() });
     edition.media.push(edition.media[0].clone());
     let face = Some(DiscFace::Replace { data_url: cover() });
+    let original = format!("data:image/png;base64,{}", STANDARD.encode(include_bytes!(
+        "../../../apps/desktop/src-tauri/icons/128x128.png"
+    )));
+    let ring = |radius: f64| std::array::from_fn(|i| {
+        let angle = i as f64 * std::f64::consts::FRAC_PI_4;
+        discatelier_contracts::DiscPoint {
+            x: 64.0 + radius * angle.cos(),
+            y: 64.0 + radius * angle.sin(),
+        }
+    });
+    let edited = DiscFace::Edited {
+        data_url: cover(),
+        original: original.clone(),
+        edit: Box::new(discatelier_contracts::DiscEdit {
+            outer: ring(58.0), inner: ring(12.0),
+            adjust: discatelier_contracts::DiscAdjust {
+                exposure: -4, contrast: 3, saturation: 10, clarity: 40,
+            },
+            rotation: -2.7, trim: 0.3, auto: true,
+        }),
+    };
     let mut request = UpdateEdition {
-        disc_faces: Some(vec![face.clone(), None, face]),
+        disc_faces: Some(vec![face, None, Some(edited)]),
         purchases: Vec::new(),
         request_id: Uuid::new_v4().to_string(),
         edition_id: first.edition_id,
@@ -639,9 +660,12 @@ fn disc_faces_follow_media_edits_and_restore_atomically() {
         copy.disc_assets.iter().map(|row| row.disc_index).collect::<Vec<_>>()
     };
     assert_eq!(indices(&saved), [1, 3]);
+    assert!(saved.disc_assets[0].edit.is_none());
+    let source = saved.disc_assets[1].source_asset_id.clone().unwrap();
+    assert_eq!(service.cover(source.clone()).unwrap(), original);
     let backup = service.backup().unwrap();
     let id = saved.disc_assets[1].asset_id.clone();
-    let keep = Some(DiscFace::Keep { asset_id: id.clone() });
+    let keep = Some(DiscFace::Keep { asset_id: id.clone(), disc_index: Some(3) });
     request.request_id = Uuid::new_v4().to_string();
     request.expected_revision = saved.edition_revision;
     request.edition.media[1].carrier_id = "vinyl".into();
@@ -654,14 +678,22 @@ fn disc_faces_follow_media_edits_and_restore_atomically() {
     service.update_edition(request.clone()).unwrap();
     let moved = service.list(query()).unwrap().copies.remove(0);
     assert_eq!(indices(&moved), [2]);
+    let edit = moved.disc_assets[0].edit.as_ref().unwrap();
+    assert_eq!(edit.rotation, -2.7);
+    assert_eq!(edit.trim, 0.3);
+    assert_eq!(edit.adjust.clarity, 40);
+    assert_eq!(edit.outer[0].x, 122.0);
+    assert_eq!(edit.inner[0].x, 76.0);
     request.expected_revision = moved.edition_revision;
     request.request_id = Uuid::new_v4().to_string();
     request.disc_faces = Some(vec![None, None]);
     service.update_edition(request).unwrap();
     assert!(service.list(query()).unwrap().copies[0].disc_assets.is_empty());
     assert_eq!(service.cover(id).unwrap(), cover());
+    assert!(service.cover(source.clone()).is_err());
     let preview = service.prepare_restore(backup).unwrap();
     service.restore(preview.token).unwrap();
+    assert_eq!(service.cover(source).unwrap(), original);
     assert_eq!(indices(&service.list(query()).unwrap().copies[0]), [1, 3]);
 }
 

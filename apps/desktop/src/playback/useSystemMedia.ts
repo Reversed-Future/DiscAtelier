@@ -3,9 +3,10 @@ import { invoke } from '../invoke';
 import { listen } from '@tauri-apps/api/event';
 import { desktopAvailable, errorMessage } from '../library/gateway';
 import { isActive, type Control, type Snapshot } from './gateway';
+import { nextRepeatMode, type RepeatMode } from './musicQueue';
 import type { MusicQueueController } from './useMusicQueue';
 
-export interface SystemMediaSource { sessionId: string; title: string; artist: string; album: string; coverAssetId?: string; previous?: () => void; next?: () => void; repeat?: 'list' | 'one'; setRepeat?: (mode: 'list' | 'one') => void }
+export interface SystemMediaSource { sessionId: string; title: string; artist: string; album: string; coverAssetId?: string; previous?: () => void; next?: () => void; repeat?: RepeatMode; setRepeat?: (mode: RepeatMode) => void }
 interface MediaCommand { sessionId: string; action: 'play' | 'pause' | 'stop' | 'previous' | 'next' | 'seek'; seconds: number | null }
 interface TaskbarCommand { sessionId: string; action: 'toggle' | 'previous' | 'next' | 'repeat' }
 export function useSystemMedia(snapshot: Snapshot | null, busy: boolean, control: (value: Control) => Promise<boolean>, queue: MusicQueueController) {
@@ -36,8 +37,8 @@ export function useSystemMedia(snapshot: Snapshot | null, busy: boolean, control
       if (!live || !s || state.busy || command.sessionId !== s.sessionId) return;
       if (command.action === 'toggle') void state.control({ action: 'pause', paused: !s.paused });
       else if (command.action === 'repeat') {
-        if (s.source.playlist.startsWith('netease-song:')) state.queue.setMode(state.queue.mode === 'list' ? 'one' : 'list');
-        else if (source.current?.sessionId === s.sessionId) source.current.setRepeat?.(source.current.repeat === 'one' ? 'list' : 'one');
+        if (s.source.playlist.startsWith('netease-song:')) state.queue.setMode(nextRepeatMode(state.queue.mode));
+        else if (source.current?.sessionId === s.sessionId) source.current.setRepeat?.(nextRepeatMode(source.current.repeat ?? 'list'));
       }
       else if (s.source.playlist.startsWith('netease-song:')) state.queue.step(command.action === 'previous' ? -1 : 1);
       else if (source.current?.sessionId === s.sessionId) source.current[command.action]?.();
@@ -62,13 +63,13 @@ export function useSystemMedia(snapshot: Snapshot | null, busy: boolean, control
       album: details?.album || (online ? queue.current?.title || '' : ''),
       previous: online ? !!queue.current : !!details?.previous,
       next: online ? !!queue.current : !!details?.next,
-      repeat: online ? queue.mode === 'one' : details?.repeat === 'one',
+      repeat: online ? queue.mode : details?.repeat ?? null,
       coverAssetId: isActive(snapshot?.phase) ? details?.coverAssetId || null : null,
     } })
       .then(() => { if (mounted.current) setError(''); }).catch(cause => { if (mounted.current) setError(errorMessage(cause)); }).finally(() => {
         pending.current = false;
         if (mounted.current && resync.current) setSyncVersion(value => value + 1);
       });
-  }, [snapshot, busy, enabled, queue.current, syncVersion, source.current?.coverAssetId]);
+  }, [snapshot, busy, enabled, queue.current, queue.mode, syncVersion, source.current?.coverAssetId]);
   return { error, source, refresh: () => setSyncVersion(value => value + 1) };
 }

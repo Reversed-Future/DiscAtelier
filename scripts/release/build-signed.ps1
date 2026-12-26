@@ -37,13 +37,6 @@ try {
         $releaseDir = Join-Path $metadata.target_directory 'release'
         $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
         $arguments = @('scripts/release/compact-installer.mjs', $releaseDir)
-        if (!$PreviousReleaseManifest) {
-            $previousTag = git tag --list 'v*' --sort=-v:refname | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' -and [version]($_.Substring(1)) -lt [version]$version } | Select-Object -First 1
-            if ($previousTag) {
-                $receipt = Join-Path $root "artifacts/release/$($previousTag.Substring(1))/release-manifest.json"
-                if (Test-Path -LiteralPath $receipt) { $PreviousReleaseManifest = $receipt }
-            }
-        }
         if ($PreviousReleaseManifest) { $arguments += $PreviousReleaseManifest }
         node @arguments
         if ($LASTEXITCODE -ne 0) { throw 'Compact installer build failed' }

@@ -13,6 +13,13 @@ use windows::{
 
 #[derive(Default)]
 pub struct State(pub Mutex<Option<Controller>>);
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RepeatMode {
+    List,
+    One,
+    Once,
+}
 #[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Metadata {
@@ -25,7 +32,7 @@ pub struct Metadata {
     #[serde(default)]
     pub playback_busy: bool,
     #[serde(default)]
-    pub repeat: bool,
+    pub repeat: Option<RepeatMode>,
     #[serde(default)]
     pub cover_asset_id: Option<String>,
 }

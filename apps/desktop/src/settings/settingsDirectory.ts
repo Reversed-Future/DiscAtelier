@@ -60,7 +60,7 @@ export const settingsGroups = [
       { id: 'window', label: '窗口与托盘', keywords: '最小化 关闭 退出 开屏 启动 默认 分区 标签 购入状态' },
     ] },
     { id: 'about', label: '更新与关于', icon: 'rotate', sections: [
-      { id: 'app', label: '版本更新', keywords: '检查 下载 安装 忽略' },
+      { id: 'app', label: '版本更新', keywords: '检查 下载 安装 忽略 更新通道 正式版 测试版 Beta' },
       { id: 'credits', label: '致谢', keywords: '第三方 项目 字体' },
     ] },
   ] },

@@ -63,6 +63,23 @@ pub fn save(transaction: &Transaction<'_>, artwork: &Artwork) -> Result<String, 
         .map_err(db_error)?;
     Ok(artwork.id.clone())
 }
+pub(crate) fn release(
+    tx: &Transaction<'_>,
+    ids: impl IntoIterator<Item = String>,
+) -> Result<(), AppError> {
+    for id in ids {
+        tx.execute(
+            "DELETE FROM assets WHERE id=?1
+            AND NOT EXISTS(SELECT 1 FROM archive_photos WHERE asset_id=?1)
+            AND NOT EXISTS(SELECT 1 FROM edition_discs WHERE asset_id=?1 OR source_asset_id=?1)
+            AND NOT EXISTS(SELECT 1 FROM editions WHERE cover_asset_id=?1)",
+            [id],
+        )
+        .map_err(db_error)?;
+    }
+    Ok(())
+}
+
 pub fn read(connection: &Connection, id: &str) -> Result<String, AppError> {
     let asset: Option<(String, Vec<u8>)> = connection
         .query_row(

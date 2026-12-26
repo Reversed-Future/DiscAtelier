@@ -54,19 +54,33 @@ fn read(
         media.entry(id).or_default().push(medium);
     }
     let mut disc_statement = connection
-        .prepare("SELECT edition_id, disc_index, asset_id FROM edition_discs ORDER BY edition_id, disc_index")
+        .prepare("SELECT edition_id, disc_index, asset_id, source_asset_id, edit_json FROM edition_discs ORDER BY edition_id, disc_index")
         .map_err(db_error)?;
     let rows = disc_statement
         .query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
-                DiscAsset { disc_index: row.get(1)?, asset_id: row.get(2)? },
+                DiscAsset {
+                    disc_index: row.get(1)?,
+                    asset_id: row.get(2)?,
+                    source_asset_id: row.get(3)?,
+                    edit: None,
+                },
+                row.get::<_, Option<String>>(4)?,
             ))
         })
         .map_err(db_error)?;
     let mut disc_assets: HashMap<String, Vec<DiscAsset>> = HashMap::new();
     for row in rows {
-        let (id, asset) = row.map_err(db_error)?;
+        let (id, mut asset, json) = row.map_err(db_error)?;
+        if let Some(json) = json {
+            let edit: DiscEdit = serde_json::from_str(&json)
+                .map_err(|_| AppError::new("invalid_disc", "碟面矫正数据无效。"))?;
+            if !edit.valid() {
+                return Err(AppError::new("invalid_disc", "碟面矫正参数超出范围。"));
+            }
+            asset.edit = Some(Box::new(edit));
+        }
         disc_assets.entry(id).or_default().push(asset);
     }
     let mut statement = connection

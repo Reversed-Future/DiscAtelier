@@ -167,6 +167,49 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires bundled VLC and a short silent WAV"]
+    fn final_track_stays_ended() {
+        use discatelier_contracts::{PlaybackPhase, PlaybackSource};
+        use std::{
+            sync::Arc,
+            time::{Duration, Instant},
+        };
+        let location = std::env::var("DISCATELIER_TEST_SILENCE").unwrap();
+        let session = crate::VlcSession::start_with_output(
+            std::env::var_os("DISCATELIER_TEST_VLC").unwrap().into(),
+            0,
+            PlaybackSource {
+                playlist: format!("local:{location}"),
+                media_token: "local-audio".into(),
+                label: "last".into(),
+                mount_point: "test".into(),
+            },
+            None,
+            0.,
+            Arc::new(|_| Ok(())),
+            None,
+            MusicOutput::default(),
+        )
+        .unwrap();
+        let start = Instant::now();
+        let mut playing = false;
+        loop {
+            let s = session.snapshot().unwrap();
+            playing |= s.phase == PlaybackPhase::Playing;
+            if !s.phase.active() {
+                assert!(playing);
+                assert_eq!(s.phase, PlaybackPhase::Ended, "{:?}", s.error);
+                std::thread::sleep(Duration::from_millis(500));
+                let after = session.snapshot().unwrap();
+                assert_eq!(after.session_id, s.session_id);
+                assert_eq!(after.phase, PlaybackPhase::Ended);
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    }
+    #[test]
     #[ignore = "requires bundled VLC, tagged FLAC, silent WAV and a test output"]
     fn real_vlc_music_output() {
         use crate::VlcSession;

@@ -12,7 +12,7 @@ export function LocalWorkDialog({ onAdd, onClose }: { onAdd(work: VideoWork): vo
       posterUrl: '', episodeCount: null, genres: [], people: [], facts: [], characters: [], chapters: [], images: [],
     });
   }
-  return <Modal title="本地新建来源" onClose={onClose} wide className="editor-panel">
+  return <Modal title="本地新建来源" hasChanges={() => !!title} onClose={onClose} wide className="editor-panel">
     <div className="content-editor">
       <p className="setting-hint">建立后可在「作品资料」中补充章节、角色和图片。</p>
       <div className="content-editor-scroll">

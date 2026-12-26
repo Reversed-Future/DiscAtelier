@@ -7,6 +7,8 @@ mod purchase_rate;
 pub use purchase_rate::YenPurchaseRate;
 mod backup_management;
 mod archives;
+mod disc_edit;
+pub use disc_edit::*;
 pub use archives::*;
 mod local_media;
 pub use local_media::*;
@@ -77,8 +79,19 @@ pub enum CoverChange {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 pub enum DiscFace {
-    Keep { #[serde(rename = "assetId")] asset_id: String },
+    Keep {
+        #[serde(rename = "assetId")]
+        asset_id: String,
+        #[serde(default, rename = "discIndex", skip_serializing_if = "Option::is_none")]
+        disc_index: Option<i64>,
+    },
     Replace { #[serde(rename = "dataUrl")] data_url: String },
+    Edited {
+        #[serde(rename = "dataUrl")]
+        data_url: String,
+        original: String,
+        edit: Box<DiscEdit>,
+    },
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -150,6 +163,10 @@ pub struct LibraryQuery {
 pub struct DiscAsset {
     pub disc_index: i64,
     pub asset_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_asset_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<Box<DiscEdit>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

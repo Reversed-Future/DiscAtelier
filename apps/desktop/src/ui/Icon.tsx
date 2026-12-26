@@ -44,6 +44,7 @@ const paths = {
   audio: <><path d="M4 10v4h3l4 3V7l-4 3H4Z"/><path d="M15 9a4 4 0 0 1 0 6M18 7a7 7 0 0 1 0 10"/></>,
   speed: <><path d="M4 16a8 8 0 1 1 16 0"/><path d="m12 16 4-4"/><path d="M4 16h2M18 16h2"/></>,
   eject: <><path d="m5 13 7-9 7 9H5Z"/><path d="M5 18h14"/></>,
+  playListOnce: <><path d="M3 6.5h14M3 17.5h14"/><path d="M16.5 3.5l5 3-5 3zm0 11 5 3-5 3z" fill="currentColor" stroke="none"/></>,
   repeat: <><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></>,
   repeatOne: <><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/><path d="M12 10v5"/></>,
 };

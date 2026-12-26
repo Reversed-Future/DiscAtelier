@@ -1,9 +1,16 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { previousVersion } from './channels.mjs';
 import { resolve, join } from 'node:path';
 
-const [target, previousReceipt] = process.argv.slice(2);
+const [target, explicitReceipt] = process.argv.slice(2);
+function baseline(version) {
+  const tags = execFileSync('git', ['tag', '--list', 'v*'], { encoding: 'utf8' });
+  const prior = previousVersion(version, tags.trim().split(/\r?\n/));
+  const path = prior && join('artifacts/release', prior, 'release-manifest.json');
+  return path && existsSync(path) ? path : undefined;
+}
 if (!target) throw Error('Usage: compact-installer.mjs <release build directory> [previous release-manifest.json]');
 const root = resolve(target);
 const version = JSON.parse(readFileSync('package.json')).version;
@@ -37,6 +44,7 @@ for (const [group, files] of sources) {
   }
   components[group] = hash.digest('hex');
 }
+const previousReceipt = explicitReceipt || baseline(version);
 const previous = previousReceipt && JSON.parse(readFileSync(previousReceipt, 'utf8').replace(/^\uFEFF/, '')).components;
 const requires = Object.fromEntries(Object.entries(components).filter(([group, digest]) => !previous || previous[group] === digest));
 mkdirSync(output, { recursive: true });

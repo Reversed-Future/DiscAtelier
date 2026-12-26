@@ -2,6 +2,10 @@ name: Windows upgrade verification
 on:
   workflow_dispatch:
     inputs:
+      origin:
+        description: Published version to upgrade from (X.Y.Z or X.Y.Z-beta.N)
+        type: string
+        default: '0.9.3'
       target:
         description: Draft version (leave blank to verify the previous installations only)
         required: false
@@ -17,13 +21,13 @@ permissions:
 
 jobs:
   upgrade:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/beta' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner)
     runs-on: windows-2025
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        origin: ${{ fromJSON(inputs.legacy && '["0.6.6","0.7.0","0.6.6-to-0.7.0"]' || '["0.9.2"]') }}
+        origin: ${{ fromJSON(inputs.legacy && '["0.6.6","0.7.0","0.6.6-to-0.7.0"]' || format('[{0}]', toJSON(inputs.origin || '0.9.3'))) }}
         package: [setup, update]
     steps:
       - uses: actions/checkout@v7.0.1

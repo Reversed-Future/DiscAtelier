@@ -1,4 +1,5 @@
 mod cache;
+mod channel;
 mod components;
 mod credentials;
 mod github;
@@ -6,11 +7,12 @@ mod github;
 mod signature_tests;
 
 use crate::{commands::LibraryState, optical::OpticalState, playback::PlaybackState};
+use channel::UpdateChannel;
 use discatelier_contracts::AppError;
 use github::error;
 use serde::Serialize;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
     Mutex,
 };
 use tauri::{ipc::Channel, Manager};
@@ -19,11 +21,14 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 #[derive(Default)]
 pub struct UpdateState {
     busy: AtomicBool,
+    generation: AtomicU64,
+    channel: Mutex<UpdateChannel>,
     initialized: tokio::sync::OnceCell<()>,
     pending: Mutex<Option<Pending>>,
 }
 #[derive(Clone)]
 struct Pending {
+    channel: UpdateChannel,
     full: Update,
     full_size: u64,
     release: github::Release,
@@ -35,8 +40,9 @@ impl Pending {
         app: &tauri::AppHandle,
         release: github::Release,
         manifest: serde_json::Value,
+        channel: UpdateChannel,
     ) -> Result<Self, AppError> {
-        let full_size = github::validate_manifest(&release, &manifest)?;
+        let full_size = github::validate_manifest(&release, &manifest, channel)?;
         let updater = app
             .updater_builder()
             .build()
@@ -58,6 +64,7 @@ impl Pending {
                 Some((info, updater.restore_update(small).ok()??, size))
             });
         Ok(Self {
+            channel,
             full,
             full_size,
             release,
@@ -91,15 +98,25 @@ async fn initialize(app: &tauri::AppHandle, state: &UpdateState) {
         .initialized
         .get_or_init(|| async {
             let app = app.clone();
+            let channel = UpdateChannel::load(
+                cache_path(&app).parent().unwrap(),
+                &app.package_info().version,
+            );
+            if let Ok(mut selected) = state.channel.lock() {
+                *selected = channel;
+            }
             let restored = tauri::async_runtime::spawn_blocking(move || {
                 let path = cache_path(&app);
                 let (receipt, file, size) = cache::header(&path)?;
-                if github::version(&receipt.release).ok()? <= app.package_info().version {
+                if receipt.channel != channel
+                    || !channel.newer(&receipt.release, &app.package_info().version)
+                {
                     drop(file);
                     let _ = std::fs::remove_file(path);
                     return None;
                 }
-                let mut pending = Pending::parse(&app, receipt.release, receipt.manifest).ok()?;
+                let mut pending =
+                    Pending::parse(&app, receipt.release, receipt.manifest, channel).ok()?;
                 let (update, expected) = pending.package(receipt.compact).ok()?;
                 if size == expected
                     && (!receipt.compact || pending.compatible())
@@ -120,10 +137,17 @@ async fn initialize(app: &tauri::AppHandle, state: &UpdateState) {
 }
 struct Operation<'a>(&'a AtomicBool);
 impl UpdateState {
+    fn selected(&self) -> Result<UpdateChannel, AppError> {
+        self.channel
+            .lock()
+            .map(|c| *c)
+            .map_err(|_| error("更新服务不可用。"))
+    }
     fn begin(&self) -> Result<Operation<'_>, AppError> {
         self.busy
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .map_err(|_| error("更新操作正在进行。"))?;
+        self.generation.fetch_add(1, Ordering::AcqRel);
         Ok(Operation(&self.busy))
     }
 }
@@ -136,6 +160,7 @@ impl Drop for Operation<'_> {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateStatus {
     current_version: String,
+    channel: UpdateChannel,
     configured: bool,
     available: Option<Available>,
 }
@@ -157,11 +182,16 @@ pub async fn update_status(
     state: tauri::State<'_, UpdateState>,
 ) -> Result<UpdateStatus, AppError> {
     initialize(&app, &state).await;
+    let channel = state
+        .channel
+        .lock()
+        .map_err(|_| error("更新服务不可用。"))?;
     let pending = state
         .pending
         .lock()
         .map_err(|_| error("更新服务不可用。"))?;
     Ok(UpdateStatus {
+        channel: *channel,
         current_version: app.package_info().version.to_string(),
         configured: true,
         available: pending.as_ref().map(|p| Available {
@@ -195,50 +225,77 @@ pub fn update_forget_token(state: tauri::State<'_, UpdateState>) -> Result<(), A
     Ok(())
 }
 #[tauri::command]
+pub async fn update_set_channel(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, UpdateState>,
+    channel: UpdateChannel,
+) -> Result<UpdateStatus, AppError> {
+    initialize(&app, &state).await;
+    let _operation = state.begin()?;
+    {
+        let mut selected = state
+            .channel
+            .lock()
+            .map_err(|_| error("更新服务不可用。"))?;
+        if *selected != channel {
+            let mut pending = state
+                .pending
+                .lock()
+                .map_err(|_| error("更新服务不可用。"))?;
+            let path = cache_path(&app);
+            channel.save(path.parent().unwrap())?;
+            *selected = channel;
+            *pending = None;
+            // The receipt also records its channel, even if the cache file is locked.
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    update_status(app, state.clone()).await
+}
+
+#[tauri::command]
 pub async fn update_check(
     app: tauri::AppHandle,
     state: tauri::State<'_, UpdateState>,
 ) -> Result<UpdateStatus, AppError> {
     initialize(&app, &state).await;
-    let _operation = state.begin()?;
-    if state
-        .pending
-        .lock()
-        .map_err(|_| error("更新服务不可用。"))?
-        .as_ref()
-        .is_some_and(|p| p.ready.is_some())
-    {
+    // Network requests may outlive a channel switch. Downloads and installation
+    // remain exclusive and invalidate any in-flight discovery.
+    let (generation, channel, ready) = {
+        let _operation = state.begin()?;
+        let channel = state.selected()?;
+        let ready = state
+            .pending
+            .lock()
+            .map_err(|_| error("更新服务不可用。"))?
+            .as_ref()
+            .is_some_and(|p| p.ready.is_some());
+        (state.generation.load(Ordering::Acquire), channel, ready)
+    };
+    if ready {
         return update_status(app, state.clone()).await;
     }
     let token = credentials::read()?;
     let client = github::client()?;
-    let release: github::Release = serde_json::from_slice(
-        &github::read(
-            &client,
-            github::LATEST,
-            token.as_deref(),
-            2 * 1024 * 1024,
-            |_, _| {},
-        )
-        .await?,
-    )
-    .map_err(|_| error("GitHub 发行信息无效。"))?;
-    if github::version(&release)? > app.package_info().version {
+    let release = github::latest(&client, token.as_deref(), channel).await?;
+    let next = if channel.newer(&release, &app.package_info().version) {
         let asset = github::asset(&release, "latest.json", 256 * 1024)?;
         let manifest = serde_json::from_slice(
             &github::read(&client, &asset.url, token.as_deref(), asset.size, |_, _| {}).await?,
         )
         .map_err(|_| error("更新清单无效。"))?;
-        let pending = Pending::parse(&app, release, manifest)?;
-        *state
-            .pending
-            .lock()
-            .map_err(|_| error("更新服务不可用。"))? = Some(pending);
+        Some(Pending::parse(&app, release, manifest, channel)?)
     } else {
-        *state
+        None
+    };
+    {
+        let mut pending = state
             .pending
             .lock()
-            .map_err(|_| error("更新服务不可用。"))? = None;
+            .map_err(|_| error("更新服务不可用。"))?;
+        if generation == state.generation.load(Ordering::Acquire) {
+            *pending = next;
+        }
     }
     update_status(app, state.clone()).await
 }
@@ -248,6 +305,7 @@ pub async fn update_download(
     state: tauri::State<'_, UpdateState>,
     on_progress: Channel<Progress>,
 ) -> Result<UpdateStatus, AppError> {
+    initialize(&app, &state).await;
     let _operation = state.begin()?;
     let pending = state
         .pending
@@ -288,6 +346,7 @@ pub async fn update_download(
         .map_err(|_| error("更新签名校验失败，已拒绝安装。"))?;
     let path = cache_path(&app);
     let receipt = cache::Receipt {
+        channel: pending.channel,
         manifest: pending.full.raw_json,
         release: pending.release,
         compact,
@@ -327,15 +386,26 @@ pub async fn update_install(
         .clone()
         .ok_or_else(|| error("请先下载更新。"))?;
     let compact = pending.ready.ok_or_else(|| error("请先下载更新。"))?;
+    if pending.channel != state.selected()?
+        || !pending
+            .channel
+            .newer(&pending.release, &app.package_info().version)
+    {
+        return Err(error("更新通道或版本已变化，请重新检查。"));
+    }
     let path = cache_path(&app);
     let verified = tauri::async_runtime::spawn_blocking(move || {
         if compact && !pending.compatible() {
             return Err(error("本地组件已更改，请重新下载更新。"));
         }
         let (update, expected) = pending.package(compact)?;
-        let (_, file, size) =
+        let (receipt, file, size) =
             cache::header(&path).ok_or_else(|| error("未找到更新文件，请重新下载。"))?;
-        if size != expected {
+        if receipt.channel != pending.channel
+            || receipt.release.tag_name != pending.release.tag_name
+            || receipt.compact != compact
+            || size != expected
+        {
             return Err(error("更新文件不完整，请重新下载。"));
         }
         let bytes = cache::bytes(file, size)?;

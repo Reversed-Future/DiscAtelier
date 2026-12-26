@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '../../invoke';
+import { sameDraft } from '../../ui/draftChanges';
 import { errorMessage } from '../../library/gateway';
 import { fullFrame, validQuad, type Quad } from './corners';
 import { createSurface, type Surface } from './displayMask';
@@ -30,6 +31,7 @@ export function useDisplayPhoto(url:string,edit?:DisplayEdit) {
   const generation=useRef(0);
   const inferred=useRef<{rgb:string;task:Promise<string>}|undefined>(undefined);
   const touched=useRef(!!edit);
+  const baseline=useRef({ correct, ai, corners, dimensions });
   const geometry=correct ? corners : original;
   const request=useMemo(()=>({input,ai,correct,geometry,aspect,valid}),[input,ai,correct,geometry,aspect,valid]);
   const [result,setResult]=useState<{request:typeof request;surface:Surface}>();
@@ -44,7 +46,10 @@ export function useDisplayPhoto(url:string,edit?:DisplayEdit) {
       if(data.task==='error') return setError(data.message);
       if(data.task==='loaded'){
         setInput(data);
-        if(!edit) mark(data.corners || original);
+        if(!edit) {
+          baseline.current.corners = data.corners || original;
+          mark(baseline.current.corners);
+        }
       }
     };
     instance.postMessage({task:'load',url});
@@ -55,6 +60,8 @@ export function useDisplayPhoto(url:string,edit?:DisplayEdit) {
 
   useEffect(()=>{
     if(input && !input.corners && model && !touched.current){
+      baseline.current.correct = false;
+      baseline.current.ai = true;
       setCorrect(false);setAI(true);
     }
   },[input,model]);
@@ -115,6 +122,7 @@ export function useDisplayPhoto(url:string,edit?:DisplayEdit) {
   }
   const ready=!!result && result.request===request && !dragging && valid && !error && !live;
   return {dimensions,setDimensions,valid,input,corners,drag,dragging,live,liveCanvas,
+    hasChanges: () => !sameDraft(baseline.current, { correct, ai, corners, dimensions }),
     correct,ai,mark:(q:Quad)=>{touched.current=true;mark(q);},
     toggleCorrection:()=>{touched.current=true;drag(false);setCorrect(v=>!v);},
     toggleAI:()=>{touched.current=true;drag(false);setAI(v=>!v);},

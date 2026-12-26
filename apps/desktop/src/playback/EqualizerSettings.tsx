@@ -96,7 +96,7 @@ export function EqualizerSettings({ standalone = false }: { standalone?: boolean
     setDraft({ ...draft, enabled: true, activeProfile: 'flat', preamp: 0, bands: EQ_BANDS.map(() => 0) });
   }
   return <section className="equalizer-settings">
-    {standalone && <ContextMenu onError={showToast}/>}
+    {standalone && <ContextMenu onNotice={showToast}/>}
     <div className="setting-row"><span className="loading-anchor">启用均衡器<LoadingIndicator active={busy || (!state && !error)}/></span>
       <div className="equalizer-enable-actions">
         {!standalone && <button type="button" className="player-icon-button" title="在独立窗口调节" aria-label="在独立窗口调节"

@@ -130,12 +130,13 @@ pub async fn library_update_edition(
     request: UpdateEdition,
     content: Option<EditionContent>,
     music_links: Option<crate::edition_music_links::MusicLinkSelection>,
+    detach_source: Option<EditionSource>,
 ) -> Result<String, AppError> {
     let music_links = music_links
         .map(|selection| selection.resolve(&app))
         .transpose()?;
     run(state.inner().clone(), move |service| {
-        service.save_edition_draft(request, content, music_links)
+        service.save_edition_draft(request, content, music_links, detach_source)
     })
     .await
 }

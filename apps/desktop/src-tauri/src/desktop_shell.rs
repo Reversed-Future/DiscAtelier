@@ -1,7 +1,10 @@
 //! Tray presentation and close preferences; never owns a player or a library.
 use discatelier_contracts::AppError;
 use serde::{Deserialize, Serialize};
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 use tauri::{Emitter, Manager};
 
 const FILE: &str = "window-preferences.json";
@@ -29,6 +32,7 @@ pub struct TrayState {
 #[derive(Default)]
 pub struct ShellState {
     tray: Mutex<TrayState>,
+    editor_open: AtomicBool,
 }
 fn error(message: &str) -> AppError {
     AppError::new("window", message)
@@ -83,18 +87,41 @@ pub fn show_main(app: &tauri::AppHandle) -> tauri::Result<()> {
     }
     Ok(())
 }
+#[tauri::command]
+pub fn window_editor_open(window: tauri::WebviewWindow, open: bool) -> Result<(), AppError> {
+    main_only(&window)?;
+    window
+        .state::<ShellState>()
+        .editor_open
+        .store(open, Ordering::Release);
+    Ok(())
+}
+
+fn request_quit(app: &tauri::AppHandle) {
+    if app
+        .state::<ShellState>()
+        .editor_open
+        .load(Ordering::Acquire)
+    {
+        let _ = show_main(app);
+        let _ = app.emit_to("main", "window-close-request", CloseAction::Quit);
+    } else {
+        app.exit(0);
+    }
+}
+
 pub fn request_close(app: &tauri::AppHandle) {
     let Some(main) = app.get_webview_window("main") else {
         return;
     };
     match window_close_preference(main.clone()).unwrap_or(CloseAction::Ask) {
-        CloseAction::Quit => app.exit(0),
+        CloseAction::Quit => request_quit(app),
         CloseAction::Tray => {
             let _ = main.hide();
         }
         CloseAction::Ask => {
             let _ = show_main(app);
-            let _ = main.emit("window-close-request", ());
+            let _ = main.emit("window-close-request", CloseAction::Ask);
         }
     }
 }
@@ -166,7 +193,7 @@ pub fn tray_action(
     session_id: String,
 ) -> Result<(), AppError> {
     match action {
-        TrayAction::Quit => app.exit(0),
+        TrayAction::Quit => request_quit(&app),
         TrayAction::Show | TrayAction::Player | TrayAction::Settings => {
             show_main(&app).map_err(|_| error("无法显示主窗口。"))?;
             app.emit_to("main", "tray-command", TrayCommand { action, session_id })

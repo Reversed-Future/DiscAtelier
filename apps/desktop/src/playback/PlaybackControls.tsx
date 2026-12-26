@@ -1,3 +1,4 @@
+import { repeatModes, type RepeatMode } from './musicQueue';
 import { MusicSource } from './MusicSource';
 import { AutoplayNotice } from './AutoplayNotice';
 import type { useVideoAutoplay } from './useVideoAutoplay';
@@ -87,7 +88,7 @@ export function PlaybackControls({ player, autoplay, concertMarks, subtitleButto
   subtitleButton?: React.ReactNode;
   keyboardSeek?: { position: number | null; cancel(): void };
   player: PlaybackController; onStop?(): void; onMenu?(): void; title?: string | null; extended?: boolean; showVolume?: boolean; showTitle?: boolean; showEqualizer?: boolean; fullscreen?: boolean; onToggleFullscreen?(): void;
-  onPrevious?(): void; onNext?(): void; canPrevious?: boolean; canNext?: boolean; repeat?: 'list' | 'one'; onRepeat?(): void;
+  onPrevious?(): void; onNext?(): void; canPrevious?: boolean; canNext?: boolean; repeat?: RepeatMode; onRepeat?(): void;
   onToggleEnhancement?(): void; enhancing?: boolean;
   navigation?: 'track' | 'episode'; onToggleEpisodes?(): void; episodesOpen?: boolean;
   volumeLayout?: 'horizontal' | 'vertical';
@@ -438,8 +439,10 @@ export function PlaybackControls({ player, autoplay, concertMarks, subtitleButto
         {onToggleFullscreen && <button type="button" className="player-icon-button" aria-label={fullscreen ? '退出全屏' : '全屏'} title={fullscreen ? '退出全屏' : '全屏'}
           disabled={stopping} onClick={onToggleFullscreen}><Icon name={fullscreen ? 'fullscreenExit' : 'fullscreen'}/></button>}
         {equalizerAvailable && <EqualizerQuick onEdit={() => window.dispatchEvent(new CustomEvent('discatelier:open-settings', { detail: 'audio' }))}/>}
-        {onRepeat && <button type="button" className="player-icon-button playback-repeat" aria-label={repeat === 'one' ? '单曲循环，切换为列表循环' : '列表循环，切换为单曲循环'}
-          title={repeat === 'one' ? '单曲循环' : '列表循环'} disabled={stopping} onClick={onRepeat}><Icon name={repeat === 'one' ? 'repeatOne' : 'repeat'}/></button>}
+        {repeat && onRepeat && <button type="button" className="player-icon-button playback-repeat"
+          aria-label={repeatModes[repeat].label + '，切换为' + repeatModes[repeatModes[repeat].next].label}
+          title={repeat === 'once' ? '列表播放 · 播完即停' : repeatModes[repeat].label}
+          disabled={stopping} onClick={onRepeat}><Icon name={repeatModes[repeat].icon}/></button>}
       </div>
     </div>}
     {!music && !player.active && onToggleFullscreen && <div className="playback-actions">

@@ -1,4 +1,5 @@
 import { PlaybackControls } from './PlaybackControls';
+import { nextRepeatMode } from './musicQueue';
 import type { PlaybackController } from './usePlayback';
 
 export function MusicControls({ player }: { player: PlaybackController }) {
@@ -6,5 +7,5 @@ export function MusicControls({ player }: { player: PlaybackController }) {
   return <PlaybackControls player={player} showVolume showEqualizer volumeLayout="vertical"
     onPrevious={() => queue.step(-1)} onNext={() => queue.step(1)}
     canPrevious={!!queue.activeTrack} canNext={!!queue.activeTrack} repeat={queue.mode}
-    onRepeat={() => queue.setMode(queue.mode === 'list' ? 'one' : 'list')}/>;
+    onRepeat={() => queue.setMode(nextRepeatMode(queue.mode))}/>;
 }

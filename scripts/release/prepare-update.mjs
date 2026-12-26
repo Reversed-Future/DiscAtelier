@@ -2,13 +2,15 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { checkRelease } from './channels.mjs';
 
 // Inputs are an exact GitHub Release response and the installer just built.
 const [responsePath, installerPath] = process.argv.slice(2);
 if (!responsePath || !installerPath) throw new Error('Usage: prepare-update.mjs <release-response.json> <installer.exe>');
 const release = JSON.parse(readFileSync(responsePath, 'utf8').replace(/^\uFEFF/, ''));
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
-if (release.tag_name !== `v${version}` || !release.draft) throw new Error('Expected matching draft release');
+checkRelease(release, version);
+if (!release.draft) throw new Error('Expected matching draft release');
 // The first release after a tagged baseline must credit contributions in its public body.
 const previous = execFileSync('git', ['describe', '--tags', '--first-parent', '--abbrev=0', '--match', 'v[0-9]*', `v${version}^`], { encoding: 'utf8' }).trim();
 const notesPath = join('.github', 'release-notes', `after-${previous}.md`);

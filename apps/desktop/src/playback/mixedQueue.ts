@@ -1,4 +1,5 @@
 import type { MusicQueueContext } from '../integrations/gateway';
+import { automaticIndex, type RepeatMode } from './musicQueue.ts';
 import { albumMatches, albumRows, trackLeaves } from '../integrations/albumTracks.ts';
 import { trackKey } from '../integrations/trackMatches.ts';
 import { discPages, isVideoDiscKey, type DiscPage } from '../metadata/discTracks.ts';
@@ -79,14 +80,14 @@ export function adjacent(rows: MusicRow[], key: string, direction: number) {
 }
 
 // Automatic playback and native lookahead must agree, including at repeat boundaries.
-export function automaticNext(rows: MusicRow[], current: MusicRow, repeat: 'list' | 'one', stop: 'off' | 'countdown' | 'track' | 'album') {
+export function automaticNext(rows: MusicRow[], current: MusicRow, repeat: RepeatMode, stop: 'off' | 'countdown' | 'track' | 'album') {
   if (stop === 'track') return;
+  const index = rows.findIndex(row => row.key === current.key);
   if (stop === 'album') {
-    const index = rows.findIndex(row => row.key === current.key);
     const next = index >= 0 ? rows[index + 1] : undefined;
     return next?.editionId === current.editionId && next.copyId === current.copyId ? next : undefined;
   }
-  return repeat === 'one' ? current : adjacent(rows, current.key, 1);
+  return rows[automaticIndex(index, rows.length, repeat)];
 }
 
 export function refreshQueue(prev: { entries: MusicRow[]; custom: boolean }, rows: MusicRow[], selected: MusicRow) {

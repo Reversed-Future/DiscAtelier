@@ -11,6 +11,7 @@ import { isActive, playback, type Control, type HistoryStart, type Snapshot, typ
 import { isAudioFile } from './mixedQueue';
 import { useSleepTimer } from './useSleepTimer';
 import { useMusicQueue } from './useMusicQueue';
+import { automaticIndex } from './musicQueue';
 import { useSystemMedia } from './useSystemMedia';
 import { useDiscRotation } from './useDiscRotation';
 
@@ -117,14 +118,15 @@ export function usePlayback(notify?: (message: string) => void) {
             const medium = drives.find(d => d.mountPoint === value.source.mountPoint && d.medium?.token === value.source.mediaToken)?.medium;
             const index = medium?.playlists.indexOf(value.source.playlist) ?? -1;
             const plan = sleep.planRef.current;
+            const nextIndex = automaticIndex(index, medium?.playlists.length ?? 0, plan.mode === 'album' ? 'once' : cd.modeRef.current);
             if (version === revision.current && !pending.current && (plan.mode === 'track'
               || (plan.mode === 'album' && (!medium || index < 0 || index + 1 >= medium.playlists.length))
               || (plan.mode === 'countdown' && Date.now() >= plan.deadline))) {
               sleep.complete(value.sessionId);
-            } else if (version === revision.current && !pending.current && medium && index >= 0 && index + 1 < medium.playlists.length) {
+            } else if (version === revision.current && !pending.current && medium && nextIndex >= 0) {
               await execute(async () => {
                 revision.current++;
-                const next = await playback.start(value.source.mountPoint, value.source.mediaToken, medium.playlists[index + 1], 0, null, null, { sessionId: value.sessionId });
+                const next = await playback.start(value.source.mountPoint, value.source.mediaToken, medium.playlists[nextIndex], 0, null, null, { sessionId: value.sessionId });
                 if (!stopped) setSnapshot(next);
               });
             }

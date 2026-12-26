@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useDraftChanges } from '../../ui/useEditorGuard';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { useStaticArtwork } from '../../library/useStaticArtwork';
@@ -73,7 +74,9 @@ export function DisplayEditor({photo,edit,close,apply}:{
       void dismiss(()=>apply({assetId:null,dataUrl},recipe));
     } catch(cause){warn((cause as Error).message);}
   }
-  return createPortal(<Modal title="调整展示图" className="display-editor" onClose={close}>{dismiss=><>
+  const retouched = useDraftChanges(strokes);
+  const hasChanges = () => state.hasChanges() || retouched() || pending;
+  return createPortal(<Modal title="调整展示图" hasChanges={hasChanges} className="display-editor" onClose={close}>{dismiss=><>
     <div className="display-tools">
       <div className="mask-modes">
         <button type="button" className="mask-toggle" aria-pressed={correct} disabled={pending}

@@ -1,7 +1,45 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, useReducedMotion } from 'motion/react';
+import { Select } from '../ui/Select';
+import { SwitchPane } from '../ui/SwitchPane';
+import type { UpdateStatus } from './gateway';
 import { invoke } from '../invoke';
 import { errorMessage } from '../library/gateway';
-import { checkUpdates, downloadUpdate, installUpdate, initializeUpdates, useUpdateSession } from './updateSession';
+import { changeUpdateChannel, checkUpdates, downloadUpdate, installUpdate, initializeUpdates, useUpdateSession } from './updateSession';
+
+const channels = [{ id: 'stable', label: '正式版' }, { id: 'beta', label: '测试版 Beta' }];
+
+function ReleaseNotes({ available }: { available: UpdateStatus['available'] }) {
+  const container = useRef<HTMLDivElement>(null);
+  const active = useRef<Animation | null>(null);
+  const reduce = useReducedMotion();
+  useLayoutEffect(() => {
+    const node = container.current!;
+    const body = available && node.querySelector(':scope > div:not([inert]) .update-release');
+    function measure() {
+      const to = body?.getBoundingClientRect().height ?? 0;
+      if (node.style.height === to + 'px' && !reduce) return;
+      const from = node.getBoundingClientRect().height;
+      active.current?.cancel();
+      node.style.height = to + 'px';
+      if (!reduce && from !== to) {
+        active.current = node.animate([{height: from + 'px'}, {height: to + 'px'}], {duration: 150, easing: 'cubic-bezier(.23,1,.32,1)'});
+      }
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (body) observer.observe(body);
+    return () => observer.disconnect();
+  }, [available, reduce]);
+  return <div ref={container} className="pane-stack update-release-stack">
+    <AnimatePresence initial={false}>{available && <SwitchPane key={available.version}>
+      <div className="update-release">
+        <div className="setting-row"><span>新版本 {available.version}</span><span className="setting-hint">{available.ready ? '签名已验证' : ''}</span></div>
+        <div className="update-notes" tabIndex={0}>{available.notes}</div>
+      </div>
+    </SwitchPane>}</AnimatePresence>
+  </div>;
+}
 
 export function UpdateSettings({ onBusy }: { onBusy(value: boolean): void }) {
   const { status, phase, progress, message, error } = useUpdateSession();
@@ -29,11 +67,17 @@ export function UpdateSettings({ onBusy }: { onBusy(value: boolean): void }) {
         onClick={() => { setLinkError(''); void invoke('about_open_project').catch(cause => setLinkError(errorMessage(cause))); }}>打开项目主页</button></div>
     </div>
     <h4 className="settings-subheading">软件更新</h4>
-    <p className="setting-hint">应用启动时会自动检查更新。你也可以随时在这里检查新版本。</p>
-    {available && <div className="update-release">
-      <div className="setting-row"><span>新版本 {available.version}</span><span className="setting-hint">{available.ready ? '签名已验证' : ''}</span></div>
-      <div className="update-notes" tabIndex={0}>{available.notes}</div>
-    </div>}
+    <div className="setting-row"><span>更新通道</span>
+      <Select label="更新通道" options={channels} value={status?.channel ?? 'stable'}
+        disabled={!status || phase === 'installing' || phase === 'downloading'}
+        onChange={value => { if (value === 'stable' || value === 'beta') void changeUpdateChannel(value); }}/>
+    </div>
+    <div className="pane-stack"><AnimatePresence initial={false}>
+      <SwitchPane key={status?.channel ?? 'stable'}><p className="setting-hint">{status?.channel === 'beta'
+        ? '启动时检查正式版和 Beta 版。测试版可能不稳定，切回正式版不会降级。'
+        : '启动时仅检查正式版。'}</p></SwitchPane>
+    </AnimatePresence></div>
+    <ReleaseNotes available={available ?? null}/>
     <div className="settings-feedback" aria-live="polite">
       {phase === 'downloading' && <div className="update-download"><span>后台下载中 {percent}%</span><div className="update-progress" role="progressbar" aria-label="下载进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ transform: `scaleX(${percent / 100})` }}/></div></div>}
       {phase === 'installing' && <p>备份并安装中…</p>}

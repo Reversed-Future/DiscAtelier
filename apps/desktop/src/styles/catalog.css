@@ -47,6 +47,13 @@
 .edition-artwork .text-button { padding-inline: 0; }
 .edition-import-tools { display: grid; justify-items: start; margin-top: 20px; gap: 3px; border-top: 1px solid var(--line); padding-top: 14px; }
 .edition-import-tools h3 { margin: 0 0 4px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.edition-import-tools .source-binding { display: grid; grid-template-columns: auto auto; text-align: left; }
+.source-binding > span { grid-area: 1 / 1; }
+.source-binding > span[aria-hidden="true"] { opacity: 0; }
+.source-binding > small { color: var(--muted); font-size: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  .source-binding > span { transition: opacity 135ms var(--ease); }
+}
 .edition-artwork .video-cover-choice { margin: 0; display: grid; gap: 8px; }
 .editor-form [aria-invalid="true"] { border-color: var(--ink); outline: 1px solid var(--ink); outline-offset: -1px; }
 @media (max-width: 660px) {

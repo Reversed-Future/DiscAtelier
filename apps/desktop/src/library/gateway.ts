@@ -20,7 +20,7 @@ export const library: LibraryGateway = {
   restoreDeleted: deletionId => invoke('library_restore_deleted', { deletionId }),
   purgeDeleted: deletionIds => invoke('library_purge_deleted', { deletionIds }),
   delete: request => invoke('library_delete', { request }),
-  updateEdition: (request, content, musicLinks = null) => invoke('library_update_edition', { request, content: content ?? null, musicLinks }),
+  updateEdition: (request, content, musicLinks = null, detachSource = null) => invoke('library_update_edition', { request, content: content ?? null, musicLinks, detachSource }),
   model: (assetId, preview) => invoke('library_model', { assetId, preview }),
   cover: assetId => invoke('library_cover', { assetId }),
   backup: () => invoke('library_backup'),

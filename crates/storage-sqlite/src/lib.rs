@@ -153,6 +153,7 @@ impl LibraryRepository for SqliteLibrary {
         request: &UpdateEdition,
         content: Option<&EditionContent>,
         music_links: Option<&EditionMusicEdits>,
+        detach_source: Option<&EditionSource>,
     ) -> Result<String, AppError> {
         editions::update(
             &mut self.connection,
@@ -160,6 +161,7 @@ impl LibraryRepository for SqliteLibrary {
             &self.prepared_models,
             content,
             music_links,
+            detach_source,
         )
     }
     fn model(&self, asset_id: &str, preview: bool) -> Result<String, AppError> {

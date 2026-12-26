@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { sameDraft } from '../../ui/draftChanges';
 import { createPortal } from 'react-dom';
 import { errorMessage } from '../../library/gateway';
 import { Modal } from '../../ui/Modal';
@@ -22,7 +23,7 @@ export function ArchiveEditor({ initial, existing, draft, title, customNames, on
     setRow({...row, details});
     setError('');
   }
-  async function submit(remove: boolean, close: () => Promise<void>) {
+  async function submit(remove: boolean, close: (after: () => void) => Promise<void>) {
     if (busy) return;
     const issue = !remove && validate(row);
     if (issue) {
@@ -30,11 +31,11 @@ export function ArchiveEditor({ initial, existing, draft, title, customNames, on
       return;
     }
     setSaving(true); setError('');
-    try { await onSave(row,remove); await close(); }
+    try { await onSave(row,remove); await close(onClose); }
     catch (cause) { setError(errorMessage(cause)); setConfirm(false); }
     finally { setSaving(false); }
   }
-  return createPortal(<Modal title={title} onClose={onClose} className="archive-editor" busy={busy}>{close =>
+  return createPortal(<Modal title={title} hasChanges={() => !sameDraft(initial, row)} onClose={onClose} className="archive-editor" busy={busy}>{close =>
     <form onSubmit={e=>{e.preventDefault(); e.stopPropagation(); if (!confirm) void submit(false,close);}}>
       <div className="archive-editor-scroll">
         <fieldset disabled={busy || confirm}>

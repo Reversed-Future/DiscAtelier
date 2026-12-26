@@ -13,7 +13,15 @@ export interface CopyDraft {
   status: string; acquiredAt: string; amountMinor: number | null; currency: string;
   seller: string; purchaseUrl: string; storageLocation: string; notes: string;
 }
-export interface DiscAsset { discIndex: number; assetId: string }
+export interface DiscEdit {
+  outer: { x: number; y: number }[];
+  inner: { x: number; y: number }[];
+  adjust: { exposure: number; contrast: number; saturation: number; clarity: number };
+  trim: number;
+  rotation: number;
+  auto: boolean;
+}
+export interface DiscAsset { discIndex: number; assetId: string; sourceAssetId?: string; edit?: DiscEdit }
 export interface LibraryCopy {
   id: string; editionId: string; revision: number; addedAt: string;
   editionRevision: number; editionCopyCount: number; coverAssetId: string | null;
@@ -41,7 +49,8 @@ export interface CreateCopy {
 }
 export type CoverChange = { action: 'keep' } | { action: 'remove' } | { action: 'replace'; dataUrl: string };
 export type PurchaseEdit = Omit<UpdateCopy, 'requestId'>;
-export type DiscFace = { action: 'keep'; assetId: string } | { action: 'replace'; dataUrl: string };
+export type EditedDiscFace = { action: 'edited'; dataUrl: string; original: string; edit: DiscEdit };
+export type DiscFace = { action: 'keep'; assetId: string; discIndex: number } | { action: 'replace'; dataUrl: string } | EditedDiscFace;
 export interface UpdateEdition { discFaces?: (DiscFace | null)[]; purchases?: PurchaseEdit[]; requestId: string; editionId: string; expectedRevision: number; edition: EditionDraft; cover: CoverChange; model: { action: 'keep' } | { action: 'remove' } | { action: 'replace'; text: string } | { action: 'prepared'; token: string } }
 export interface UpdateCopy { requestId: string; id: string; expectedRevision: number; copy: CopyDraft }
 export interface DeletedCollection {
@@ -67,7 +76,7 @@ export interface LibraryGateway {
   restoreDeleted(deletionId: string): Promise<void>;
   purgeDeleted(deletionIds: string[]): Promise<void>;
   delete(request: DeleteCopy): Promise<string>;
-  updateEdition(request: UpdateEdition, content?: import('../metadata/gateway').EditionContent | null, musicLinks?: import('../integrations/gateway').MusicLinkSelection | null): Promise<string>;
+  updateEdition(request: UpdateEdition, content?: import('../metadata/gateway').EditionContent | null, musicLinks?: import('../integrations/gateway').MusicLinkSelection | null, detachSource?: EditionSource | null): Promise<string>;
   model(assetId: string, preview: boolean): Promise<string>;
   cover(assetId: string): Promise<string>;
   backup(): Promise<string>;

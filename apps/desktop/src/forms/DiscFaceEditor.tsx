@@ -1,6 +1,10 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { Modal } from '../ui/Modal';
-import { invoke } from '../invoke';
+import { exportImage } from '../library/imageExport';
+import { errorMessage, library } from '../library/gateway';
+import type { DiscEdit, EditedDiscFace } from '../library/types';
+import { DiscGuides, DiscRotation } from './DiscRotation';
+import { type DiscInput, printPoints } from './discInput';
 import {
   fitEllipse,
   sourceFrame,
@@ -8,6 +12,8 @@ import {
   type SourceFrame,
 } from './discConcentric';
 import { defaultDiscAdjust, type DiscAdjust } from './discFaceProcessing';
+import { useDraftChanges } from '../ui/useEditorGuard';
+import { sameDraft } from '../ui/draftChanges';
 import { DiscPreview, imageLayer, paintPrint } from './discPreview';
 import { DiscPreviewQueue } from './discPreviewQueue';
 import { DiscPointPhoto } from './discPointPhoto';
@@ -23,12 +29,14 @@ type Cursor = Pick<MouseEvent, 'clientX' | 'clientY' | 'shiftKey'>;
 const POINTS_PER_GROUP = 8;
 const EMPTY = (): (Point | null)[] => Array.from({ length: POINTS_PER_GROUP }, () => null);
 
-export function DiscFaceEditor({ image, label, onCancel, onSave }: {
-  image: string;
+export function DiscFaceEditor({ input, label, onCancel, onSave, persist }: {
+  input: DiscInput;
   label?: string;
   onCancel(): void;
-  onSave(dataUrl: string): void;
+  onSave(face: EditedDiscFace): void;
+  persist?(face: EditedDiscFace): Promise<void>;
 }) {
+  const { image, assetId, edit, legacy } = input;
   const [source, setSource] = useState<HTMLImageElement | null>(null);
   const [frame, setFrame] = useState<Omit<SourceFrame, 'data'> | null>(null);
   const [outer, setOuter] = useState<(Point | null)[]>(EMPTY);
@@ -37,9 +45,13 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
   const cursor = useRef<Cursor | null>(null);
   const [active, setActive] = useState<'outer' | 'inner'>('outer');
   const [view, setView] = useState<'points' | 'corrected'>('points');
-  const [adjust, setAdjust] = useState<DiscAdjust>(defaultDiscAdjust);
-  const [rotation, setRotation] = useState(0);
-  const [edgeTrimMm, setEdgeTrimMm] = useState(0);
+  const [adjust, setAdjust] = useState<DiscAdjust>(() => edit?.adjust ?? (legacy ? { ...defaultDiscAdjust(), clarity: 0 } : defaultDiscAdjust()));
+  const [auto, setAuto] = useState(edit?.auto ?? !legacy);
+  const [rotation, setRotation] = useState(edit?.rotation ?? 0);
+  const [edgeTrimMm, setEdgeTrimMm] = useState(edit?.trim ?? 0);
+  const initialPoints = useRef({ outer, inner });
+  const adjustmentsChanged = useDraftChanges({ adjust, auto, rotation, edgeTrimMm });
+  const hasChanges = () => adjustmentsChanged() || !sameDraft(initialPoints.current, { outer, inner });
   const [quality, setQuality] = useState<{ residual: number; steepPerspective: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -86,19 +98,24 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
       setSource(element);
       setFrame({ width: pixels.width, height: pixels.height, gray: pixels.gray });
       setSelected(null);
-      setOuter(EMPTY());
-      setInner(EMPTY());
+      const points = edit ?? (legacy ? printPoints(pixels.width, pixels.height) : null);
+      initialPoints.current = { outer: points?.outer ?? EMPTY(), inner: points?.inner ?? EMPTY() };
+      setOuter(initialPoints.current.outer);
+      setInner(initialPoints.current.inner);
       setActive('outer');
-      setView('points');
+      setView(points ? 'corrected' : 'points');
       setQuality(null);
-      setEdgeTrimMm(0);
       corrected.current = null;
       setLoading(false);
     };
     element.onerror = () => {
       if (open) { setLoading(false); setError('照片读取失败，请重新拍摄。'); }
     };
-    element.src = image;
+    if (assetId) {
+      void library.cover(assetId).then(url => { if (open) element.src = url; }, cause => {
+        if (open) { setLoading(false); setError(errorMessage(cause)); }
+      });
+    } else if (image) element.src = image;
     return () => {
       open = false;
       photo.current?.dispose();
@@ -106,7 +123,7 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
       renderer.current?.dispose();
       renderer.current = null;
     };
-  }, [image]);
+  }, [image, assetId, edit, legacy]);
 
   function baseScale() {
     if (!source || !preview.current) return 1;
@@ -238,9 +255,9 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
   useLayoutEffect(() => {
     const current = queue.current;
     if (!current || view !== 'corrected' || !complete) return;
-    current.update({ outer: outerPoints, inner: innerPoints, adjust, trim: edgeTrimMm }, draft);
+    current.update({ outer: outerPoints, inner: innerPoints, adjust, auto, trim: edgeTrimMm }, draft);
     return () => current.cancel();
-  }, [view, outer, inner, source, adjust, edgeTrimMm, draft]);
+  }, [view, outer, inner, source, adjust, auto, edgeTrimMm, draft]);
 
   useEffect(() => {
     if (!draft) return;
@@ -379,6 +396,7 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
   function focusPoint(point: Point, slot: Slot) {
     if (!source || !preview.current) return;
     corrected.current = null;
+    setQuality(null);
     setView('points');
     setActive(slot.group);
     setSelected(slot);
@@ -466,6 +484,7 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
   }
 
   function applyAdjust(next: DiscAdjust, angle: number) {
+    setAuto(true);
     setAdjust(next);
     setRotation(angle);
     setDraft(false);
@@ -476,9 +495,13 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
     setAdjust({ ...adjust, [key]: value });
   }
 
+  function settings(): DiscEdit {
+    return { outer: outerPoints, inner: innerPoints, adjust, trim: edgeTrimMm, auto, rotation };
+  }
+
   async function printPng() {
     if (!renderer.current) throw new Error('碟面照片尚未就绪。');
-    return renderer.current.exportPng({ outer: outerPoints, inner: innerPoints, adjust, trim: edgeTrimMm }, rotation);
+    return renderer.current.exportPng(settings(), rotation);
   }
 
   async function exportPng() {
@@ -487,7 +510,7 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
     setError('');
     try {
       const dataUrl = await printPng();
-      await invoke<boolean>('library_export_image', { dataUrl, title: label || '碟面' });
+      await exportImage('disc', label || '碟面', { dataUrl });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '导出碟面失败，请重试。');
     } finally {
@@ -501,9 +524,11 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
     setError('');
     try {
       const dataUrl = await printPng();
-      await close(() => onSave(dataUrl));
+      const face: EditedDiscFace = { action: 'edited', dataUrl, original: source.src, edit: settings() };
+      await persist?.(face);
+      await close(() => onSave(face));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '保存碟面失败，请重试。');
+      setError(errorMessage(cause));
     } finally {
       setSaving(false);
     }
@@ -532,7 +557,8 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
     </span>;
   }
 
-  return <Modal title={label ? `调整碟面 · ${label}` : '调整碟面'} onClose={onCancel} wide busy={saving} className="disc-face-editor-modal">{close =>
+  const preparing = view === 'corrected' && !quality;
+  return <Modal hasChanges={hasChanges} title={label ? `调整碟面 · ${label}` : '调整碟面'} onClose={onCancel} wide busy={saving} loading={saving || preparing} className="disc-face-editor-modal">{close =>
     <div className="disc-face-editor">
       <div className="disc-face-editor-controls">
         <div className="disc-face-editor-heading">
@@ -575,7 +601,7 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
           <label>对比 <input type="range" min="-50" max="50" step="1" value={adjust.contrast} onChange={event => changeAdjust('contrast', Number(event.target.value))}/><output>{adjust.contrast}</output></label>
           <label>饱和 <input type="range" min="-50" max="50" step="1" value={adjust.saturation} onChange={event => changeAdjust('saturation', Number(event.target.value))}/><output>{adjust.saturation}</output></label>
           <label>材质清晰 <input type="range" min="0" max="100" step="1" value={adjust.clarity} onChange={event => changeAdjust('clarity', Number(event.target.value))}/><output>{adjust.clarity}</output></label>
-          <label>旋转角度 <input type="range" min="-180" max="180" step="1" value={rotation} onChange={event => setRotation(Number(event.target.value))}/><output>{rotation}°</output></label>
+          <DiscRotation value={rotation} change={setRotation}/>
         </div>
 
         <div className="disc-face-editor-subhead">
@@ -606,13 +632,14 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
             onMouseMove={movePointer}
             onMouseUp={event => { drag.current = null; updateLoupe(event); }}
             onMouseLeave={() => { drag.current = null; hideLoupe(); }}/>
+          <DiscGuides ready={view === 'corrected' && !!quality}/>
           <canvas ref={loupe} className="disc-point-loupe" width="320" height="320" aria-hidden="true"/>
           <span ref={colorBadge} className="disc-point-color" aria-label="落点原图色号"/>
           <span className="disc-picking-tips" aria-hidden={view !== 'points'}>按住 Shift 吸附边缘 · 方向键微调 0.1 px</span>
           {loading && <div className="disc-face-editor-loading">正在读取照片…</div>}
           {!loading && !source && <div className="disc-face-editor-loading">照片读取失败</div>}
           <span className="disc-face-editor-status" data-detected={view === 'corrected'}>
-            {view === 'corrected' ? '已生成矫正预览' : active === 'outer' ? '点选印刷外缘' : '点选印刷内缘'}
+            {preparing ? '正在矫正…' : view === 'corrected' ? '已生成矫正预览' : active === 'outer' ? '点选印刷外缘' : '点选印刷内缘'}
           </span>
         </div>
 
@@ -632,7 +659,7 @@ export function DiscFaceEditor({ image, label, onCancel, onSave }: {
           <button type="button" className="text-button" onClick={() => void exportPng()} disabled={!source || !complete || saving || exporting}>{exporting ? '导出中…' : '导出 PNG'}</button>
           <button type="button" className="text-button" onClick={() => void close()} disabled={saving}>取消</button>
           <button type="button" className="solid-button" onClick={() => void save(close)} disabled={!source || !complete || saving}>
-            {saving ? '保存中…' : '应用碟面'}
+            {saving ? '保存中…' : persist ? '保存碟面' : '应用碟面'}
           </button>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}

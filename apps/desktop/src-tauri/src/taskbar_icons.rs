@@ -23,7 +23,7 @@ const GLYPHS: [(char, &str); 6] = [
     ('\u{E8ED}', "单曲循环"),
 ];
 
-unsafe fn icon(glyph: char) -> windows::core::Result<HICON> {
+unsafe fn icon(glyph: Option<char>) -> windows::core::Result<HICON> {
     let mem = CreateCompatibleDC(None);
     if mem.is_invalid() {
         return Err(windows::core::Error::from_thread());
@@ -48,15 +48,28 @@ unsafe fn icon(glyph: char) -> windows::core::Result<HICON> {
         CLEARTYPE_QUALITY, FF_DONTCARE.0 as u32, w!("Segoe MDL2 Assets"),
     );
     let old_font = SelectObject(mem, font.into());
-    let text = [glyph as u16];
-    let mut extent = Default::default();
-    let _ = GetTextExtentPoint32W(mem, &text, &mut extent);
-    let x = (SIZE - extent.cx) / 2;
-    let y = (SIZE - extent.cy) / 2;
-    let _ = TextOutW(mem, x, y, &text);
+    if let Some(glyph) = glyph {
+        let text = [glyph as u16];
+        let mut extent = Default::default();
+        let _ = GetTextExtentPoint32W(mem, &text, &mut extent);
+        let x = (SIZE - extent.cx) / 2;
+        let y = (SIZE - extent.cy) / 2;
+        let _ = TextOutW(mem, x, y, &text);
+    }
 
     if !bits.is_null() {
         let pixels = std::slice::from_raw_parts_mut(bits as *mut u8, (SIZE * SIZE * 4) as usize);
+        if glyph.is_none() {
+            // Two horizontal arrows, matching the player's play-once icon.
+            for (index, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+                let x = index as i32 % SIZE;
+                let y = index as i32 / SIZE;
+                let d = (2 * y - 19).abs().min((2 * y - 43).abs());
+                let shaft = (4..22).contains(&x) && d <= 1;
+                let head = (22..=28).contains(&x) && d <= 29 - x;
+                pixel.fill(if shaft || head { 255 } else { 0 });
+            }
+        }
         for pixel in pixels.chunks_exact_mut(4) {
             // White glyph over black. Store straight alpha; Windows composites it.
             let alpha = pixel[0].max(pixel[1]).max(pixel[2]);
@@ -95,21 +108,23 @@ pub struct Icons {
     pub next: HICON,
     pub repeat: HICON,
     pub repeat_one: HICON,
+    pub once: HICON,
 }
 
 impl Icons {
     pub fn create() -> windows::core::Result<Self> {
         Ok(Self {
-            previous: unsafe { icon(GLYPHS[0].0)? },
-            play: unsafe { icon(GLYPHS[1].0)? },
-            pause: unsafe { icon(GLYPHS[2].0)? },
-            next: unsafe { icon(GLYPHS[3].0)? },
-            repeat: unsafe { icon(GLYPHS[4].0)? },
-            repeat_one: unsafe { icon(GLYPHS[5].0)? },
+            previous: unsafe { icon(Some(GLYPHS[0].0))? },
+            play: unsafe { icon(Some(GLYPHS[1].0))? },
+            pause: unsafe { icon(Some(GLYPHS[2].0))? },
+            next: unsafe { icon(Some(GLYPHS[3].0))? },
+            repeat: unsafe { icon(Some(GLYPHS[4].0))? },
+            repeat_one: unsafe { icon(Some(GLYPHS[5].0))? },
+            once: unsafe { icon(None)? },
         })
     }
     pub fn destroy(&self) {
-        for icon in [self.previous, self.play, self.pause, self.next, self.repeat, self.repeat_one] {
+        for icon in [self.previous, self.play, self.pause, self.next, self.repeat, self.repeat_one, self.once] {
             let _ = unsafe { DestroyIcon(icon) };
         }
     }

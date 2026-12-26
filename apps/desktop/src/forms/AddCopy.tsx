@@ -10,11 +10,13 @@ import { EditionIdentity } from './EditionIdentity';
 import { EditionDetails, EditionTabs } from './EditionPanels';
 import { editionIssue, useEditionNavigation, type EditorPage } from './editionNavigation';
 import { MobileReceive } from '../mobile/MobileReceive';
-import { DiscogsReplacement } from './DiscogsReplacement';
+import { DiscogsReplacement, type DiscogsDraft } from './DiscogsReplacement';
+import { SourceBinding } from './SourceBinding';
 import { video, emptyVideo } from '../video/gateway';
 import { emptyEditionContent } from './useContentDraft';
 import { VideoFields } from '../video/VideoFields';
 import { useRef, useState } from 'react';
+import { useDraftChanges } from '../ui/useEditorGuard';
 import type { CoverChange, Descriptor, DiscFace, EditionDraft, LibraryCopy } from '../library/types';
 import { emptyCopy } from '../library/types';
 import { library, errorMessage } from '../library/gateway';
@@ -37,10 +39,11 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
   onClose(): void; onSaved(id: string, categoryId: string): Promise<void>;
 }) {
   const [imported, setImported] = useState<ImportPreview | null>(null);
-  const [duplicate, setDuplicate] = useState<ImportPreview | null>(null);
+  const [detached, setDetached] = useState(false);
+  const [duplicate, setDuplicate] = useState<DiscogsDraft | null>(null);
   const [scanning, setScanning] = useState(false);
   const [sourceOpen, setSourceOpen] = useState<ReleaseSource | null>(null);
-  const existing = duplicate?.existing || suppliedExisting;
+  const existing = duplicate?.preview.existing || suppliedExisting;
   const navigation = useEditionNavigation(existing ? 'purchase' : 'edition');
   const tab = navigation.page;
   const [edition, setEdition] = useState<EditionDraft>(suppliedExisting?.edition || {
@@ -78,6 +81,11 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
   const seededTracks = useRef(discContent.tracks);
   const automaticCover = useRef<string | null>(null);
   const locked = busy || reading || retryingCover;
+  const hasChanges = useDraftChanges({
+    edition: { ...edition, tags: edition.tags ?? [] }, faces, accessories, discContent, videoDraft,
+    copy, amount, bundle, model, music, imported, duplicate, detached,
+    cover: cover.action === 'replace' ? cover.dataUrl : null,
+  });
   const displayEdition = existing?.edition || edition;
   const isGame = edition.categoryId === 'game';
   const isVideo = edition.categoryId === 'video';
@@ -85,6 +93,28 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
     setError('');
     const issue = next === 'purchase' && !existing && editionIssue(edition, carriers, videoDraft);
     if (issue) navigation.report(issue); else navigation.navigate(next);
+  }
+  function applyImport({preview, content}: DiscogsDraft) {
+    setDuplicate(null);
+    setDetached(!!preview.existing);
+    setImported(preview);
+    changeEdition({ ...preview.edition, tags: edition.tags });
+    setDiscContent(content);
+    if (preview.cover) setCover({action: 'replace', dataUrl: preview.cover});
+    else if (cover.action === 'replace' && cover.dataUrl === imported?.cover) setCover({ action: 'keep' });
+    setCoverWarning(preview.coverError || '');
+    navigate('edition');
+  }
+  async function useDuplicateDetails(draft: DiscogsDraft) {
+    const {preview} = draft;
+    const asset = preview.existing?.coverAssetId;
+    setReading(true);
+    try {
+      const image = preview.cover || (asset ? await library.cover(asset) : null);
+      applyImport({ ...draft, preview: { ...preview, cover: image } });
+    } catch (cause) {
+      applyImport({ ...draft, preview: { ...preview, coverError: errorMessage(cause) } });
+    } finally { setReading(false); }
   }
   async function retryCover() {
     if (!imported || retryingCover) return;
@@ -119,7 +149,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
     }
   }
   const identity = <EditionFields value={edition} onChange={changeEdition} categories={categories}/>;
-  return <><Modal title={existing ? '再收一套' : isGame ? '添加游戏版本' : isVideo ? '添加影片版本' : '添加音乐版本'} onClose={onClose} busy={locked} loading={reading || retryingCover} wide className="editor-panel">
+  return <><Modal hasChanges={hasChanges} title={existing ? '再收一套' : isGame ? '添加游戏版本' : isVideo ? '添加影片版本' : '添加音乐版本'} onClose={onClose} busy={locked} loading={reading || retryingCover} wide className="editor-panel">
     {(!existing || showAccessories) && <EditionTabs copyOnly={!!existing} accessories={showAccessories} page={tab} video={isVideo} game={isGame} purchase disabled={locked} onChange={navigate}/>}
     <form className="editor-form" data-game={isGame || undefined} ref={navigation.form} onChange={navigation.clear} noValidate onSubmit={async event => {
       if (event.target !== event.currentTarget) return;
@@ -136,7 +166,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
         const coverData = !existing && cover.action === 'replace' ? cover.dataUrl : null;
         const modelToken = !existing && model.action === 'prepared' ? model.token : null;
         const neteaseAlbumId = !existing && !isVideo ? music?.albumId || null : null;
-        const source = duplicate || (!isVideo ? imported : null);
+        const source = duplicate?.preview || (!isVideo && !detached ? imported : null);
         const discFaces = !existing && faces.some(Boolean) ? faces : undefined;
         const physical = discFaces || accessories.length ? { discFaces, accessories } : undefined;
         const payload = JSON.stringify({ physical, edition, purchase, coverData, modelToken, existingEditionId: existing?.editionId, token: source?.token, neteaseAlbumId, videoDraft, discContent, bundle: bundle.map(entry => entry.id) });
@@ -161,6 +191,8 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
     }}>
       {existing && <p className="existing-edition">{displayEdition.title}<span>{displayEdition.editionLabel}</span>
         {duplicate && <span>已收藏 {existing.editionCopyCount} 套</span>}
+        {duplicate && edition.categoryId === 'music' && <button type="button" className="text-button" disabled={locked}
+          title="以这些资料另建版本，原收藏不变" onClick={() => void useDuplicateDetails(duplicate)}>仅使用资料</button>}
         {duplicate && <button type="button" className="text-button" disabled={locked} onClick={() => { setDuplicate(null); navigate('edition'); }}>返回版本信息</button>}</p>}
       {imported && cover.action !== 'replace' && (coverWarning || retryingCover) && <p className="form-note cover-retry-note" role="status">
         {retryingCover ? '正在重试封面…' : <>
@@ -177,6 +209,7 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
           <div className="edition-import-tools"><h3>导入资料</h3>
             <button type="button" className="text-button" onClick={() => setSourceOpen('Discogs')}>{imported?.source.providerId === 'discogs' ? '更换 Discogs 资料' : '从 Discogs 导入'}</button>
             <button type="button" className="text-button" onClick={() => setSourceOpen('MusicBrainz')}>{imported?.source.providerId === 'musicbrainz' ? '更换 MusicBrainz 资料' : '从 MusicBrainz 导入'}</button>
+            {imported && !imported.existing && <SourceBinding source={imported.source} detached={detached} onChange={setDetached}/>}
             <button type="button" className="text-button" onClick={() => setMusicOpen(true)}>{music ? '更换网易云专辑' : '从网易云导入'}</button>
             <button type="button" className="text-button" onClick={() => setScanning(true)}>手机扫条码</button>
             {music && <><span className="form-note">{music.title}</span><button type="button" className="text-button" onClick={() => setMusic(null)}>解除网易云关联</button></>}
@@ -191,14 +224,9 @@ export function AddCopy({ categoryId, categories, carriers, existing: suppliedEx
       <footer className="form-footer"><div className="model-footer-actions" ref={setModelActionsHost}/><LoadingButton type="submit" className="solid-button" loading={busy} disabled={reading || retryingCover}>{tab === 'purchase' ? '加入收藏' : '填写购入信息'}</LoadingButton></footer>
     </form>
   </Modal>
-  {sourceOpen && <DiscogsReplacement provider={sourceOpen} edition={edition} onClose={() => setSourceOpen(null)} onApply={({preview, content}) => {
-    if (preview.existing) { setDuplicate(preview); navigation.navigate('purchase'); }
-    else {
-      setImported(preview); changeEdition({ ...preview.edition, tags: edition.tags }); setDiscContent(content);
-      if (preview.cover) setCover({action: 'replace', dataUrl: preview.cover});
-      else if (cover.action === 'replace' && cover.dataUrl === imported?.cover) setCover({ action: 'keep' });
-      setCoverWarning(preview.coverError || ''); navigate('edition');
-    }
+  {sourceOpen && <DiscogsReplacement provider={sourceOpen} edition={edition} onClose={() => setSourceOpen(null)} onApply={draft => {
+    if (draft.preview.existing) { setDuplicate(draft); navigation.navigate('purchase'); }
+    else applyImport(draft);
     setSourceOpen(null);
   }}/>}
   {scanning && <MobileReceive mode="barcode" onClose={() => setScanning(false)} onReceive={value => {

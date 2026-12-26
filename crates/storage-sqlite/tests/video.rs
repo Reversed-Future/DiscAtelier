@@ -62,7 +62,7 @@ fn video_faces_survive_reopen_and_follow_the_remaining_disc() {
     }
     let id = saved.disc_assets[1].asset_id.clone();
     update.edition.media.remove(0);
-    update.disc_faces = Some(vec![Some(DiscFace::Keep { asset_id: id.clone() })]);
+    update.disc_faces = Some(vec![Some(DiscFace::Keep { asset_id: id.clone(), disc_index: Some(2) })]);
     update.request_id = uuid::Uuid::new_v4().to_string();
     update.expected_revision = saved.edition_revision;
     service.update_video_with_content(update, metadata(), None).unwrap();
@@ -599,7 +599,7 @@ fn optional_chapter_links_roundtrip_restore_and_validation() {
         connection
             .pragma_query_value::<i64, _>(None, "user_version", |row| row.get(0))
             .unwrap(),
-        28
+        29
     );
 }
 

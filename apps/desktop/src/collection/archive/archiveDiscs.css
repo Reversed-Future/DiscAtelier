@@ -3,10 +3,18 @@
 .archive-discs > div {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(96px, 100%), 1fr));
+  padding-right: 8px;
   gap: 18px 16px;
   margin-top: 16px;
 }
-.archive-disc { min-width: 0; align-self: start; text-align: center; cursor: zoom-in; }
+.archive-disc-slot { position: relative; min-width: 0; align-self: start; }
+.archive-disc { width: 100%; padding: 0; text-align: center; cursor: zoom-in; }
+.archive-disc-slot .archive-disc-edit {
+  position: absolute; top: -10px; right: -8px; width: 24px; height: 24px; padding: 0;
+  background: #222; border: 1px solid var(--line); border-radius: 50%; opacity: 0; pointer-events: none;
+}
+.archive-disc-edit .icon { width: 16px; height: 16px; }
+.archive-disc-slot:is(:hover, :focus-within) .archive-disc-edit { opacity: 1; pointer-events: auto; }
 .archive-disc:disabled { opacity: 1; cursor: default; }
 .archive-disc strong, .archive-disc small {
   display: block;
@@ -34,8 +42,10 @@
   display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .archive-disc-viewer .panel-body { display: grid; place-items: center; overflow: hidden; container-type: size; }
-.archive-disc-viewer .panel-body button { width: min(100cqw, 100cqh); cursor: zoom-out; }
+.archive-disc-viewer .panel-body { grid-template-rows: minmax(0, 1fr) 32px; gap: 8px; }
+.archive-disc-viewer .panel-body button:first-child { width: min(100cqw, 100cqh - 40px); cursor: zoom-out; }
 @media (prefers-reduced-motion: no-preference) {
+  .archive-disc-slot .archive-disc-edit { transition: opacity 135ms var(--ease); }
   .archive-disc .archive-disc-face { transition: transform 160ms var(--ease); }
   .archive-disc:enabled:is(:hover, :focus-visible) .archive-disc-face { transform: scale(1.04); }
 }

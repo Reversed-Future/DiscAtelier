@@ -28,15 +28,15 @@ export function AssociateFile({ file, album, video, tracks, onClose, onSave }: {
   const number = tracks.length ? track?.number : Number(manual);
   const valid = !!number && Number.isInteger(number) && number > 0 && number <= 9999;
   const associated = !!(video ? file.episode : file.track);
-  async function save(close: () => Promise<void>, clear = false) {
+  async function save(close: (after: () => void) => Promise<void>, clear = false) {
     if (busy || (!clear && !valid)) return;
     setBusy(true); setError('');
     try {
       await onSave(assignPosition(file, album, video, clear ? null : number!, track?.title || '', track?.disc || null));
-      await close();
+      await close(onClose);
     } catch (cause) { setBusy(false); setError(errorMessage(cause)); }
   }
-  return <Modal title={title} onClose={onClose} busy={busy} className="local-associate">
+  return <Modal title={title} hasChanges={() => !!(choice || manual)} onClose={onClose} busy={busy} className="local-associate">
     {close => <>
       <p className="setting-hint" title={file.path}>{file.path.split(/[\\/]/).pop()}</p>
       {tracks.length ? <Select label={title} value={choice} disabled={busy} onChange={setChoice}

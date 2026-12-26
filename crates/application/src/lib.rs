@@ -68,6 +68,7 @@ pub trait LibraryRepository: Send {
         request: &UpdateEdition,
         content: Option<&EditionContent>,
         music_links: Option<&EditionMusicEdits>,
+        detach_source: Option<&EditionSource>,
     ) -> Result<String, AppError>;
     fn model(&self, asset_id: &str, preview: bool) -> Result<String, AppError>;
     fn cover(&self, asset_id: &str) -> Result<String, AppError>;
@@ -353,13 +354,14 @@ impl<R: LibraryRepository> LibraryService<R> {
         request: UpdateEdition,
         content: Option<EditionContent>,
     ) -> Result<String, AppError> {
-        self.save_edition_draft(request, content, None)
+        self.save_edition_draft(request, content, None, None)
     }
     pub fn save_edition_draft(
         &mut self,
         request: UpdateEdition,
         content: Option<EditionContent>,
         music_links: Option<EditionMusicEdits>,
+        detach_source: Option<EditionSource>,
     ) -> Result<String, AppError> {
         request_id(&request.request_id)?;
         request_id(&request.edition_id)?;
@@ -371,8 +373,15 @@ impl<R: LibraryRepository> LibraryService<R> {
             validate_content(content)?;
         }
         validate_edition_links(&request, music_links.as_ref())?;
-        self.repository
-            .update_edition(&request, content.as_ref(), music_links.as_ref())
+        if detach_source.is_some() && request.edition.category_id != "music" {
+            return Err(validation("仅音乐版本支持解除数据源绑定。".into()));
+        }
+        self.repository.update_edition(
+            &request,
+            content.as_ref(),
+            music_links.as_ref(),
+            detach_source.as_ref(),
+        )
     }
     pub fn model(&self, asset_id: String, preview: bool) -> Result<String, AppError> {
         if asset_id.len() != 64 || !asset_id.bytes().all(|value| value.is_ascii_hexdigit()) {

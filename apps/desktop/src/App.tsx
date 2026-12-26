@@ -250,7 +250,7 @@ export function App() {
   return <div className="workspace" data-list={organize}>
     <WindowChrome playerOpen={player.open}/>
     <DesktopShell player={player} onSettings={() => setSettingsPage('home')}/>
-    <ContextMenu onError={notify} actions={target => {
+    <ContextMenu onNotice={notify} actions={target => {
       const id = target.closest<HTMLElement>('[data-collection-id]')?.dataset.collectionId;
       const item = id ? items.find(value => value.id === id) : null;
       if (item) return [

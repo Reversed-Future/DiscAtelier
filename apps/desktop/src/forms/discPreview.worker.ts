@@ -3,7 +3,7 @@ import { computeAuto, enhanceDiscFace, unsharp, type DiscAdjust } from './discFa
 import { trimPrintEdge } from './discPrintEdge';
 
 type Photo = Omit<SourceFrame, 'gray'>;
-export type PrintSettings = { outer: Point[]; inner: Point[]; adjust: DiscAdjust; trim: number };
+export type PrintSettings = { outer: Point[]; inner: Point[]; adjust: DiscAdjust; trim: number; auto?: boolean };
 export type RenderRequest =
   | { type: 'init'; photo: Photo }
   | { type: 'sharpen'; image: ImageData }
@@ -49,10 +49,11 @@ function render(request: Exclude<RenderRequest, { type: 'init' }>): RenderResult
     ? warp(photo, fit.geometry, 1200)
     : (preview ??= warp(photo, fit.geometry, 760));
   const raw = type === 'draft' ? (base.draft ??= downsample(base.raw)) : base.raw;
-  const colorKey = JSON.stringify(adjust);
+  const colorKey = JSON.stringify([request.auto, adjust]);
+  const color = request.auto === false ? { wb: [1, 1, 1] as [number, number, number], low: 0, high: 1, gamma: 1 } : base.auto;
   const pixelsIn = enhanced?.raw === raw && enhanced.key === colorKey
     ? enhanced.image
-    : enhanceDiscFace(raw, base.auto, adjust, raw.width / base.raw.width);
+    : enhanceDiscFace(raw, color, adjust, raw.width / base.raw.width);
   if (type !== 'export') enhanced = { raw, key: colorKey, image: pixelsIn };
   const pixels = trimPrintEdge(pixelsIn.data, raw.width, raw.width / 2 * PRINT_OUTER_RATIO, trim);
   // The recipient owns the transferred buffer. Keep the untrimmed cache intact.

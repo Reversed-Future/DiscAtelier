@@ -1,7 +1,9 @@
 import { Channel, invoke } from '../invoke';
 import { shareUpdateCheck } from './startupUpdates';
 
+export type UpdateChannel = 'stable' | 'beta';
 export interface UpdateStatus {
+  channel: UpdateChannel;
   currentVersion: string;
   configured: boolean;
   available: { version: string; notes: string; ready: boolean } | null;
@@ -16,11 +18,18 @@ export const settings = {
   openLogs: () => invoke('logs_open'),
   exportLogs: (path: string) => invoke<string>('logs_export', { path }),
 };
+const createCheck = () => shareUpdateCheck(() => invoke<UpdateStatus>('update_check'));
+let checkChannel = createCheck();
 export const updates = {
   status: () => invoke<UpdateStatus>('update_status'),
+  setChannel: async (channel: UpdateChannel) => {
+    const status = await invoke<UpdateStatus>('update_set_channel', { channel });
+    checkChannel = createCheck();
+    return status;
+  },
   saveToken: (token: string) => invoke('update_save_token', { token }),
   forgetToken: () => invoke('update_forget_token'),
-  check: shareUpdateCheck(() => invoke<UpdateStatus>('update_check')),
+  check: () => checkChannel(),
   download: (progress: (value: DownloadProgress) => void) => {
     const onProgress = new Channel<DownloadProgress>();
     onProgress.onmessage = progress;

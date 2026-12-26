@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { optical, type CdTrack } from '../optical/gateway';
 import { errorMessage } from '../library/gateway';
 import { PlaybackControls } from './PlaybackControls';
+import { nextRepeatMode } from './musicQueue';
 import { time } from './gateway';
 import type { PlaybackController } from './usePlayback';
 import { Icon } from '../ui/Icon';
@@ -35,7 +36,7 @@ export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackControll
   function play(index: number, transportSession?: string) {
     if (source && tracks[index]) void player.start(source.mountPoint, source.mediaToken, `cd-track:${tracks[index].number}`, 0, null, null, transportSession);
   }
-  useSystemMediaSource(player, { title: currentTitle || '', artist: currentMetadata?.artist || linkedCopy?.edition.creator || '', album: currentMetadata?.album || linkedCopy?.edition.title || '', coverAssetId: linkedCopy?.coverAssetId || undefined, previous: current > 0 ? () => play(current - 1, player.snapshot?.sessionId) : undefined, next: current >= 0 && current < tracks.length - 1 ? () => play(current + 1, player.snapshot?.sessionId) : undefined });
+  useSystemMediaSource(player, { repeat: player.cd.mode, setRepeat: player.cd.setRepeat, title: currentTitle || '', artist: currentMetadata?.artist || linkedCopy?.edition.creator || '', album: currentMetadata?.album || linkedCopy?.edition.title || '', coverAssetId: linkedCopy?.coverAssetId || undefined, previous: current > 0 ? () => play(current - 1, player.snapshot?.sessionId) : undefined, next: current >= 0 && current < tracks.length - 1 ? () => play(current + 1, player.snapshot?.sessionId) : undefined });
   if (!player.open) return null;
   return <section className="player-view audio-player" aria-label="CD 播放器" aria-busy={closing} data-closing={closing} data-enter="soft">
     <header className="player-header"><button className="text-button" onClick={() => void close()} disabled={closing || player.busy}><Icon name="back"/>返回</button>
@@ -62,6 +63,7 @@ export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackControll
     </div>
     <footer className="player-footer">
       <PlaybackControls player={player} onStop={stop} title={currentTitle} showVolume showEqualizer volumeLayout="vertical"
+        repeat={player.cd.mode} onRepeat={() => player.cd.setRepeat(nextRepeatMode(player.cd.mode))}
         onPrevious={() => play(current - 1, player.snapshot?.sessionId)} onNext={() => play(current + 1, player.snapshot?.sessionId)}
         canPrevious={current > 0} canNext={current >= 0 && current < tracks.length - 1}/>
       {(error || player.error) && <p className="form-error" role="alert">{error || player.error}</p>}

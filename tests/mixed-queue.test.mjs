@@ -16,6 +16,16 @@ const files = [
 ];
 const album = mixedAlbum('edition', 'x', context, files);
 const rows = album.filter(playable);
+test('list playback stops at the actual queue end, including after reordering', () => {
+  const [a,b,d] = rows;
+  const custom = enqueue(rows,d,a.key,'next');
+  assert.equal(automaticNext(custom,a,'once','off'),d);
+  assert.equal(automaticNext(custom,d,'once','off'),b);
+  assert.equal(automaticNext(custom,b,'once','off'),undefined);
+  assert.equal(automaticNext(custom,b,'once','countdown'),undefined);
+  assert.equal(automaticNext([a],a,'once','off'),undefined);
+  assert.equal(automaticNext(custom,a,'once','track'),undefined);
+});
 test('mixed queue respects physical disc order, ignores headings and skips inaccessible tracks', () => {
   assert.deepEqual(album.map(r=>r.title), ['A','B','C','D']);
   assert.deepEqual(rows.map(r=>[r.path,r.songId]), [['A.wav',1],[undefined,2],['D.FLAC',undefined]]);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { Modal } from '../ui/Modal';
+import { useDraftChanges } from '../ui/useEditorGuard';
 import { SwitchPane } from '../ui/SwitchPane';
 import { Select } from '../ui/Select';
 import { useModelDrop } from '../models/useModelDrop';
@@ -59,7 +60,8 @@ export function CharacterDialog({row,source,close,apply}:{
     update({...art,masked:await cutout(visible)});
   }
   const setZoom = (v:number)=>setArt({...art,frame:{x,y,zoom:Math.max(.5,Math.min(4,v))}});
-  return createPortal(<Modal title="编辑角色" className="character-dialog" busy={busy} onClose={close}>
+  const hasChanges = useDraftChanges({ name, translated, voices, role, art });
+  return createPortal(<Modal title="编辑角色" hasChanges={hasChanges} className="character-dialog" busy={busy} onClose={close}>
     {dismiss=><form onSubmit={e=>{
       e.preventDefault();e.stopPropagation();
       if (!name.trim()) {fail('请填写角色原名');return;}
@@ -72,7 +74,7 @@ export function CharacterDialog({row,source,close,apply}:{
         if (translated !== (source?.translated ?? '')) value.translated = translated; else value.translated = undefined;
         if (voices !== (source?.voices ?? []).join('、')) value.voices = cv; else value.voices = undefined;
         if (!apply(value)) throw Error('本版本自定义立绘已超过 8 MB，请缩小图片再试');
-        await dismiss();
+        await dismiss(close);
       });
     }} onKeyDown={e=>{
       e.stopPropagation();

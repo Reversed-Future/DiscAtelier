@@ -227,8 +227,14 @@ impl Taskbar {
             set_button(&mut self.buttons[0], self.icons.previous, metadata.previous);
             set_button(&mut self.buttons[1], if paused { self.icons.play } else { self.icons.pause }, true);
             set_button(&mut self.buttons[2], self.icons.next, metadata.next);
-            set_button(&mut self.buttons[3], if metadata.repeat { self.icons.repeat_one } else { self.icons.repeat }, true);
-            self.buttons[3].szTip = tip(if metadata.repeat { "单曲循环" } else { "列表循环" });
+            use crate::system_media::RepeatMode;
+            let (icon, label) = match metadata.repeat {
+                Some(RepeatMode::Once) => (self.icons.once, "列表播放 · 播完即停"),
+                Some(RepeatMode::One) => (self.icons.repeat_one, "单曲循环"),
+                _ => (self.icons.repeat, "列表循环"),
+            };
+            set_button(&mut self.buttons[3], icon, metadata.repeat.is_some());
+            self.buttons[3].szTip = tip(label);
             self.buttons[1].szTip = tip(if paused { "播放" } else { "暂停" });
         } else {
             self.session_id.clear();

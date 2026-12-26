@@ -40,7 +40,7 @@ export function Accessories({ entries: rows, edit }: Actions) {
   </>;
 }
 
-export function CollectionArchive({item, enabled}: {item: LibraryCopy; enabled: boolean}) {
+export function CollectionArchive({item, enabled, onSaved}: {item: LibraryCopy; enabled: boolean; onSaved(): Promise<void>}) {
   const [archive,setArchive] = useState<Archive>();
   const [error,setError] = useState('');
   const [editing,edit] = useState<Entry>();
@@ -54,7 +54,7 @@ export function CollectionArchive({item, enabled}: {item: LibraryCopy; enabled: 
   },[item.id,enabled,archive,error]);
   const existing = !!editing && !!archive?.entries.includes(editing);
   return <div className="archive">
-    {(enabled || visited) && <ArchiveDiscs item={item}/>}
+    {(enabled || visited) && <ArchiveDiscs item={item} onSaved={onSaved}/>}
     {error && <p className="form-error" role="alert">{error} <button onClick={()=>setError('')}>重试</button></p>}
     {archive && <SwitchPane><Accessories entries={archive.entries} edit={edit}/></SwitchPane>}
     {editing && archive && <ArchiveEditor initial={editing} existing={existing} customNames={archive.customNames}

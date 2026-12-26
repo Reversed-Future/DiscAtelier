@@ -15,6 +15,7 @@ import { loadVideoChapters } from './videoChapters';
 import { FolderPicker } from './FolderPicker';
 import { Select } from '../ui/Select';
 import { Modal } from '../ui/Modal';
+import { sameDraft } from '../ui/draftChanges';
 
 interface ScannedFile {
   path: string;
@@ -191,10 +192,13 @@ export function LocalFilesPanel({ player, onClose }: { player: PlaybackControlle
     setManual(previous => new Map(previous).set(JSON.stringify([file.copyId, file.path]), path));
   });
 
-  async function save(): Promise<Binding[]> {
+  function proposedBindings() {
     const scanned = new Set(rows.map(row => row.file.path));
     const kept = bindings.filter(binding => !scanned.has(binding.path));
-    const next = [...kept, ...listed.filter(file => file.copyId)];
+    return [...kept, ...listed.filter(file => file.copyId)];
+  }
+  async function save(): Promise<Binding[]> {
+    const next = proposedBindings();
     await invoke('local_files_save', { bindings: next });
     setBindings(next);
     window.dispatchEvent(new Event('local-files-changed'));
@@ -283,7 +287,7 @@ export function LocalFilesPanel({ player, onClose }: { player: PlaybackControlle
   const bound = useMemo(() => new Set(bindings.map(binding => binding.path)), [bindings]);
   const matchedCount = rows.filter(row => row.copyId).length;
 
-  return <Modal title="本地文件" onClose={onClose} wide busy={busy} className="local-files-panel">
+  return <Modal title="本地文件" hasChanges={() => !!matchedCount && !sameDraft(proposedBindings(), bindings)} onClose={onClose} wide busy={busy} className="local-files-panel">
     <div className="local-files-settings">
       <p className="setting-hint">选择收藏所在的文件夹，自动扫描子目录并匹配到音乐或影片。匹配结果会保存为这台电脑上的本地关联。</p>
       <FolderPicker value={folder} onChange={setFolder} busy={busy}

@@ -5,7 +5,19 @@ export interface QueueAlbum {
   editionId: string; albumId: number | null; title: string; artists: string[];
   tracks: MusicSupplement['tracks']; lastSongId: number;
 }
-export type RepeatMode = 'list' | 'one';
+export type RepeatMode = 'list' | 'one' | 'once';
+export const repeatModes = {
+  list: { label: '列表循环', icon: 'repeat', next: 'one' },
+  one: { label: '单曲循环', icon: 'repeatOne', next: 'once' },
+  once: { label: '列表播放', icon: 'playListOnce', next: 'list' },
+} as const;
+export function nextRepeatMode(mode: RepeatMode) { return repeatModes[mode].next; }
+export function automaticIndex(index: number, length: number, mode: RepeatMode) {
+  if (index < 0 || index >= length) return -1;
+  if (mode === 'one') return index;
+  if (index + 1 < length) return index + 1;
+  return mode === 'list' ? 0 : -1;
+}
 export interface QueueHistory { version: 1; mode: RepeatMode; albums: QueueAlbum[] }
 export const historyKey = 'discatelier.music-queue.v1';
 export const emptyHistory = (): QueueHistory => ({ version: 1, mode: 'list', albums: [] });
@@ -15,12 +27,14 @@ export function rememberAlbum<T extends Pick<QueueAlbum, 'editionId'>>(albums: T
 export function nextSong(album: QueueAlbum, songId: number, mode: RepeatMode, direction = 1, automatic = false): number | null {
   const index = album.tracks.findIndex(track => track.id === songId);
   if (index < 0 || !album.tracks.length) return null;
-  return album.tracks[automatic && mode === 'one' ? index : (index + direction + album.tracks.length) % album.tracks.length].id;
+  const next = automatic && direction === 1 ? automaticIndex(index, album.tracks.length, mode)
+    : (index + direction + album.tracks.length) % album.tracks.length;
+  return album.tracks[next]?.id ?? null;
 }
 export function parseHistory(raw: string | null): QueueHistory {
   try {
     const value = JSON.parse(raw || 'null');
-    if (value?.version !== 1 || !['list', 'one'].includes(value.mode) || !Array.isArray(value.albums)) return emptyHistory();
+    if (value?.version !== 1 || typeof value.mode !== 'string' || !Object.hasOwn(repeatModes, value.mode) || !Array.isArray(value.albums)) return emptyHistory();
     const text = (v: unknown): v is string => typeof v === 'string' && v.length <= 4000;
     const id = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
     const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(text);

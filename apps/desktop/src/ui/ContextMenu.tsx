@@ -6,7 +6,7 @@ import { getContextActions, type ContextAction } from './contextActions';
 import { textContextActions } from './textContextActions';
 import './context-menu.css';
 
-export function ContextMenu({ actions, onError }: { actions?(target: Element): ContextAction[]; onError(message: string): void }) {
+export function ContextMenu({ actions, onNotice }: { actions?(target: Element): ContextAction[]; onNotice(message: string): void }) {
   const host = useFloatingLayer(), menu = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<{ x: number; y: number; items: ContextAction[]; focus: HTMLElement | null; target: Element } | null>(null);
   const latest = useRef(actions); latest.current = actions;
@@ -62,6 +62,9 @@ export function ContextMenu({ actions, onError }: { actions?(target: Element): C
   }}>{(state?.items ?? painted.current).map((item, index) => <button type="button" role="menuitem" tabIndex={-1} key={index} data-separator={item.separator} onClick={() => {
     if (!state) return;
     close(true);
-    if (state.target.isConnected) void Promise.resolve().then(() => state.items[index].run()).catch(cause => onError(errorMessage(cause)));
+    if (state.target.isConnected) void Promise.resolve()
+      .then(() => state.items[index].run())
+      .then(message => { if (message) onNotice(message); })
+      .catch(cause => onNotice(errorMessage(cause)));
   }}>{item.label}</button>)}</div>, host);
 }

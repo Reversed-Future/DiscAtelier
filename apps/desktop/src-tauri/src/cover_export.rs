@@ -153,22 +153,70 @@ pub async fn library_export_cover(
     .map_err(|_| AppError::new("cover", "封面导出未完成，请重试。"))?
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageSource {
+    AssetId(String),
+    DataUrl(String),
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageKind {
+    Disc,
+    Attachment,
+}
+
 #[tauri::command]
 pub async fn library_export_image(
+    state: tauri::State<'_, LibraryState>,
     window: tauri::WebviewWindow,
-    data_url: String,
+    source: ImageSource,
+    kind: ImageKind,
     title: String,
 ) -> Result<bool, AppError> {
+    let data_url = match source {
+        ImageSource::AssetId(id) => {
+            run(state.inner().clone(), move |service| service.cover(id)).await?
+        }
+        ImageSource::DataUrl(url) => url,
+    };
+    let (prefix, dialog) = match kind {
+        ImageKind::Disc => ("碟面", "导出碟面"),
+        ImageKind::Attachment => ("附件", "下载附件图"),
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        save_png(&window, &data_url, &title, "碟面", "导出碟面")
+        save_png(&window, &data_url, &title, prefix, dialog)
     })
     .await
-    .map_err(|_| AppError::new("disc", "碟面导出未完成，请重试。"))?
+    .map_err(|_| AppError::new("cover", "图片导出未完成，请重试。"))?
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_one_image_source_for_saved_artwork_or_drafts() {
+        use serde_json::{from_value, json};
+        assert!(matches!(
+            from_value::<ImageSource>(json!({"assetId": "photo"})),
+            Ok(ImageSource::AssetId(id)) if id == "photo"
+        ));
+        assert!(matches!(
+            from_value::<ImageSource>(json!({"dataUrl": "draft"})),
+            Ok(ImageSource::DataUrl(url)) if url == "draft"
+        ));
+        assert!(from_value::<ImageSource>(json!({"assetId":"a","dataUrl":"b"})).is_err());
+        assert!(matches!(
+            from_value::<ImageKind>(json!("attachment")),
+            Ok(ImageKind::Attachment)
+        ));
+        assert!(matches!(
+            from_value::<ImageKind>(json!("disc")),
+            Ok(ImageKind::Disc)
+        ));
+    }
 
     fn sample(format: ImageFormat) -> Vec<u8> {
         let pixels = image::RgbaImage::from_fn(3, 2, |x, y| {

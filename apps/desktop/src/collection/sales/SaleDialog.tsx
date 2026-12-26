@@ -4,6 +4,7 @@ import { currencies, type CopyDraft } from '../../library/types';
 import { formatPrice, parsePrice, priceInput } from '../../library/money';
 import { errorMessage } from '../../library/gateway';
 import { Modal } from '../../ui/Modal';
+import { useDraftChanges } from '../../ui/useEditorGuard';
 import { dateValue } from '../../ui/calendar';
 import { DatePicker } from '../../ui/DatePicker';
 import { Select } from '../../ui/Select';
@@ -23,7 +24,8 @@ export function SaleDialog({ title, copy, undo, draft, purchaseAmount, onClose, 
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const heading = undo ? '撤销已出' : copy.sale ? '编辑出手记录' : '标记为已出';
-  async function save(close: () => Promise<void>) {
+  const hasChanges = useDraftChanges({ date, currency, amount, platform, notes });
+  async function save(close: (after: () => void) => Promise<void>) {
     if (pending.current) return;
     pending.current = true;
     setError(''); setBusy(true);
@@ -37,13 +39,13 @@ export function SaleDialog({ title, copy, undo, draft, purchaseAmount, onClose, 
           soldAt: date, currency, amountMinor: parsePrice(amount, currency), platform: platform.trim(), notes: notes.trim(),
         } });
       }
-      await close();
+      await close(onClose);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : errorMessage(cause));
       pending.current = false; setBusy(false);
     }
   }
-  return createPortal(<Modal title={heading} onClose={onClose} busy={busy} className="sale-dialog">
+  return createPortal(<Modal title={heading} hasChanges={hasChanges} onClose={onClose} busy={busy} className="sale-dialog">
     {close => <form onSubmit={event => { event.preventDefault(); event.stopPropagation(); void save(close); }}>
       <h3>{title}</h3>
       <p className="sale-hint">购入价格　{purchaseAmount === undefined ? formatPrice(copy.amountMinor, copy.currency)

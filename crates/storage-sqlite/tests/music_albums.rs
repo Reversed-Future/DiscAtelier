@@ -75,13 +75,13 @@ fn editing_music_replaces_the_selected_album_and_track_atomically() {
     let mut stale = edit.clone();
     stale.expected_revision = 2;
     assert!(service
-        .save_edition_draft(stale, None, Some(second.clone()))
+        .save_edition_draft(stale, None, Some(second.clone()), None)
         .is_err());
     assert_eq!(service.music_albums(id).unwrap().len(), 1);
     let connection = Connection::open(dir.join("library.sqlite3")).unwrap();
     connection.execute_batch("CREATE TRIGGER reject_link BEFORE INSERT ON edition_music_albums BEGIN SELECT RAISE(ABORT,'test'); END;").unwrap();
     assert!(service
-        .save_edition_draft(edit.clone(), None, Some(second.clone()))
+        .save_edition_draft(edit.clone(), None, Some(second.clone()), None)
         .is_err());
     let unchanged = service.list(query()).unwrap().copies.remove(0);
     assert_eq!(unchanged.edition_revision, 3);
@@ -91,11 +91,11 @@ fn editing_music_replaces_the_selected_album_and_track_atomically() {
         .unwrap();
     for _ in 0..2 {
         service
-            .save_edition_draft(edit.clone(), None, Some(second.clone()))
+            .save_edition_draft(edit.clone(), None, Some(second.clone()), None)
             .unwrap();
     }
     assert!(service
-        .save_edition_draft(edit, None, Some(EditionMusicEdits::default()))
+        .save_edition_draft(edit, None, Some(EditionMusicEdits::default()), None)
         .is_err());
     let saved = service.list(query()).unwrap().copies.remove(0);
     assert_eq!(saved.edition_revision, 4);

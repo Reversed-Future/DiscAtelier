@@ -80,6 +80,13 @@ fn real_output() {
     loop {
         let s = music.snapshot().unwrap();
         if !sought && s.title == "second" && s.phase == PlaybackPhase::Playing {
+            // A switch to play-once at the tail cancels even a queued wraparound.
+            if !exclusive {
+                let wrap = music.reset_next(&s.session_id, 4).unwrap().unwrap();
+                music.prepare(&s.session_id, wrap, track("wrap")).unwrap();
+                music.reset_next(&s.session_id, 5).unwrap().unwrap();
+                music.prepare(&s.session_id, wrap, track("late")).unwrap();
+            }
             // Both tracks are the same file: neither duration nor seekability changes.
             music
                 .control(&s.session_id, PlaybackControl::Pause { paused: true })
@@ -134,7 +141,7 @@ fn real_output() {
                 .any(|(name, p, _)| name == "first" && p == &PlaybackPhase::Ended));
             assert!(!rows
                 .iter()
-                .any(|(name, _, _)| name == "late" || name == "stale"));
+                .any(|(name, _, _)| name == "late" || name == "stale" || name == "wrap"));
             break;
         }
         thread::sleep(Duration::from_millis(10));

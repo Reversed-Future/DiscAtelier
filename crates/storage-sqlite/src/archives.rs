@@ -143,24 +143,11 @@ fn photo_ids(
         .collect::<Result<_,_>>().map_err(db_error)
 }
 
-fn release(tx: &Transaction<'_>, ids: Vec<String>) -> Result<(), AppError> {
-    for id in ids {
-        tx.execute(
-            "DELETE FROM assets WHERE id=?1
-          AND NOT EXISTS(SELECT 1 FROM editions WHERE cover_asset_id=?1)
-          AND NOT EXISTS(SELECT 1 FROM edition_discs WHERE asset_id=?1)
-          AND NOT EXISTS(SELECT 1 FROM archive_photos WHERE asset_id=?1)",
-            [id],
-        )
-        .map_err(db_error)?;
-    }
-    Ok(())
-}
 pub(crate) fn purge(tx: &Transaction<'_>, copy: &str) -> Result<(), AppError> {
     let ids = photo_ids(tx, copy, None)?;
     tx.execute("DELETE FROM archive_entries WHERE copy_id=?1", [copy])
         .map_err(db_error)?;
-    release(tx, ids)
+    artwork::release(tx, ids)
 }
 
 fn store_photos(
@@ -283,7 +270,7 @@ fn store_entry(
         )
         .map_err(db_error)?;
     }
-    release(tx, old)
+    artwork::release(tx, old)
 }
 
 impl ArchiveRepository for SqliteLibrary {

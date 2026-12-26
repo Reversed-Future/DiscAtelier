@@ -15,6 +15,7 @@ import { AssociateFile, assignPosition } from './AssociateFile';
 import { FolderPicker } from './FolderPicker';
 import { Select } from '../ui/Select';
 import { Modal } from '../ui/Modal';
+import { sameDraft } from '../ui/draftChanges';
 import { copyAction, setContextActions } from '../ui/contextActions';
 
 interface ScannedFile {
@@ -235,7 +236,7 @@ export function LocalItemPanel({ player, item, onClose }: { player: PlaybackCont
     finally { setBusy(false); }
   }
 
-  return <Modal title={`本地文件 · ${item.edition.title}`} onClose={onClose} wide busy={busy} className="local-files-panel">
+  return <Modal title={`本地文件 · ${item.edition.title}`} hasChanges={() => !!rows.length && !sameDraft(bindings(), own)} onClose={onClose} wide busy={busy} className="local-files-panel">
     <div className="local-files-settings">
       <p className="setting-hint">这个文件夹只关联到当前收藏。每个文件可以单独填写章节或轨号；保存后从这里直接播放。</p>
       <FolderPicker value={folder} onChange={setFolder} busy={busy || !loaded}
