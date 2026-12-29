@@ -3,6 +3,79 @@ use discatelier_contracts::{AppError, LibraryQuery, OpticalBinding};
 use discatelier_storage::SqliteLibrary;
 use serde::Deserialize;
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CdEdition {
+    copy_id: String,
+    revision: i64,
+    title: String,
+    creator: String,
+    edition_label: String,
+    catalog_number: String,
+    media: Vec<discatelier_domain::MediumDraft>,
+    tracks: Vec<discatelier_contracts::ReleaseTrack>,
+}
+
+// One read per insertion. Only expose the fields needed for comparison, never
+// purchase data or artwork. A previous association restricts the search.
+fn catalog(
+    service: &LibraryService<SqliteLibrary>,
+    token: &str,
+) -> Result<Vec<CdEdition>, AppError> {
+    let binding = service.optical_binding(token)?;
+    if binding.as_ref().is_some_and(|link| link.disc_key.is_some()) {
+        return Ok(vec![]);
+    }
+    let mut editions = Vec::new();
+    let music = service.list(LibraryQuery {
+        category_id: "music".into(),
+        ..Default::default()
+    })?;
+    for item in music.copies {
+        let count = item
+            .edition
+            .media
+            .iter()
+            .filter(|m| m.carrier_id == "cd")
+            .count();
+        if item.copy.sale.is_some() || count == 0 {
+            continue;
+        }
+        if let Some(link) = &binding {
+            if link.copy_id != item.id || count == 1 {
+                continue;
+            }
+        } else if item.copy.status != "owned" {
+            continue;
+        }
+        let content = service
+            .edition_content(&item.edition_id)?
+            .unwrap_or_default();
+        editions.push(CdEdition {
+            copy_id: item.id,
+            revision: item.edition_revision,
+            title: item.edition.title,
+            creator: item.edition.creator,
+            edition_label: item.edition.edition_label,
+            catalog_number: item.edition.catalog_number,
+            media: item.edition.media,
+            tracks: content.tracks,
+        });
+    }
+    Ok(editions)
+}
+
+#[tauri::command]
+pub async fn optical_cd_catalog(
+    library: tauri::State<'_, crate::commands::LibraryState>,
+    token: String,
+) -> Result<Vec<CdEdition>, AppError> {
+    crate::commands::run(library.inner().clone(), move |service| {
+        catalog(service, &token)
+    })
+    .await
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscEvidence {
@@ -129,7 +202,10 @@ mod tests {
     use serde_json::json;
 
     fn library() -> (tempfile::TempDir, LibraryService<SqliteLibrary>) {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = tempfile::Builder::new()
+            .prefix("discatelier-cd-match-")
+            .tempdir()
+            .unwrap();
         let service = LibraryService::new(SqliteLibrary::open(directory.path()).unwrap());
         (directory, service)
     }
@@ -169,6 +245,40 @@ mod tests {
             })
             .unwrap()
             .copies
+    }
+
+    #[test]
+    fn disc_choice_is_scoped_and_survives_reopening_the_library() {
+        let (dir, mut service) = library();
+        let id = service.create(serde_json::from_value(json!({
+            "requestId":uuid::Uuid::new_v4().to_string(),
+            "edition":{"categoryId":"music","title":"Test","creator":"Test","editionLabel":"Set",
+                "barcode":"","catalogNumber":"","media":[{"carrierId":"cd","label":"A"},
+                {"carrierId":"bd","label":"Video"},{"carrierId":"cd","label":"B"}]},
+            "existingEditionId":null,"copy":{"status":"owned","acquiredAt":"","amountMinor":null,
+                "currency":"CNY","seller":"","purchaseUrl":"","storageLocation":"","notes":""}
+        })).unwrap()).unwrap();
+        add(&mut service, "owned", "", "cd");
+        add(&mut service, "wanted", "", "cd");
+        assert_eq!(catalog(&service, "toc").unwrap().len(), 2);
+        service
+            .save_optical_disc_binding("toc", &id, "CD", None)
+            .unwrap();
+        let rows = catalog(&service, "toc").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].copy_id, id);
+        service
+            .assign_playback_disc("toc", &id, "manual:3", "CD")
+            .unwrap();
+        drop(service);
+        let mut service = LibraryService::new(SqliteLibrary::open(dir.path()).unwrap());
+        assert!(catalog(&service, "toc").unwrap().is_empty());
+        assert!(service
+            .assign_playback_disc("toc", &id, "manual:1", "CD")
+            .is_err());
+        let saved = service.optical_binding("toc").unwrap().unwrap();
+        assert_eq!(saved.disc_key.as_deref(), Some("manual:3"));
+        assert_eq!(saved.copy_id, id);
     }
 
     #[test]

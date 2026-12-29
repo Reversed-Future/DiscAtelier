@@ -170,6 +170,9 @@ impl LibraryRepository for SqliteLibrary {
     fn cover(&self, asset_id: &str) -> Result<String, AppError> {
         artwork::read(&self.connection, asset_id)
     }
+    fn cover_bytes(&self, asset_id: &str) -> Result<Vec<u8>, AppError> {
+        artwork::read_bytes(&self.connection, asset_id).map(|(_, bytes)| bytes)
+    }
     fn optical_binding(&self, media_token: &str) -> Result<Option<OpticalBinding>, AppError> {
         optical::binding(&self.connection, media_token)
     }

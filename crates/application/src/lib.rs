@@ -72,6 +72,7 @@ pub trait LibraryRepository: Send {
     ) -> Result<String, AppError>;
     fn model(&self, asset_id: &str, preview: bool) -> Result<String, AppError>;
     fn cover(&self, asset_id: &str) -> Result<String, AppError>;
+    fn cover_bytes(&self, asset_id: &str) -> Result<Vec<u8>, AppError>;
     fn optical_binding(&self, media_token: &str) -> Result<Option<OpticalBinding>, AppError>;
     fn save_optical_binding(
         &mut self,
@@ -390,11 +391,19 @@ impl<R: LibraryRepository> LibraryService<R> {
         self.repository.model(&asset_id, preview)
     }
     pub fn cover(&self, asset_id: String) -> Result<String, AppError> {
-        if asset_id.len() != 64 || !asset_id.bytes().all(|value| value.is_ascii_hexdigit()) {
-            return Err(validation("封面标识无效".into()));
-        }
+        validate_cover_id(&asset_id)?;
         self.repository.cover(&asset_id)
     }
+    pub fn cover_bytes(&self, asset_id: String) -> Result<Vec<u8>, AppError> {
+        validate_cover_id(&asset_id)?;
+        self.repository.cover_bytes(&asset_id)
+    }
+}
+fn validate_cover_id(asset_id: &str) -> Result<(), AppError> {
+    if asset_id.len() != 64 || !asset_id.bytes().all(|value| value.is_ascii_hexdigit()) {
+        return Err(validation("封面标识无效".into()));
+    }
+    Ok(())
 }
 fn validate_purchase_edits(edits: &[PurchaseEdit]) -> Result<(), AppError> {
     let mut seen = std::collections::HashSet::new();

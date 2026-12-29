@@ -29,12 +29,32 @@ test('VLC CDDA default titles yield to linked tracks only for the matching TOC n
   assert.equal(cdTitle(1, '音频 CD - 音轨 01 (Live)', 'Saved'), '音频 CD - 音轨 01 (Live)');
 });
 
-test('CD mapping ignores headings and never uses titles from an ambiguous or removed disc', () => {
+test('a collection-only binding selects the sole CD among video discs and skips headings', () => {
   const context = { title: 'fixture', tracks, albums, media, links: [], bindings: [] };
-  assert.deepEqual(linkedCdTracks(context, null), []);
-  assert.deepEqual(linkedCdTracks(context, 'removed-disc'), []);
   const page = discPages(tracks, '', media)[0];
-  assert.deepEqual(linkedCdTracks(context, page.key).map(row => row.title), cd.map(row => row.title));
+  const expected = cd.map((row, index) => ({ title: row.title, songId: index + 1 }));
+  assert.deepEqual(linkedCdTracks(context, page.key), expected);
+  assert.deepEqual(linkedCdTracks(context, null), expected);
+  assert.deepEqual(linkedCdTracks(context, 'removed-disc'), []);
+});
+
+test('CD playback uses the physical slot, excludes video chapters and keeps unmatched tracks', () => {
+  const video = { ...cd[0], position: '1', disc_number: 1 };
+  const context = { title: 'fixture', tracks: [video, ...cd.slice(0, 4)],
+    albums: [{ ...albums[0], album: { ...albums[0].album, tracks: albums[0].album.tracks.slice(0, 2) } }],
+    media: [{ carrierId: 'dvd', label: 'DVD' }, media[0]], links: [], bindings: [] };
+  assert.deepEqual(linkedCdTracks(context, null).map(row => row.songId), [1, 2, null, null]);
+  assert.deepEqual(linkedCdTracks({ ...context, tracks: [video] }, null), []);
+});
+
+test('two physical CDs require an explicit disc even if only one track list is present', () => {
+  const context = { title: 'fixture', tracks: cd, albums, media: [media[0], media[0]], links: [], bindings: [] };
+  const page = discPages(cd, '', context.media)[0];
+  assert.deepEqual(linkedCdTracks(context, null), []);
+  assert.equal(linkedLyricSong(context, 1, page.key), 1);
+  context.tracks = [...cd, { ...cd[1], position: 'CD2-1' }];
+  assert.equal(linkedLyricSong(context, 1, null), null);
+  assert.equal(linkedLyricSong(context, 1, 'CD2'), 2);
 });
 
 test('LRC handles offsets, repeated timestamps, fractions, blank cues and plain text', () => {
@@ -55,7 +75,7 @@ test('lyric identity follows saved local bindings and physical disc scope withou
   const context = { title: 'fixture', revision: 1, tracks, albums, media, links: [], bindings: [] };
   const before = JSON.stringify(context);
   assert.equal(linkedLyricSong(context, trackNumberAt(tracks, tracks.indexOf(cd[2]))), 3);
-  assert.equal(linkedLyricSong(context, 1, null), null);
+  assert.equal(linkedLyricSong(context, 1, null), 1);
   const pages = discPages(tracks, '', media);
   assert.equal(linkedLyricSong(context, 3, pages[0].key), 3);
   assert.equal(linkedLyricSong(context, 1, pages[1].key), null);

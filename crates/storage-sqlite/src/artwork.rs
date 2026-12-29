@@ -80,7 +80,7 @@ pub(crate) fn release(
     Ok(())
 }
 
-pub fn read(connection: &Connection, id: &str) -> Result<String, AppError> {
+pub fn read_bytes(connection: &Connection, id: &str) -> Result<(String, Vec<u8>), AppError> {
     let asset: Option<(String, Vec<u8>)> = connection
         .query_row(
             "SELECT media_type,data FROM assets WHERE id=?1",
@@ -89,7 +89,10 @@ pub fn read(connection: &Connection, id: &str) -> Result<String, AppError> {
         )
         .optional()
         .map_err(db_error)?;
-    let (media_type, bytes) = asset.ok_or_else(|| AppError::new("not_found", "封面不存在"))?;
+    asset.ok_or_else(|| AppError::new("not_found", "封面不存在"))
+}
+pub fn read(connection: &Connection, id: &str) -> Result<String, AppError> {
+    let (media_type, bytes) = read_bytes(connection, id)?;
     Ok(format!(
         "data:{media_type};base64,{}",
         STANDARD.encode(bytes)

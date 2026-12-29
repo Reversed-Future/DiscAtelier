@@ -5,6 +5,7 @@
 }
 .cd-disc-switch .panel-heading { margin-bottom: 14px; }
 .cd-disc-switch .panel-heading h2 { font-size: 16px; font-weight: 600; }
+.cd-disc-switch .cd-match-search { width: 100%; margin-bottom: 10px; }
 .cd-switch-list { display: grid; gap: 3px; }
 .cd-switch-list button {
   display: grid; grid-template-columns: 20px minmax(0, 1fr) auto;

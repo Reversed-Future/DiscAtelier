@@ -23,7 +23,8 @@ export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackControll
   }, [player.open, player.stopAccepted, player.busy, closing, close]);
   const source = player.snapshot?.source;
   const { metadata, linked, currentMetadata, currentLink, title: currentTitle } = player.cd;
-  const { copy: linkedCopy, tracks: linkedTracks, resolving } = linked;
+  const { copy: linkedCopy, tracks: linkedTracks } = linked;
+  const resolving = player.cd.pending || linked.resolving;
   useEffect(() => {
     let active = true;
     setTracks([]); setError('');
@@ -45,7 +46,7 @@ export function AudioPlayer({ player, onSwitchDisc }: { player: PlaybackControll
           onClick={() => onSwitchDisc({ copy: linkedCopy, discKey: player.cd.discKey })}><Icon name="disc"/>切换碟片</button>}
     </header>
     <div className="audio-body">
-      <PlaybackDisc copy={linkedCopy} pending={player.cd.pending || resolving} discKey={player.cd.discKey} rotor={player.discRotor}/>
+      <PlaybackDisc copy={linkedCopy} pending={resolving} discKey={player.cd.discKey} rotor={player.discRotor}/>
       <div className="audio-cd-content">
       <div className="local-audio-meta">
         <h2>{currentMetadata?.album || linkedCopy?.edition.title || '未知专辑'}</h2>

@@ -7,7 +7,6 @@ import type { LibraryCopy } from '../library/types';
 import { ModelView } from '../models/ModelView';
 import { ModelPreview } from '../models/ModelPreview';
 import { Cover } from './Cover';
-import { loadStaticArtwork } from '../library/static-artwork-cache';
 import { ARTWORK_MOTION_DURATION, ARTWORK_MOTION_EASING, createArtworkMotion } from './artwork-motion';
 
 export function useCollectionArtwork(item: LibraryCopy | undefined, active: boolean, inspecting: boolean, metadata: VideoMetadata | null, partId: string, instantFlip: boolean, covered = false) {
@@ -16,21 +15,10 @@ export function useCollectionArtwork(item: LibraryCopy | undefined, active: bool
   const [inspection, inspectionRef] = useState<HTMLDivElement | null>(null);
   const [phase, setPhase] = useState('shelf');
   const [busy, setBusy] = useState(false);
-  const [cover, setCover] = useState<{ assetId: string; url: string } | null>(null);
   const handle = useRef<ModelHandle | null>(null);
   const motion = useRef(createArtworkMotion());
   const revision = useRef(0);
   const ready = useCallback((value: ModelHandle | null) => { handle.current = value; }, []);
-  useEffect(() => {
-    let live = true;
-    if (!active || !item?.coverAssetId) { setCover(null); return; }
-    // The detail portal mounts a fresh Cover. Keep this item's decoded URL
-    // pinned in component state so cache eviction cannot force another scan.
-    void loadStaticArtwork('cover', item.coverAssetId).then(value => {
-      if (live) setCover({ assetId: item.coverAssetId!, url: value.url });
-    }).catch(() => { /* The Cover component owns the empty/error fallback. */ });
-    return () => { live = false; };
-  }, [active, item?.coverAssetId]);
   useLayoutEffect(() => {
     const version = ++revision.current;
     if (!active || !item) { motion.current.cancel(); container.remove(); return; }
@@ -95,12 +83,13 @@ export function useCollectionArtwork(item: LibraryCopy | undefined, active: bool
   };
   // Browsing uses persistent sleeve images. Only inspection needs the moving
   // portal, so changing selection cannot replace a visible decoded cover.
-  const coverUrl = cover && cover.assetId === item?.coverAssetId ? cover.url : '';
+  const cover = item && <Cover edition={item.edition} assetId={item.coverAssetId} distance={0}
+    inspecting={inspecting && (phase === 'inspection' || phase === 'returning')}/>;
   const portal = active && item ? createPortal(
     metadata?.parts?.length === 2 ? <VideoPartCards item={item} metadata={metadata} activeId={partId} instant={instantFlip}/> : item.modelAssetId
       ? <ModelView assetId={item.modelAssetId} enabled={inspecting} visible={inspecting && phase === 'inspection'} interactive={!covered && inspecting && phase === 'inspection'} onReady={ready} onBusy={setBusy} fallback={
-        <ModelPreview assetId={item.modelAssetId} authored={!item.coverAssetId} fallback={<Cover edition={item.edition} assetId={item.coverAssetId} preloadedUrl={coverUrl}/>}/>}/>
-      : <div className="physical-case" data-category={item.edition.categoryId}><Cover edition={item.edition} assetId={item.coverAssetId} preloadedUrl={coverUrl}/></div>,
+        <ModelPreview assetId={item.modelAssetId} authored={!item.coverAssetId} fallback={cover}/>}/>
+      : <div className="physical-case" data-category={item.edition.categoryId}>{cover}</div>,
     container,
   ) : null;
   return { portal, shelfRef, inspectionRef, prepareClose, busy };

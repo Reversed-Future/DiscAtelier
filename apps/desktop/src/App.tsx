@@ -33,7 +33,9 @@ import { CollectionList } from './collection/CollectionList';
 import { ArtistFilterChip } from './collection/ArtistFilterChip';
 import { SwitchPane } from './ui/SwitchPane';
 import { AnimatePresence } from 'motion/react';
-import { useOpticalInserted, useOpticalPresence } from './optical/useOpticalPresence';
+import { useInsertedDiscs, useOpticalPresence } from './optical/useOpticalPresence';
+import { AutomaticCd } from './optical/AutomaticCd';
+import { excludedTitleMatches } from './optical/cdAssociation';
 import type { OpticalPresence } from './optical/gateway';
 import { PlaybackSwitchDialog } from './playback/PlaybackSwitchDialog';
 import { PlaybackStatus } from './playback/PlaybackStatus';
@@ -55,7 +57,7 @@ export function App() {
   useSpacePause(player);
   const [cdSwitch, setCdSwitch] = useState<CdDiscOrigin | null>(null);
   const opticalPresence = useOpticalPresence(true, 3000);
-  const opticalInserted = useOpticalInserted(true, 3000);
+  const insertedDiscs = useInsertedDiscs();
   useZoom();
   useScrollbars();
   const snapshots = useRef(new Map<string, LibrarySnapshot>());
@@ -240,7 +242,7 @@ export function App() {
   const artwork = useCollectionArtwork(current, artworkActive, !!inspected, currentVideo.value, partId, instantFlip, player.open);
   const activePlaylist = player.snapshot?.source.playlist || '';
   const opticalVideoActive = activePlaylist === 'bd-menu' || activePlaylist === 'dvd-menu' || activePlaylist.endsWith('.mpls');
-  const opticalPresent = opticalInserted || opticalPresence.length > 0;
+  const opticalPresent = insertedDiscs.length > 0 || opticalPresence.length > 0;
   const driveShortcut = useFadePresence<HTMLButtonElement>(opticalPresent && !opticalOpen && !player.open);
   const emptyFiltered = !!(displayedFilter.query || displayedFilter.status || displayedFilter.tags?.length || displayedFilter.artist);
   const emptyCollection = <div className="empty-state"><span className="disc-mark"/>
@@ -383,6 +385,14 @@ export function App() {
     <MusicDock player={player}/>
     {(player.snapshot?.source.playlist.startsWith('netease-song:') || player.snapshot?.source.mediaToken === 'local-audio') && <MusicMediaSource player={player}/>}
     {cdSwitch && <CdDiscSwitch origin={cdSwitch} player={player} onClose={() => setCdSwitch(null)}/>}
+    {insertedDiscs.map(({ drive, binding }) => {
+      const medium = drive.medium;
+      if (medium?.kind !== 'audioCd' || !medium.playlists.length || binding?.discKey || excludedTitleMatches.has(medium.token)) return null;
+      const playing = player.open && player.snapshot?.source.mediaToken === medium.token;
+      return <AutomaticCd key={JSON.stringify([drive.mountPoint, medium.token, binding?.copyId])}
+        mount={drive.mountPoint} medium={medium} linkedId={binding?.copyId}
+        playing={playing} interactive={!cdSwitch && (playing || opticalOpen)}/>;
+    })}
     <PlaybackSwitchDialog confirmation={player.confirmation}/>
     <AssistantDock open={assistantOpen} hidden={player.open || player.confirmation.title !== null}
       copyId={assistantCopyId}

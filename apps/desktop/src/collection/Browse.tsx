@@ -39,7 +39,7 @@ export function Browse({ items, selectedId, select, inspect, modelActive, takenI
           onClick={() => { if (dragged.current) { dragged.current = false; return; } distance === 0 ? inspect(item) : select(item.id); }}>
           {/* Keep the same decoded image node while it moves into/out of the
               centre. Replacing it with a portal forced another cache lookup. */}
-          <div className="shelf-standin" data-taken={takenId === item.id}><VideoCollectionCover item={item}/></div>
+          <div className="shelf-standin" data-taken={takenId === item.id}><VideoCollectionCover item={item} distance={Math.abs(distance)}/></div>
           {distance === 0 && modelActive && <div className="shelf-artwork-slot" ref={artworkSlot}/>}
         </button>;
       })}

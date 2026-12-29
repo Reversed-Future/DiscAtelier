@@ -1,12 +1,24 @@
 import type { MusicQueueContext } from '../integrations/gateway';
 import { albumMatches, collectionRows, trackLeaves } from '../integrations/albumTracks.ts';
 import { trackKey } from '../integrations/trackMatches.ts';
-import { discPages } from '../metadata/discTracks.ts';
+import { discPages, type DiscPage } from '../metadata/discTracks.ts';
 import { trackIndexForNumber } from '../local/match.ts';
+
+function cdPage(pages: DiscPage[], media: MusicQueueContext['media'], discKey: string | null) {
+  if (discKey !== null) return pages.find(page => page.key === discKey);
+  if (!media.length) return pages.length === 1 ? pages[0] : undefined;
+
+  // A collection-only binding identifies the CD in a CD + video set, even
+  // when the CD is not first. Missing track lists must not hide a second CD.
+  const cds = media.flatMap((medium, index) => medium.carrierId === 'cd' ? [index + 1] : []);
+  if (cds.length !== 1) return undefined;
+  if (pages.length === 1 && pages[0].key === 'unassigned') return pages[0];
+  return pages.find(page => page.number === cds[0]);
+}
 
 export function linkedCdTracks(context: MusicQueueContext, discKey: string | null) {
   const pages = discPages(collectionRows(context.tracks, context.albums), context.title, context.media);
-  const page = discKey === null ? (pages.length === 1 ? pages[0] : undefined) : pages.find(disc => disc.key === discKey);
+  const page = cdPage(pages, context.media, discKey);
   if (!page) return [];
   const songs = albumMatches(context.tracks, context.albums, context.links, context.bindings, context.media);
   // TOC numbers restart on each physical disc. Headings don't consume a track.

@@ -12,6 +12,7 @@ mod character_drop;
 mod commands;
 mod concert;
 mod cover_export;
+mod shelf_cover;
 mod credentials;
 mod data_location;
 #[cfg(any(not(feature = "isolated-preview"), test))]
@@ -359,6 +360,7 @@ fn main() {
             musicbrainz::catalog::musicbrainz_cover,
             musicbrainz::catalog::musicbrainz_open_release,
             cd_metadata::optical_cd_metadata,
+            optical_cd_match::optical_cd_catalog,
             optical::optical_probe,
             optical_menu::optical_menu_recognize,
             optical::optical_candidates,
@@ -426,6 +428,7 @@ fn main() {
             archives::library_archive_names,
             archives::library_archive_save,
             commands::library_cover,
+            shelf_cover::library_shelf_cover,
             cover_export::library_export_cover,
             cover_export::library_export_image,
             commands::library_model,

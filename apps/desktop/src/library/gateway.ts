@@ -23,6 +23,7 @@ export const library: LibraryGateway = {
   updateEdition: (request, content, musicLinks = null, detachSource = null) => invoke('library_update_edition', { request, content: content ?? null, musicLinks, detachSource }),
   model: (assetId, preview) => invoke('library_model', { assetId, preview }),
   cover: assetId => invoke('library_cover', { assetId }),
+  shelfCover: assetId => invoke('library_shelf_cover', { assetId }),
   backup: () => invoke('library_backup'),
 };
 export const desktopAvailable = isTauri;

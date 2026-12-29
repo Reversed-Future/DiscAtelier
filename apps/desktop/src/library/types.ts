@@ -79,6 +79,7 @@ export interface LibraryGateway {
   updateEdition(request: UpdateEdition, content?: import('../metadata/gateway').EditionContent | null, musicLinks?: import('../integrations/gateway').MusicLinkSelection | null, detachSource?: EditionSource | null): Promise<string>;
   model(assetId: string, preview: boolean): Promise<string>;
   cover(assetId: string): Promise<string>;
+  shelfCover(assetId: string): Promise<ArrayBuffer>;
   backup(): Promise<string>;
 }
 export interface BackupEntry { path: string; name: string; byteLength: number }

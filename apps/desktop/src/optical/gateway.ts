@@ -50,6 +50,7 @@ export interface OpticalCandidate {
 }
 export interface PlaybackSettings { mpvExecutable: string; makeMkvLibrary: string; vlcLibrary: string; makeMkvFallback: boolean; smtcEnabled: boolean; videoSeekSeconds: number }
 export const optical = {
+  cdCatalog: (token: string) => invoke<import('./cdMatch').CdEdition[]>('optical_cd_catalog', { token }),
   list: () => invoke<OpticalDrive[]>('optical_list'),
   eject: (mountPoint: string) => invoke<void>('optical_eject', { mountPoint }),
   musicbrainz: (discId: string) => invoke<MusicBrainzRelease[]>('musicbrainz_disc', { discId }),

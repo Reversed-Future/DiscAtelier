@@ -9,6 +9,7 @@ import { optical, type MenuRecognition, type MusicBrainzRelease, type OpticalCan
 import { PlaybackHistory } from '../playback/PlaybackHistory';
 import type { PlaybackController } from '../playback/usePlayback';
 import { CdDriveControls } from './CdDriveControls';
+import { excludedTitleMatches, notifyOpticalBinding, opticalBindingChanged } from './cdAssociation';
 import { MenuRecognitionStatus } from './MenuRecognitionStatus';
 import { MenuRecognitionResult } from './MenuRecognitionResult';
 import { OpticalAssociationEditor } from './OpticalAssociationEditor';
@@ -16,7 +17,6 @@ import { integrations } from '../integrations/gateway';
 import { formatDuration, loadBlurayPlaylists, longestPlaylist, playlistOptionLabel, type BlurayPlaylist } from './blurayPlaylists';
 
 type DiscLookup = 'loading' | 'ready' | 'error';
-const excludedTitleMatches = new Set<string>();
 let cachedDrives: OpticalDrive[] | null = null;
 let cachedPresence: OpticalPresence[] | null = null;
 let cachedSuggestions: Record<string, OpticalCandidate[]> = {};
@@ -121,6 +121,7 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
     try {
       const value = await optical.list();
       let links: OpticalPresence[] = [];
+      let audioLinked = false;
       let linkError = '';
       const inserted = new Set(value.map(drive => drive.medium?.token));
       for (const token of receivedDiscs.current) if (!inserted.has(token)) receivedDiscs.current.delete(token);
@@ -134,7 +135,10 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
         });
         links = await optical.presence(tokens, audioDiscs);
         for (const disc of audioDiscs) {
-          if (links.some(link => link.mediaToken === disc.token)) receivedDiscs.current.add(disc.token);
+          if (links.some(link => link.mediaToken === disc.token)) {
+            receivedDiscs.current.add(disc.token);
+            audioLinked = true;
+          }
         }
         const arrived = links.filter(link => link.markedPurchased);
         if (arrived.length) arrivalCallback.current(arrived.map(link => link.title));
@@ -149,6 +153,7 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
       suggestionsRef.current = suggested;
       if (!same(cachedDrives, value)) { cachedDrives = value; if (mounted.current) setDrives(value); }
       if (!same(cachedPresence, links)) { cachedPresence = links; if (mounted.current) setPresence(links); }
+      if (audioLinked) notifyOpticalBinding();
       if (!same(cachedSuggestions, suggested)) { cachedSuggestions = suggested; if (mounted.current) setSuggestions(suggested); }
       cachedLoaded = true;
       if (mounted.current) { setError(linkError); setLoaded(true); }
@@ -166,9 +171,14 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
   }, []);
   useEffect(() => {
     mounted.current = true; void refresh();
+    function changed() {
+      if (running.current) pendingDiscRefresh.current = true;
+      else void refresh();
+    }
+    window.addEventListener(opticalBindingChanged, changed);
     // Only while the panel is open. No overlapping queries or permanent spin-up.
     const timer = setInterval(() => { if (!document.hidden) void refresh(); }, 15000);
-    return () => { mounted.current = false; clearInterval(timer); };
+    return () => { mounted.current = false; clearInterval(timer); window.removeEventListener(opticalBindingChanged, changed); };
   }, [refresh]);
   const lookupDisc = useCallback((medium: OpticalMedium, retry = false) => {
     const discId = medium.discId;
@@ -246,8 +256,9 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
   }
   async function unbind(medium: OpticalMedium) {
     setBusy(true); setError('');
-    try { await optical.unbind(medium.token); excludedTitleMatches.add(medium.token); autoRecognized.add(medium.token); setRecognized(value => value ? { ...value, associationMessage: '已取消关联，可重新选择收藏及 Disc。' } : value); await refresh(); }
-    catch (cause) { if (mounted.current) setError(errorMessage(cause)); }
+    excludedTitleMatches.add(medium.token);
+    try { await optical.unbind(medium.token); autoRecognized.add(medium.token); setRecognized(value => value ? { ...value, associationMessage: '已取消关联，可重新选择收藏及 Disc。' } : value); notifyOpticalBinding(); }
+    catch (cause) { excludedTitleMatches.delete(medium.token); if (mounted.current) setError(errorMessage(cause)); }
     finally { if (mounted.current) setBusy(false); }
   }
   async function probe(drive: OpticalDrive, playlist: string) {
@@ -386,7 +397,7 @@ export function OpticalPanel({ onClose, onPurchased, player }: { onClose(): void
         setRecognized(value => value ? { ...value, associationMessage: '关联已更正。' } : value);
         receivedDiscs.current.delete(associate.medium.token);
         excludedTitleMatches.delete(associate.medium.token);
-        await refresh();
+        notifyOpticalBinding();
       }}/>}
   </Modal>;
 }
